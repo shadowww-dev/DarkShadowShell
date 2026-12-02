@@ -25,7 +25,25 @@ RK.actions = {
     lock      = { "SUPER + L",         exec(BIN .. "rice-lock now") },
     close     = { "SUPER + Q",         function() return hl.dsp.window.close() end },
     float     = { "SUPER + SHIFT + V", function() return hl.dsp.window.float({ action = "toggle" }) end },
+    -- V6.94: a game that shrinks itself and then refuses its own fullscreen can still be made fullscreen from here
+    -- V6.96: the Lua call, not the old hyprctl dispatcher: a Lua-config Hyprland refuses the old names, and its
+    -- mode 1 meant maximize (the window only filled its tile), not fullscreen
+    -- V7.17: a game that runs its own fullscreen (CS2) is asked to leave it through fullscreen_state instead of
+    -- having the compositor resize the surface under its running swapchain, which killed the game to a black screen.
+    -- The check has to run on every press: the bound dispatcher does the check itself, and only what it returns
+    -- (fullscreen_state or fullscreen) is dispatched.
+    fullscreen= { "SUPER + SHIFT + F", function()
+        return function()
+            local w = hl.get_active_window()
+            if w and (tonumber(w.fullscreen_client) or 0) ~= 0 then
+                return hl.dispatch(hl.dsp.window.fullscreen_state({ internal = 0, client = 0 }))
+            end
+            return hl.dispatch(hl.dsp.window.fullscreen())
+        end
+    end, true },
     clipboard = { "SUPER + V",         exec(BIN .. "rice-clip toggle") },
+    -- V7.31: a stream (Vesktop/Discord) can keep the pointer captured after it ends; this gives it back
+    pointerfree = { "SUPER + SHIFT + P", exec(BIN .. "rice-pointer-free") },
     shot      = { "Print",             exec(BIN .. "rice-hotcorner shot region") },
     shotfull  = { "SHIFT + Print",     exec(BIN .. "rice-hotcorner shot full") },
     record    = { "SUPER + SHIFT + R", exec(BIN .. "rice-hotcorner record region") },
@@ -41,7 +59,6 @@ RK.actions = {
     stack_prev= { "SUPER + CTRL + left", exec(BIN .. "rice-win stack-prev"), true },
     join_left = { "SUPER + CTRL + SHIFT + left", exec(BIN .. "rice-win join left"), true },
     join_right= { "SUPER + CTRL + SHIFT + right", exec(BIN .. "rice-win join right"), true },
-    fullscreen= { "SUPER + SHIFT + F", function() return hl.dsp.window.fullscreen({ mode = "fullscreen" }) end, true },
     maximize  = { "SUPER + CTRL + F",  function() return hl.dsp.window.fullscreen({ mode = "maximized" }) end, true },
     browser   = { "SUPER + B",         exec(BIN .. "rice-browser open"), true },
     infinite  = { "SUPER + F",         function() return function() if RiceInfinite then RiceInfinite.toggle() end end end },
