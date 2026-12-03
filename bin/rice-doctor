@@ -18,7 +18,7 @@ param() { cat "/sys/module/nvidia_drm/parameters/$1" 2>/dev/null; }
 egl_wl() {
   local f
   for f in /usr/share/egl/egl_external_platform.d/*nvidia_wayland*.json /usr/lib/libnvidia-egl-wayland.so* /usr/lib64/libnvidia-egl-wayland.so* \
-           /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland.so*; do
+           /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland.so* /usr/lib/aarch64-linux-gnu/libnvidia-egl-wayland.so*; do
     [ -e "$f" ] && return 0
   done
   return 1

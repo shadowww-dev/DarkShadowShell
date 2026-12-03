@@ -446,7 +446,7 @@ PAMDIR = HOME + "/.local/share/rice/pam"
 
 def fingerprint():
     """{"ok": a reader and a finger enrolled, "why": what is missing}. The lock screen's PAM file is written here"""
-    mod = any(os.path.exists(d + "/security/pam_fprintd.so") for d in ("/usr/lib", "/usr/lib64", "/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", "/run/current-system/sw/lib"))
+    mod = any(os.path.exists(d + "/security/pam_fprintd.so") for d in ("/usr/lib", "/usr/lib64", "/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", "/lib/aarch64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/run/current-system/sw/lib"))
     why = ""
     if not shutil.which("fprintd-list") or not mod:
         why = "Install fprintd (it brings pam_fprintd)"

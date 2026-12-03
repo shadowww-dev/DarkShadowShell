@@ -368,6 +368,11 @@ fedora_pick() {
 matugen_download() {
   local arch url d
   arch="$(uname -m)"
+  # upstream only publishes x86_64 tarballs (and install/checksums.txt only pins that asset)
+  if [ "$arch" != x86_64 ]; then
+    echo "matugen GitHub releases are x86_64 only ($arch has no prebuilt binary)"
+    return 1
+  fi
   url="https://github.com/InioX/matugen/releases/download/v$MATUGEN_VERSION/matugen-$MATUGEN_VERSION-$arch.tar.gz"
   d="$(mktemp -d)"
   if fetch_verified "$url" "$d/m.tar.gz" "matugen-$MATUGEN_VERSION-$arch.tar.gz" &&
@@ -411,25 +416,35 @@ aur_helper() {
   if [ -n "$HELPER_ARG" ]; then command -v "$HELPER_ARG" >/dev/null 2>&1 && echo "$HELPER_ARG"; return 0; fi
   command -v paru >/dev/null 2>&1 && { echo paru; return; }; command -v yay >/dev/null 2>&1 && echo yay; return 0
 }
-# paru from the AUR the same way yay is built
+# paru from the AUR the same way yay is built (-bin first, source build as fallback for ARM / libalpm mismatches)
 install_paru() {
-  local d rc
+  local d rc=1
   d="$(mktemp -d)"
-  sudo pacman -S --needed --noconfirm git base-devel rust &&
-  timeout 120 git clone --depth 1 https://aur.archlinux.org/paru-bin.git "$d/paru-bin" &&
-  (cd "$d/paru-bin" && makepkg -si --noconfirm --needed)
-  rc=$?
+  if sudo pacman -S --needed --noconfirm git base-devel &&
+     timeout 120 git clone --depth 1 https://aur.archlinux.org/paru-bin.git "$d/paru-bin" &&
+     (cd "$d/paru-bin" && makepkg -si --noconfirm --needed); then
+    rc=0
+  elif sudo pacman -S --needed --noconfirm git base-devel rust &&
+       timeout 120 git clone --depth 1 https://aur.archlinux.org/paru.git "$d/paru" &&
+       (cd "$d/paru" && makepkg -si --noconfirm --needed); then
+    rc=0
+  fi
   rm -rf "$d"
   return $rc
 }
 
 install_yay() {
-  local d
+  local d rc=1
   d="$(mktemp -d)"
-  sudo pacman -S --needed --noconfirm git base-devel &&
-  timeout 120 git clone --depth 1 https://aur.archlinux.org/yay-bin.git "$d/yay-bin" &&
-  (cd "$d/yay-bin" && makepkg -si --noconfirm --needed)
-  local rc=$?
+  if sudo pacman -S --needed --noconfirm git base-devel &&
+     timeout 120 git clone --depth 1 https://aur.archlinux.org/yay-bin.git "$d/yay-bin" &&
+     (cd "$d/yay-bin" && makepkg -si --noconfirm --needed); then
+    rc=0
+  elif sudo pacman -S --needed --noconfirm git base-devel go &&
+       timeout 120 git clone --depth 1 https://aur.archlinux.org/yay.git "$d/yay" &&
+       (cd "$d/yay" && makepkg -si --noconfirm --needed); then
+    rc=0
+  fi
   rm -rf "$d"
   return $rc
 }
@@ -592,10 +607,25 @@ step_packages() {
         if [ -n "$helper" ]; then
           local extra=(--needed --noconfirm --sudoloop)
           [ "$helper" = paru ] && extra+=(--skipreview)
+          # ARM (aarch64, armv7h...): AUR packages like mpvpaper and peaclock only list x86_64 in PKGBUILD
+          # even though they compile from source on ARM; --ignorearch lets makepkg build them anyway
+          if [ "$(uname -m)" != x86_64 ]; then
+            extra+=(--mflags --ignorearch)
+            note "Non-x86_64 architecture ($(uname -m)): forcing AUR builds with --ignorearch"
+          fi
           info "Installing ${#AUR_PKGS[@]} AUR packages with $helper: ${AUR_PKGS[*]}"
           note "AUR packages are built on your computer; their output is shown so nothing waits invisibly."
           if "$helper" -S "${extra[@]}" "${AUR_PKGS[@]}"; then ok "AUR packages installed"
-          else warn "Some AUR packages failed. Try later: $helper -S ${AUR_PKGS[*]}"; fi
+          else
+            warn "Installing AUR packages together failed, trying one by one"
+            local p aur_failed=()
+            for p in "${AUR_PKGS[@]}"; do
+              pacman -Qi "$p" >/dev/null 2>&1 && continue
+              "$helper" -S "${extra[@]}" "$p" || aur_failed+=("$p")
+            done
+            if [ "${#aur_failed[@]}" -eq 0 ]; then ok "AUR packages installed"
+            else warn "Some AUR packages failed. Try later: $helper -S ${extra[*]} ${aur_failed[*]}"; fi
+          fi
         elif [ "${#AUR_PKGS[@]}" -gt 0 ]; then
           warn "Skipped AUR packages. Install them later: ${AUR_PKGS[*]}"
         fi
