@@ -1,11 +1,12 @@
 -- Firefox Picture-in-Picture: floating, pinned, 25% of the screen width (16:9), top-right corner.
 -- Firefox sets the PiP title after the window opens, so a window rule alone can miss it and the video gets tiled.
 -- That is why the same thing is also done from the window.open / window.title events.
-local TITLE = "Picture[- ]in[- ][Pp]icture"
+-- The title must be exactly "Picture-in-Picture": a page whose title merely contains those words is not a PiP window.
+local TITLE = "^Picture[- ]in[- ][Pp]icture$"
 
 pcall(hl.window_rule, {
     name  = "rice-pip-float",
-    match = { title = "Picture(-| )in(-| )[Pp]icture" },
+    match = { title = "^Picture(-| )in(-| )[Pp]icture$" },
     float = true,
     pin   = true,
 })
