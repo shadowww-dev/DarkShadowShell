@@ -35,6 +35,7 @@ Item {
     property real ox: 0                       // where it is on the screen, and how big (WidgetWindow)
     property real oy: 0
     property real osc: 1
+    property real gone: 0                     // on its way in: 1 .. 0 (WidgetWindow)
     readonly property int natW: drawn ? Math.ceil(dgt.implicitWidth) : sty === "shape" || sty === "analog" ? 290 : (sty === "stacked" ? 250 : 470)
     readonly property int natH: drawn ? Math.ceil(dgt.implicitHeight) + 44 : sty === "shape" || sty === "analog" ? 290 : (sty === "stacked" ? 360 : 220)
     readonly property var fonts: ({ bebas: "Bebas Neue", orbitron: "Orbitron", outfit: "Outfit", grotesk: "Space Grotesk",
@@ -95,9 +96,14 @@ Item {
         visible: ck.drawn
         Text { anchors.horizontalCenter: parent.horizontalCenter; text: ck.now.toLocaleDateString(Tr.loc, "dddd, d MMMM"); color: ck.ink
             font.family: Fonts.main; font.pixelSize: 21; font.weight: Font.DemiBold; font.capitalization: Font.Capitalize }
-        Digits { id: dgt; y: 44; text: ck.hh + ck.mm; look: ck.sty === "pen" || !ck.drawn ? "line" : ck.sty; stack: ck.stack; tall: ck.tall; size: ck.stack ? 190 : 210
-            colA: ck.tint === "white" ? ck.ink : (ck.lightBg ? Qt.darker(ck.hand, 1.15) : ck.hand); colB: ck.tint === "full" ? colA : ck.ink
-            visible: !ck.masked; layer.enabled: ck.masked }
+        Item {
+        id: dgtBox
+        y: 44; width: dgt.width; height: dgt.height
+        visible: !ck.masked; layer.enabled: ck.masked
+        // behind the person: they rise into their place, and what stands in front stays where it is
+        Digits { id: dgt; y: ck.masked ? ck.gone * height * 0.34 : 0; text: ck.hh + ck.mm; look: ck.sty === "pen" || !ck.drawn ? "line" : ck.sty; stack: ck.stack; tall: ck.tall; size: ck.stack ? 190 : 210
+            colA: ck.tint === "white" ? ck.ink : (ck.lightBg ? Qt.darker(ck.hand, 1.15) : ck.hand); colB: ck.tint === "full" ? colA : ck.ink }
+        }
         // behind the person: the digits are cut away where the person is (the same cutout as on the lock screen, laid
         // exactly over the wallpaper), so nothing is drawn over the widgets around the clock
         Item {
@@ -112,7 +118,7 @@ Item {
                 sourceSize.width: ck.bw; fillMode: Image.PreserveAspectCrop; asynchronous: true; mipmap: true
             }
         }
-        MultiEffect { visible: ck.masked; y: 44; width: dgt.width; height: dgt.height; source: dgt; maskEnabled: ck.masked; maskSource: cutBox; maskInverted: true; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+        MultiEffect { visible: ck.masked; y: 44; width: dgt.width; height: dgt.height; source: dgtBox; maskEnabled: ck.masked; maskSource: cutBox; maskInverted: true; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
     }
 
     // ---- expressive

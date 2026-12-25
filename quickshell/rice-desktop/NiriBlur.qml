@@ -19,6 +19,13 @@ Item {
     property real radius: 0
     property var radii: []
     property bool on: true
+    // V8.60: a window whose parts move as one says how (WidgetWindow.qml): the blur moves with them, and ends exactly on
+    // their place
+    property real dx: 0
+    property real dy: 0
+    property real grow: 1
+    property real cx: 0
+    property real cy: 0
     readonly property bool want: Wm.niri && on && !Look.flat && win !== null && !!items && items.length > 0
     x: 0; y: 0; width: 0; height: 0
     visible: true
@@ -43,11 +50,11 @@ Item {
             required property int index
             readonly property var src: nb.items && nb.items.length > index ? nb.items[index] : null
             readonly property var g: src ? nb.geo(src) : ({ x: 0, y: 0, k: 1 })
-            readonly property real k: g.k
-            x: g.x
-            y: g.y
-            width: src && src.visible !== false ? src.width * g.k : 0
-            height: src ? src.height * g.k : 0
+            readonly property real k: g.k * nb.grow
+            x: nb.grow === 1 && nb.dx === 0 && nb.dy === 0 ? g.x : Math.ceil(nb.cx + (g.x - nb.cx) * nb.grow + nb.dx)
+            y: nb.grow === 1 && nb.dx === 0 && nb.dy === 0 ? g.y : Math.ceil(nb.cy + (g.y - nb.cy) * nb.grow + nb.dy)
+            width: src && src.visible !== false ? src.width * k : 0
+            height: src ? src.height * k : 0
             // the rounded corners as a few steps that stay inside the curve: rounded regions came out square on
             // some setups (pale squares at the corners of cards and menus), steps inside the corner never show
             readonly property real rr: Math.min(width / 2, height / 2, ((nb.radii || []).length > index ? nb.radii[index] : nb.radius) * k)

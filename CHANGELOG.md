@@ -1,5 +1,11 @@
 # Changelog
 
+## V8.60: widgets that come in like a wave
+- **The widgets have a new way in and out.** Go to an empty workspace and they flow in from the bar, one after another, and land softly. The glass behind them moves with them, and a clock that stands behind something in your wallpaper rises up there.
+- **Quick switching does not break it.** Turn round half way, back to the browser, and they go back from where they are: no blink, no jump, no second start. Workspaces you only pass through stay calm.
+- **They notice a workspace right away.** A browser that kept changing its title (a video, a chat) held them up, sometimes until it was quiet. On niri they were late when you went through a few workspaces.
+- A widget you turn on comes in the same way. After a start the widgets wait until the shell knows whether windows are open, so they do not flash up over them.
+
 ## V8.50: the big one, ready for everybody
 - **DarkShadowShell Reimagined is out.** Everything since V8.00 in one release: the new bar whose cards pour out of it, glass and blur with two sliders, the Depth lock screen and the login screen to match, new widgets, smooth scrolling and a new Settings app. The parts nobody used are gone, so it starts faster and does less while you do nothing.
 - **An update leaves you alone.** After an update Settings opens as always. The welcome shows itself once, when you come from a version before Reimagined; Settings > Update Center > What's new has it whenever you want.

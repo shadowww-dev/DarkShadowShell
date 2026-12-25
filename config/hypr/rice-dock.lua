@@ -24,3 +24,8 @@ hl.layer_rule({
     blur = true,
     ignore_alpha = 0.2,
 })
+hl.layer_rule({
+    name  = "rice-widget-noanim",
+    match = { namespace = "rice-widget" },
+    no_anim = true,
+})

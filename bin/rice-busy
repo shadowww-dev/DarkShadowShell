@@ -66,7 +66,7 @@ def busy(mon_name):
     mons = hypr("monitors")
     clients = hypr("clients")
     if not mons or clients is None:
-        return False
+        return None                 # no answer this time: what was said last still holds
     mon = None
     for m in mons:
         if (mon_name and m.get("name") == mon_name) or (not mon_name and m.get("focused")):
@@ -93,51 +93,68 @@ def busy(mon_name):
     return False
 
 
-def niri_j(what):
-    try:
-        r = subprocess.run(["niri", "msg", "-j", what], capture_output=True, text=True, timeout=3)
-        return json.loads(r.stdout)
-    except Exception:
-        return None
+class Niri:
+    """V8.60: what niri says in its event stream, kept here. Before, niri was asked twice for every event, with a pause
+    each time: going through a few workspaces quickly, the answers came a second late"""
 
+    def __init__(self):
+        self.ws, self.win = {}, {}
 
-def niri_busy(mon_name):
-    """niri: tiled windows on the active workspace of that monitor (the focused one by default)"""
-    wss = niri_j("workspaces")
-    wins = niri_j("windows")
-    if not wss or wins is None:
-        return False
-    if not mon_name:
-        f = next((w for w in wss if w.get("is_focused")), None)
-        mon_name = f.get("output") if f else ""
-    act = next((w for w in wss if w.get("is_active") and (w.get("output") == mon_name or not mon_name)), None)
-    if not act:
-        return False
-    return any(w.get("workspace_id") == act["id"] and not w.get("is_floating") for w in wins)
+    def take(self, ev):
+        """one event; False when it says nothing about where windows are"""
+        if "WorkspacesChanged" in ev:
+            self.ws = {w["id"]: w for w in ev["WorkspacesChanged"].get("workspaces", [])}
+        elif "WorkspaceActivated" in ev:
+            e = ev["WorkspaceActivated"]
+            t = self.ws.get(e.get("id"))
+            if not t:
+                return False
+            for w in self.ws.values():
+                if w.get("output") == t.get("output"):
+                    w["is_active"] = w["id"] == t["id"]
+                if e.get("focused"):
+                    w["is_focused"] = w["id"] == t["id"]
+        elif "WindowsChanged" in ev:
+            self.win = {w["id"]: w for w in ev["WindowsChanged"].get("windows", [])}
+        elif "WindowOpenedOrChanged" in ev:
+            w = ev["WindowOpenedOrChanged"].get("window") or {}
+            self.win[w.get("id")] = w
+        elif "WindowClosed" in ev:
+            self.win.pop(ev["WindowClosed"].get("id"), None)
+        else:
+            return False
+        return True
+
+    def busy(self, mon):
+        """tiled windows on the active workspace of that monitor (the focused one by default)"""
+        if not mon:
+            mon = next((w.get("output") for w in self.ws.values() if w.get("is_focused")), None)
+        act = next((w for w in self.ws.values() if w.get("is_active") and (w.get("output") == mon or not mon)), None)
+        return bool(act) and any(w.get("workspace_id") == act["id"] and not w.get("is_floating") for w in self.win.values())
 
 
 def niri_main(mon):
-    last = [None]
-
-    def say():
-        b = niri_busy(mon)
-        if b != last[0]:
-            last[0] = b
-            print("1" if b else "0", flush=True)
-
-    say()
+    last = None
     while True:
         try:
             p = subprocess.Popen(["niri", "msg", "-j", "event-stream"], stdout=subprocess.PIPE, text=True)
+            st, got = Niri(), set()
             for line in p.stdout:
-                if line.startswith(('{"Workspace', '{"Window')) and not line.startswith(('{"WindowFocusTimestamp', '{"WindowLayouts')):
-                    time.sleep(0.05)
-                    say()
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    continue
+                got.update(ev)
+                # the stream starts with all workspaces and all windows: no answer before both are here
+                if st.take(ev) and {"WorkspacesChanged", "WindowsChanged"} <= got:
+                    b = st.busy(mon)
+                    if b != last:
+                        last = b
+                        print("1" if b else "0", flush=True)
             p.wait()
         except Exception:
             pass
         time.sleep(2)
-        say()
 
 
 def sock_path():
@@ -160,7 +177,7 @@ def main():
     def say():
         nonlocal last
         b = busy(mon)
-        if b != last:
+        if b is not None and b != last:
             last = b
             print("1" if b else "0", flush=True)
 
@@ -170,29 +187,28 @@ def main():
             s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             s.connect(sock_path())
             buf = b""
-            s.settimeout(30)
+            # V8.60: the answer comes at once, and again a little later, when Hyprland has finished the change. Before, it
+            # waited for a moment without any event: a browser that keeps changing its title held the widgets up
+            checks = []
             while True:
+                now = time.monotonic()
+                s.settimeout(max(0.005, min(checks) - now) if checks else 30)
                 try:
-                    data = s.recv(4096)
+                    data = s.recv(65536)
                 except socket.timeout:
-                    say()          # a check now and then, in case an event was missed
+                    checks = [c for c in checks if c > time.monotonic()]
+                    say()          # one of the checks, or one now and then, in case an event was missed
                     continue
                 if not data:
                     break
-                buf += data
-                lines = buf.split(b"\n")
+                lines = (buf + data).split(b"\n")
                 buf = lines.pop()
+                now = time.monotonic()
                 if any(l.startswith(EVENTS) for l in lines):
-                    # let Hyprland finish the change, and take the events that come with it in one go (switching a
-                    # workspace sends several): one check for all of them
-                    s.settimeout(0.08)
-                    try:
-                        while s.recv(4096):
-                            pass
-                    except (socket.timeout, BlockingIOError):
-                        pass
-                    s.settimeout(30)
-                    buf = b""
+                    say()
+                    checks = [c for c in checks if c > now][:1] + [now + 0.06, now + 0.25]
+                elif checks and min(checks) <= now:
+                    checks = [c for c in checks if c > now]
                     say()
         except (OSError, ValueError):
             pass

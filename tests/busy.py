@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""rice-busy on a fake Hyprland: the desktop widgets hear about a workspace right away, also while a browser changes its
+title all the time (before V8.60 it waited for a quiet moment and never answered). And niri's events, one by one."""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+n = 0
+
+
+def check(good, name):
+    global n
+    n += 1
+    print("%s %d - %s" % ("ok" if good else "not ok", n, name))
+    if not good:
+        sys.exit(1)
+
+
+tmp = tempfile.mkdtemp()
+d = tmp + "/hypr/sig"
+os.makedirs(d)
+ws, clients, stop = {"now": 1}, [], []
+
+
+def listen(name):
+    s = socket.socket(socket.AF_UNIX)
+    s.bind(d + "/" + name)
+    s.listen(50)
+    return s
+
+
+def answer(s):
+    while True:
+        c = s.accept()[0]
+        q = c.recv(200).decode()
+        r = [{"name": "DP-1", "focused": True, "width": 1920, "height": 1080, "x": 0, "y": 0, "scale": 1,
+              "activeWorkspace": {"id": ws["now"]}}] if "monitors" in q else \
+            [{"workspace": {"id": 1}, "mapped": True, "at": [10, 50], "size": [1900, 1000], "floating": False}]
+        c.sendall(json.dumps(r).encode())
+        c.close()
+
+
+def say(t):
+    for c in clients:
+        try:
+            c.sendall((t + "\n").encode())
+        except OSError:
+            pass
+
+
+def titles():
+    while not stop:
+        say("windowtitle>>abc")
+        time.sleep(0.03)
+
+
+ev = listen(".socket2.sock")
+threading.Thread(target=answer, args=(listen(".socket.sock"),), daemon=True).start()
+threading.Thread(target=lambda: [clients.append(ev.accept()[0]) for _ in range(9)], daemon=True).start()
+env = dict(os.environ, XDG_RUNTIME_DIR=tmp, HYPRLAND_INSTANCE_SIGNATURE="sig")
+env.pop("NIRI_SOCKET", None)
+p = subprocess.Popen([sys.executable, ROOT + "/bin/rice-busy", "DP-1"], stdout=subprocess.PIPE, text=True, env=env)
+got = []
+threading.Thread(target=lambda: [got.append((time.time(), x.strip())) for x in p.stdout], daemon=True).start()
+time.sleep(1.5)
+check([v for _, v in got] == ["1"], "the first answer: windows cover the screen")
+got.clear()
+threading.Thread(target=titles, daemon=True).start()
+time.sleep(0.2)
+want = []
+for w, pause in ((2, 0.5), (1, 0.5), (2, 0.15), (1, 0.15), (3, 0.5)):
+    ws["now"] = w
+    want.append((time.time(), "1" if w == 1 else "0"))
+    say("workspace>>%d" % w)
+    time.sleep(pause)
+stop.append(1)
+p.kill()
+check([v for _, v in got] == [v for _, v in want], "every switch is told, while a title keeps changing")
+check(max(g[0] - w[0] for g, w in zip(got, want)) < 0.1, "and right away")
+
+ld = importlib.machinery.SourceFileLoader("rice_busy", ROOT + "/bin/rice-busy")
+mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("rice_busy", ld))
+ld.exec_module(mod)
+s = mod.Niri()
+s.take({"WorkspacesChanged": {"workspaces": [{"id": 1, "idx": 1, "output": "A", "is_active": True, "is_focused": True},
+                                             {"id": 2, "idx": 2, "output": "A", "is_active": False, "is_focused": False}]}})
+s.take({"WindowsChanged": {"windows": [{"id": 7, "workspace_id": 1, "is_floating": False}]}})
+check(s.busy("A") and s.busy(""), "niri: a tiled window covers the desktop")
+s.take({"WorkspaceActivated": {"id": 2, "focused": True}})
+check(not s.busy("A"), "niri: the empty workspace is empty")
+s.take({"WindowOpenedOrChanged": {"window": {"id": 8, "workspace_id": 2, "is_floating": True}}})
+check(not s.busy("A"), "niri: a floating window leaves the widgets")
+s.take({"WorkspaceActivated": {"id": 1, "focused": True}})
+s.take({"WindowClosed": {"id": 7}})
+check(not s.busy("A"), "niri: the last window closed")

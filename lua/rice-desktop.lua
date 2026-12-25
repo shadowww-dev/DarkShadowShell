@@ -15,6 +15,7 @@ rule({ name = "rice-calendar-float", match = { class = "org.gnome.Calendar" }, f
 
 -- full-screen layers that animate themselves: no extra pop-in from Hyprland
 pcall(hl.layer_rule, { name = "rice-welcome-noanim", match = { namespace = "rice-welcome" }, no_anim = true })
+pcall(hl.layer_rule, { name = "rice-widget-noanim-desktop", match = { namespace = "rice-widget" }, no_anim = true })
 pcall(hl.layer_rule, { name = "rice-tour-dim-noanim", match = { namespace = "rice-tour-dim" }, no_anim = true })
 
 -- the bar and its island: blurred here too (rice-rofi.lua has the same rule, but it is only wired in once Settings >

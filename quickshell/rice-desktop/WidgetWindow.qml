@@ -27,11 +27,25 @@ PanelWindow {
     property bool draggable: true    // kept for old configs; moving is done in the widget editor
     property bool passive: false  // never takes clicks (visualizer)
     property bool editing: false
-    // auto-hide (Settings > Desktop): fades out while windows are open, then the surface goes away
-    property bool hidden: false
-    property real fk: hidden ? 0 : 1
-    // they come back softly (Material 3 emphasized decelerate) and leave a little quicker
-    Behavior on fk { NumberAnimation { duration: w.hidden ? 200 : 380; easing.type: Easing.BezierSpline; easing.bezierCurve: w.hidden ? Look.accel : Look.decel } }
+    // V8.60: they leave while windows are open and come back in one wave (Desk.qml has the clock). wp: how far this one is
+    // on its way in. The ones near the bar go first, the others follow; one that you just turned on comes in by itself
+    readonly property bool upright: Desk.edge === "top" || Desk.edge === "bottom"
+    readonly property real wait: {
+        const cx = (px + dispW / 2) / Math.max(1, bw), cy = (py + dispH / 2) / Math.max(1, bh)
+        const far = Desk.edge === "bottom" ? 1 - cy : (Desk.edge === "left" ? cx : (Desk.edge === "right" ? 1 - cx : cy))
+        return Desk.spread * Math.max(0, Math.min(1, 0.72 * far + 0.28 * (upright ? cx : cy)))
+    }
+    property real born: 1
+    readonly property real wp: editing ? 1 : Math.max(0, Math.min(born, (Desk.t - wait) / Desk.each))
+    readonly property real fk: Desk.soft(wp / 0.45)       // seen early on its way, so the glass behind it does not pop up late
+    readonly property real gone: 1 - Desk.ease(wp)        // the way that is left
+    // the clock behind something in your wallpaper: it stays in its place (what stands in front must not move), its
+    // digits come up in it
+    property bool fixed: false
+    readonly property real tx: fixed ? 0 : gone * (free ? 0 : (Desk.edge === "left" ? -44 : (Desk.edge === "right" ? 44 : 0)))
+    readonly property real ty: fixed ? 0 : gone * (free ? (py > bh / 2 ? 60 : -60) : (Desk.edge === "top" ? -44 : (Desk.edge === "bottom" ? 44 : 0)))
+    readonly property real ts: fixed || free ? 1 : 1 - 0.1 * gone
+    NumberAnimation { id: bornA; target: w; property: "born"; from: 0; to: 1; duration: Desk.each }
 
     // current look; the editor changes these while you drag
     property real px: defX
@@ -100,6 +114,7 @@ PanelWindow {
     onDefHChanged: Qt.callLater(adopt)
     Component.onCompleted: {
         adopt()
+        if (Desk.t >= Desk.total && !editing) bornA.start()
         // Hyprland tells us when you click outside this widget. Made on the fly, so a Quickshell without Hyprland
         // support only loses this one nicety instead of failing to load the whole shell.
         // (niri has no focus grab: there a click outside ends the typing through the mask instead)
@@ -111,7 +126,7 @@ PanelWindow {
         }
     }
 
-    visible: active && fk > 0.01 && !full
+    visible: active && !full && (Desk.warm || fk > 0)
     // Edit mode: its content moves into the editor's window (Look.editHost), and back when you are done
     color: "transparent"
     readonly property bool full: editing && Look.editHost !== null
@@ -131,14 +146,16 @@ PanelWindow {
     WlrLayershell.keyboardFocus: (keys && !editing) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     // only the widget itself takes clicks; the visualizer (passive) and widgets in the editor take none,
     // so whatever is under them (other widgets, the desktop) stays clickable
-    mask: Region { item: (w.passive || w.editing) ? nothing : holder }
+    mask: Region { item: (w.passive || w.editing || w.fk < 0.6) ? nothing : holder }
     // niri: the blurred wallpaper behind the card (Settings > Widgets > Blur; Hyprland blurs this layer with a rule)
     // only behind the widget's cards (Card.qml): widgets drawn as a shape (the clock, the gauges ...) get no square
     // of blur around them, and a widget made of a few cards gets it behind each card
     readonly property var blurCards: holder.cards.filter(c => c && c.visible && c.color.a > 0.02)
     NiriBlur { win: w; items: w.blurCards; radius: Look.sq ? 0 : (w.pal.radius)
         radii: w.blurCards.map(c => c.blurRadius !== undefined ? c.blurRadius : w.pal.radius)
-        on: Look.blur && !w.passive && w.bgv * Look.widgetAlpha > 0.05 && w.fk > 0.99 && !w.editing }
+        // it moves with them (V8.60: before, the glass came all at once when they had stopped)
+        dx: w.tx; dy: w.ty; grow: w.ts; cx: holder.x + holder.width / 2; cy: holder.y + holder.height / 2
+        on: Look.blur && !w.passive && w.bgv * Look.widgetAlpha > 0.05 && w.fk > 0.4 && !w.editing }
     Item { id: nothing; width: 0; height: 0 }
 
     Item {
@@ -151,10 +168,13 @@ PanelWindow {
         y: w.full ? w.py : w.py - w.my
         width: w.dispW
         height: w.dispH
-        opacity: w.op * w.fk
-        scale: 0.92 + 0.08 * w.fk
-        transform: Translate { y: (1 - w.fk) * 16 }
-        Behavior on opacity { enabled: !w.hidden && w.fk > 0.99; NumberAnimation { duration: 120 } }
+        // op: how solid it is (the editor); its own change is soft, the way in and out is not slowed down by that
+        property real opS: w.op
+        Behavior on opS { NumberAnimation { duration: 120 } }
+        opacity: opS * w.fk
+        visible: w.fk > 0
+        scale: w.ts
+        transform: Translate { x: w.tx; y: w.ty }
 
         // V8.40: glass in Edit mode too: the soft wallpaper that lies under the widget, cut out by what the widget draws (as
         // Hyprland does it for the layer: where it is more than a hint)

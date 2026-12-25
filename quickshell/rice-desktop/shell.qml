@@ -313,18 +313,23 @@ ShellRoot {
     }
 
     // ---- widgets always fade out while windows are open on this screen (no switch since REIMAGINED)
+    // (asked: not known yet, right after the start: they wait for the answer instead of showing up over your windows)
     property bool busy: false
-    readonly property bool hideWidgets: busy && !editing && !locked
-    Binding { target: Look; property: "covered"; value: (root.busy || root.editing) && !root.locked }
+    property bool asked: false
+    Timer { interval: 1500; running: !root.asked; onTriggered: root.asked = true }
+    Binding { target: Desk; property: "shown"; value: root.asked && (!root.busy || root.editing || root.locked) }
+    Binding { target: Desk; property: "edge"; value: mainBar.bc.position || "top" }
+    Binding { target: Look; property: "covered"; value: (!Desk.awake || root.editing) && !root.locked }
     Process {
         id: busyProc
         command: ["bash", "-c", "exec \"$HOME/.local/bin/rice-watch\" \"$1\"", "_", root.scr ? root.scr.name : ""]
         // always on: everything the shell listens for in the background, in one process (rice-watch)
         // (it only listens to the window manager's events): hiding and the widgets' motion use it
         running: true
-        stdout: SplitParser { onRead: function(line) { root.busy = line.trim() === "1" } }
-        onRunningChanged: if (!running) root.busy = false
+        stdout: SplitParser { onRead: function(line) { root.busy = line.trim() === "1"; root.asked = true } }
+        onRunningChanged: if (!running) { root.busy = false; watchT.restart() }
     }
+    Timer { id: watchT; interval: 3000; onTriggered: busyProc.running = true }
 
     // ---- the desktop menu (right-click the desktop). Made before the widgets, so they stay on top of its catcher
     DeskMenu { editing: root.editing; holes: Object.keys(root.wins).map(function(k) { return root.wins[k] }).filter(function(w) { return w && w.passive !== true }) }
@@ -338,7 +343,7 @@ ShellRoot {
             wc: root.placement === "draggable" ? (root.cfg.clock ? root.cfg.clock : ({})) : ({})
             draggable: root.placement === "draggable"
             editing: root.editing
-            hidden: root.hideWidgets
+            fixed: clk.masked
             active: !!(root.cfg.clock && root.cfg.clock.enabled === true && (root.cfg.clock.onlyLocked !== true || root.locked || root.editing))
             bw: root.sw
             bh: root.sh
@@ -362,7 +367,7 @@ ShellRoot {
                 fontKey: root.cfg.clock && root.cfg.clock.font ? root.cfg.clock.font : "default"
                 readonly property var kc: root.cfg.clock || ({})
                 stack: kc.stack === true; tall: kc.tall !== undefined ? kc.tall : 2; tint: kc.tint || "accent"; behind: kc.depth !== false
-                ox: clockWin.px; oy: clockWin.py; osc: clockWin.sc
+                ox: clockWin.px; oy: clockWin.py; osc: clockWin.sc; gone: clockWin.gone
             }
         }
     }
@@ -372,43 +377,43 @@ ShellRoot {
     LazyLoader { active: root.on("media")
         WidgetWindow {
             id: mediaWin
-            wid: "media"; wc: root.wc("media"); active: root.on("media"); editing: root.editing; hidden: root.hideWidgets
+            wid: "media"; wc: root.wc("media"); active: root.on("media"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: 400; ch: 120; defX: root.sw - 440; defY: 60
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, mediaWin)
             Component.onDestruction: root.unreg(wid)
-            MediaWidget { anchors.fill: parent; pal: mediaWin.pal; bg: mediaWin.bgv; running: root.on("media") && !root.hideWidgets }
+            MediaWidget { anchors.fill: parent; pal: mediaWin.pal; bg: mediaWin.bgv; running: root.on("media") && Desk.awake }
         }
     }
     // made only while it is on (an off widget takes no memory)
     LazyLoader { active: root.on("resources")
         WidgetWindow {
             id: resWin
-            wid: "resources"; wc: root.wc("resources"); active: root.on("resources"); editing: root.editing; hidden: root.hideWidgets
+            wid: "resources"; wc: root.wc("resources"); active: root.on("resources"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: 160; ch: 380; defX: 40; defY: root.sh - 440
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, resWin)
             Component.onDestruction: root.unreg(wid)
-            ResourcesWidget { anchors.fill: parent; pal: resWin.pal; running: root.on("resources") && !root.hideWidgets; bg: resWin.bgv }
+            ResourcesWidget { anchors.fill: parent; pal: resWin.pal; running: root.on("resources") && Desk.awake; bg: resWin.bgv }
         }
     }
     // made only while it is on (an off widget takes no memory)
     LazyLoader { active: root.on("battery")
         WidgetWindow {
             id: batWin
-            wid: "battery"; wc: root.wc("battery"); active: root.on("battery"); editing: root.editing; hidden: root.hideWidgets
+            wid: "battery"; wc: root.wc("battery"); active: root.on("battery"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: 280; ch: 110; defX: 40; defY: 520
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, batWin)
             Component.onDestruction: root.unreg(wid)
-            BatteryWidget { anchors.fill: parent; pal: batWin.pal; running: root.on("battery") && !root.hideWidgets; bg: batWin.bgv }
+            BatteryWidget { anchors.fill: parent; pal: batWin.pal; running: root.on("battery") && Desk.awake; bg: batWin.bgv }
         }
     }
     // made only while it is on (an off widget takes no memory)
     LazyLoader { active: root.on("focus")
         WidgetWindow {
             id: focusWin
-            wid: "focus"; wc: root.wc("focus"); active: root.on("focus"); editing: root.editing; hidden: root.hideWidgets
+            wid: "focus"; wc: root.wc("focus"); active: root.on("focus"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: 260; ch: 300; defX: 800; defY: 200
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, focusWin)
@@ -424,67 +429,67 @@ ShellRoot {
     LazyLoader { active: root.on("week")
         WidgetWindow {
             id: weekWin
-            wid: "week"; wc: root.wc("week"); active: root.on("week"); editing: root.editing; hidden: root.hideWidgets
+            wid: "week"; wc: root.wc("week"); active: root.on("week"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: 440; ch: 122; defX: 40; defY: 430
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, weekWin)
             Component.onDestruction: root.unreg(wid)
-            WeekWidget { anchors.fill: parent; pal: weekWin.pal; bg: weekWin.bgv; running: root.on("week") && !root.hideWidgets }
+            WeekWidget { anchors.fill: parent; pal: weekWin.pal; bg: weekWin.bgv; running: root.on("week") && Desk.awake }
         }
     }
     LazyLoader { active: root.on("count")
         WidgetWindow {
             id: countWin
-            wid: "count"; wc: root.wc("count"); active: root.on("count"); editing: root.editing; hidden: root.hideWidgets
+            wid: "count"; wc: root.wc("count"); active: root.on("count"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: 210; ch: 210; defX: root.sw - 280; defY: 90
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, countWin)
             Component.onDestruction: root.unreg(wid)
-            CountWidget { anchors.fill: parent; pal: countWin.pal; bg: countWin.bgv; running: root.on("count") && !root.hideWidgets; shape: root.shapeFor("count", countWin.sty); day: root.wc("count").day || ""; title: root.wc("count").title || "" }
+            CountWidget { anchors.fill: parent; pal: countWin.pal; bg: countWin.bgv; running: root.on("count") && Desk.awake; shape: root.shapeFor("count", countWin.sty); day: root.wc("count").day || ""; title: root.wc("count").title || "" }
         }
     }
     LazyLoader { active: root.on("photo")
         WidgetWindow {
             id: photoWin
-            wid: "photo"; wc: root.wc("photo"); active: root.on("photo"); editing: root.editing; hidden: root.hideWidgets
+            wid: "photo"; wc: root.wc("photo"); active: root.on("photo"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: 260; ch: 260; defX: root.sw - 600; defY: 80
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, photoWin)
             Component.onDestruction: root.unreg(wid)
-            PhotoWidget { anchors.fill: parent; pal: photoWin.pal; bg: photoWin.bgv; running: root.on("photo") && !root.hideWidgets; shape: root.shapeFor("photo", photoWin.sty); photo: root.wc("photo").photo || ""; every: root.wc("photo").every !== undefined ? root.wc("photo").every : 10 }
+            PhotoWidget { anchors.fill: parent; pal: photoWin.pal; bg: photoWin.bgv; running: root.on("photo") && Desk.awake; shape: root.shapeFor("photo", photoWin.sty); photo: root.wc("photo").photo || ""; every: root.wc("photo").every !== undefined ? root.wc("photo").every : 10 }
         }
     }
     LazyLoader { active: root.on("world")
         WidgetWindow {
             id: worldWin
-            wid: "world"; wc: root.wc("world"); active: root.on("world"); editing: root.editing; hidden: root.hideWidgets
+            wid: "world"; wc: root.wc("world"); active: root.on("world"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: Math.ceil(worldW.wantW); ch: 182; defX: 40; defY: 570
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, worldWin)
             Component.onDestruction: root.unreg(wid)
-            WorldWidget { id: worldW; anchors.fill: parent; pal: worldWin.pal; bg: worldWin.bgv; running: root.on("world") && !root.hideWidgets; cities: root.wc("world").cities || "london,newyork,tokyo" }
+            WorldWidget { id: worldW; anchors.fill: parent; pal: worldWin.pal; bg: worldWin.bgv; running: root.on("world") && Desk.awake; cities: root.wc("world").cities || "london,newyork,tokyo" }
         }
     }
     LazyLoader { active: root.on("net")
         WidgetWindow {
             id: netWin
-            wid: "net"; wc: root.wc("net"); active: root.on("net"); editing: root.editing; hidden: root.hideWidgets
+            wid: "net"; wc: root.wc("net"); active: root.on("net"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: 330; ch: 150; defX: root.sw - 370; defY: root.sh - 220
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, netWin)
             Component.onDestruction: root.unreg(wid)
-            NetWidget { anchors.fill: parent; pal: netWin.pal; bg: netWin.bgv; running: root.on("net") && !root.hideWidgets }
+            NetWidget { anchors.fill: parent; pal: netWin.pal; bg: netWin.bgv; running: root.on("net") && Desk.awake }
         }
     }
     LazyLoader { active: root.on("words")
         WidgetWindow {
             id: wordsWin
-            wid: "words"; wc: root.wc("words"); active: root.on("words"); editing: root.editing; hidden: root.hideWidgets
+            wid: "words"; wc: root.wc("words"); active: root.on("words"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: 760; ch: 280; defX: 80; defY: 120
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, wordsWin)
             Component.onDestruction: root.unreg(wid)
-            WordsWidget { anchors.fill: parent; pal: wordsWin.pal; bg: wordsWin.bgv; running: root.on("words") && !root.hideWidgets; middle: (wordsWin.sty !== "" ? wordsWin.sty : (root.wc("words").style || "left")) === "middle" }
+            WordsWidget { anchors.fill: parent; pal: wordsWin.pal; bg: wordsWin.bgv; running: root.on("words") && Desk.awake; middle: (wordsWin.sty !== "" ? wordsWin.sty : (root.wc("words").style || "left")) === "middle" }
         }
     }
     // audio visualizer: see-through, at the bottom of the screen by default, never takes clicks
@@ -492,12 +497,12 @@ ShellRoot {
     LazyLoader { active: root.on("date")
         WidgetWindow {
             id: dateWin
-            wid: "date"; wc: root.wc("date"); active: root.on("date"); editing: root.editing; hidden: root.hideWidgets
+            wid: "date"; wc: root.wc("date"); active: root.on("date"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: 190; ch: 190; defX: 290; defY: 140
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, dateWin)
             Component.onDestruction: root.unreg(wid)
-            DateWidget { anchors.fill: parent; pal: dateWin.pal; bg: dateWin.bgv; running: root.on("date") && !root.hideWidgets
+            DateWidget { anchors.fill: parent; pal: dateWin.pal; bg: dateWin.bgv; running: root.on("date") && Desk.awake
                 shape: dateWin.sty !== "" ? dateWin.sty : (root.wc("date").style || "flower") }
         }
     }
@@ -505,93 +510,93 @@ ShellRoot {
     LazyLoader { active: root.on("sky")
         WidgetWindow {
             id: skyWin
-            wid: "sky"; wc: root.wc("sky"); active: root.on("sky"); editing: root.editing; hidden: root.hideWidgets
+            wid: "sky"; wc: root.wc("sky"); active: root.on("sky"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: 260; ch: 340; defX: 40; defY: 60
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, skyWin)
             Component.onDestruction: root.unreg(wid)
-            SkyWidget { anchors.fill: parent; pal: skyWin.pal; bg: skyWin.bgv; running: root.on("sky") && !root.hideWidgets }
+            SkyWidget { anchors.fill: parent; pal: skyWin.pal; bg: skyWin.bgv; running: root.on("sky") && Desk.awake }
         }
     }
     // made only while it is on (an off widget takes no memory)
     LazyLoader { active: root.on("player")
         WidgetWindow {
             id: playerWin
-            wid: "player"; wc: root.wc("player"); active: root.on("player"); editing: root.editing; hidden: root.hideWidgets
+            wid: "player"; wc: root.wc("player"); active: root.on("player"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: 320; ch: Math.ceil(plW.wantH); defX: root.sw - 360; defY: root.sh - 580
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, playerWin)
             Component.onDestruction: root.unreg(wid)
             PlayerWidget { id: plW; anchors.fill: parent; words: root.wc("player").words !== false; onSetWords: function(v) { root.patch("player", { words: v }); root.wset("player", "words", v ? "on" : "off") }
-                pal: playerWin.pal; bg: playerWin.bgv; running: root.on("player") && !root.hideWidgets }
+                pal: playerWin.pal; bg: playerWin.bgv; running: root.on("player") && Desk.awake }
         }
     }
     // made only while it is on (an off widget takes no memory)
     LazyLoader { active: root.on("storage")
         WidgetWindow {
             id: storageWin
-            wid: "storage"; wc: root.wc("storage"); active: root.on("storage"); editing: root.editing; hidden: root.hideWidgets
+            wid: "storage"; wc: root.wc("storage"); active: root.on("storage"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: 330; ch: 76; defX: 660; defY: 440
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, storageWin)
             Component.onDestruction: root.unreg(wid)
-            StorageWidget { anchors.fill: parent; pal: storageWin.pal; bg: storageWin.bgv; running: root.on("storage") && !root.hideWidgets }
+            StorageWidget { anchors.fill: parent; pal: storageWin.pal; bg: storageWin.bgv; running: root.on("storage") && Desk.awake }
         }
     }
     // made only while it is on (an off widget takes no memory)
     LazyLoader { active: root.on("trio")
         WidgetWindow {
             id: trioWin
-            wid: "trio"; wc: root.wc("trio"); active: root.on("trio"); editing: root.editing; hidden: root.hideWidgets
+            wid: "trio"; wc: root.wc("trio"); active: root.on("trio"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: 330; ch: 104; defX: 660; defY: 530
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, trioWin)
             Component.onDestruction: root.unreg(wid)
-            TrioWidget { anchors.fill: parent; pal: trioWin.pal; bg: trioWin.bgv; running: root.on("trio") && !root.hideWidgets }
+            TrioWidget { anchors.fill: parent; pal: trioWin.pal; bg: trioWin.bgv; running: root.on("trio") && Desk.awake }
         }
     }
     // made only while it is on (an off widget takes no memory)
     LazyLoader { active: root.on("forecast")
         WidgetWindow {
             id: forecastWin
-            wid: "forecast"; wc: root.wc("forecast"); active: root.on("forecast"); editing: root.editing; hidden: root.hideWidgets
+            wid: "forecast"; wc: root.wc("forecast"); active: root.on("forecast"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: 360; ch: 240; defX: root.sw - 400; defY: 90
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, forecastWin)
             Component.onDestruction: root.unreg(wid)
-            ForecastWidget { anchors.fill: parent; pal: forecastWin.pal; bg: forecastWin.bgv; running: root.on("forecast") && !root.hideWidgets }
+            ForecastWidget { anchors.fill: parent; pal: forecastWin.pal; bg: forecastWin.bgv; running: root.on("forecast") && Desk.awake }
         }
     }
     // made only while it is on (an off widget takes no memory)
     LazyLoader { active: root.on("music")
         WidgetWindow {
             id: musicWin
-            wid: "music"; wc: root.wc("music"); active: root.on("music"); editing: root.editing; hidden: root.hideWidgets
+            wid: "music"; wc: root.wc("music"); active: root.on("music"); editing: root.editing
             // it grows when you open the lyrics
             bw: root.sw; bh: root.sh; cw: 420; ch: Math.ceil(musW.wantH); defX: 40; defY: root.sh - 520
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, musicWin)
             Component.onDestruction: root.unreg(wid)
-            MusicCardWidget { id: musW; anchors.fill: parent; pal: musicWin.pal; bg: musicWin.bgv; running: root.on("music") && !root.hideWidgets }
+            MusicCardWidget { id: musW; anchors.fill: parent; pal: musicWin.pal; bg: musicWin.bgv; running: root.on("music") && Desk.awake }
         }
     }
     // made only while it is on (an off widget takes no memory)
     LazyLoader { active: root.on("datepill")
         WidgetWindow {
             id: datepillWin
-            wid: "datepill"; wc: root.wc("datepill"); active: root.on("datepill"); editing: root.editing; hidden: root.hideWidgets
+            wid: "datepill"; wc: root.wc("datepill"); active: root.on("datepill"); editing: root.editing
             bw: root.sw; bh: root.sh; cw: Math.max(160, Math.ceil(dpW.wantW)); ch: 52; defX: 40; defY: 300
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, datepillWin)
             Component.onDestruction: root.unreg(wid)
-            DatePillWidget { id: dpW; anchors.fill: parent; pal: datepillWin.pal; bg: datepillWin.bgv; running: root.on("datepill") && !root.hideWidgets }
+            DatePillWidget { id: dpW; anchors.fill: parent; pal: datepillWin.pal; bg: datepillWin.bgv; running: root.on("datepill") && Desk.awake }
         }
     }
     // made only while it is on (an off widget takes no memory)
     LazyLoader { active: root.on("visualizer")
         WidgetWindow {
             id: vizWin
-            wid: "visualizer"; wc: root.wc("visualizer"); active: root.on("visualizer"); editing: root.editing; hidden: root.hideWidgets
+            wid: "visualizer"; wc: root.wc("visualizer"); active: root.on("visualizer"); editing: root.editing
             free: true; passive: true
             bw: root.sw; bh: root.sh
             defW: root.sw; defH: 180; defX: 0; defY: root.sh - 180
@@ -617,7 +622,7 @@ ShellRoot {
             VizWidget { anchors.centerIn: parent
                 width: vizWin.side ? parent.height : parent.width; height: vizWin.side ? parent.width : parent.height
                 rotation: !vizWin.side ? 0 : (vizWin.edge === "left" ? 90 : -90)
-                running: root.on("visualizer") && !root.hideWidgets; style: vizWin.style0; flip: vizWin.edge === "top"; pal: vizWin.pal; colorMode: vizWin.vcolor !== "" ? vizWin.vcolor : "accent"
+                running: root.on("visualizer") && Desk.awake; style: vizWin.style0; flip: vizWin.edge === "top"; pal: vizWin.pal; colorMode: vizWin.vcolor !== "" ? vizWin.vcolor : "accent"
                 nBars: Number(root.optOf("visualizer", "bars", 64)); shape: root.optOf("visualizer", "shape", "square"); spacing: root.optOf("visualizer", "gap", "normal")
                 gain: Number(root.optOf("visualizer", "gain", "1.4")) }
         }
