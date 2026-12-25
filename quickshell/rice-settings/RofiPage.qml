@@ -4,7 +4,7 @@ import QtQuick
 
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var rs: ({ themes: {} })
 
     readonly property string tool: Quickshell.env("HOME") + "/.local/bin/rice-rofi"

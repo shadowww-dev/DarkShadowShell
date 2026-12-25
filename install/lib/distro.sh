@@ -45,22 +45,26 @@ if [ "$FAMILY" = fedora ] && [ -e "${OSTREE_BOOTED:-/run/ostree-booted}" ]; then
 
 # Arch packages, grouped so the installer can explain what it is doing.
 PKG_DESKTOP=(hyprland hyprlock hypridle xdg-desktop-portal-hyprland xdg-desktop-portal-gtk hyprpolkitagent qt5-wayland qt6-wayland)
-PKG_SHELL=(quickshell qt6-multimedia waybar swaync awww cava kitty fish fastfetch nautilus matugen)
+PKG_SHELL=(quickshell qt6-multimedia qt6-svg awww cava kitty fish fastfetch nautilus matugen)
 PKG_TOOLS=(wf-recorder grim slurp wl-clipboard cliphist wtype libnotify xdg-user-dirs jq curl python playerctl brightnessctl pamixer
            imagemagick ffmpeg mpvpaper zenity networkmanager bluez bluez-utils pipewire pipewire-pulse pipewire-audio wireplumber
-           btop cmatrix peaclock pavucontrol gnome-calendar hyprsunset upower power-profiles-daemon)
+           pavucontrol gnome-calendar hyprsunset upower power-profiles-daemon udisks2 pciutils)
 PKG_FONTS=(ttf-jetbrains-mono-nerd ttf-nerd-fonts-symbols noto-fonts noto-fonts-emoji inter-font)
 # adwaita-cursors: a cursor from the repositories, so there is always one (Bibata is in the AUR; without an
 # AUR helper it is downloaded from GitHub)
-PKG_LOOK=(papirus-icon-theme gnome-themes-extra adw-gtk-theme adwaita-cursors bibata-cursor-theme-bin)
+PKG_LOOK=(papirus-icon-theme adw-gtk-theme adwaita-cursors bibata-cursor-theme-bin)
 ARCH_PKGS=("${PKG_DESKTOP[@]}" "${PKG_SHELL[@]}" "${PKG_TOOLS[@]}" "${PKG_FONTS[@]}" "${PKG_LOOK[@]}")
 # AUR packages the shell cannot work without (on Arch versions that do not have them in the repositories):
-# yay is built for these by itself (mpvpaper: live wallpapers). The others (the Bibata cursor, peaclock ...) are skipped without an AUR helper:
+# yay is built for these by itself (mpvpaper: live wallpapers). The others (the Bibata cursor ...) are skipped without an AUR helper:
 # the installer downloads the cursor from GitHub instead.
 AUR_NEEDED=(quickshell awww matugen niri xwayland-satellite mpvpaper)
 
+# what older versions installed and the shell does not use any more (V8.00): the installer never takes a package away by
+# itself, it says so at the end when one of them is still there
+OLD_PKGS=(waybar swaync cmatrix peaclock SwayNotificationCenter gui-apps/waybar gui-apps/swaync app-misc/cmatrix)
+
 # programs the desktop needs at runtime (shown at the end if something is missing)
-NEED_CMDS=(Hyprland hyprlock hypridle waybar qs swaync-client awww matugen cava jq python3 grim slurp wl-copy wf-recorder notify-send)
+NEED_CMDS=(Hyprland hyprlock hypridle qs awww matugen cava jq python3 grim slurp wl-copy wf-recorder notify-send)
 
 # niri: the scrollable-tiling window manager. The shell runs on it as on Hyprland (install.sh asks which one:
 # Hyprland, niri or both). xwayland-satellite runs X11 apps there; the GNOME portal gives screen sharing.
@@ -80,10 +84,10 @@ FEDORA_NIRI_COPR=yalter/niri
 FEDORA_COPRS=(nett00n/hyprland errornointernet/quickshell scottames/awww)
 FPKG_DESKTOP=(hyprland hyprlock hypridle hyprsunset hyprpolkitagent xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
               qt5-qtwayland qt6-qtwayland)
-FPKG_SHELL=(quickshell qt6-qtmultimedia waybar SwayNotificationCenter "awww|swww" cava kitty fish fastfetch nautilus matugen)
+FPKG_SHELL=(quickshell qt6-qtmultimedia qt6-qtsvg "awww|swww" cava kitty fish fastfetch nautilus matugen)
 FPKG_TOOLS=(wf-recorder grim slurp wl-clipboard cliphist wtype libnotify xdg-user-dirs jq curl python3 playerctl brightnessctl pamixer
             ImageMagick "ffmpeg-free|ffmpeg" mpvpaper zenity NetworkManager bluez pipewire pipewire-pulseaudio wireplumber
-            btop cmatrix pavucontrol gnome-calendar upower power-profiles-daemon tar xz unzip)
+            pavucontrol gnome-calendar upower power-profiles-daemon udisks2 pciutils tar xz unzip)
 FPKG_FONTS=(rsms-inter-fonts google-noto-sans-fonts google-noto-emoji-fonts)
 FPKG_LOOK=(papirus-icon-theme adw-gtk3-theme adwaita-cursor-theme)
 FEDORA_PKGS=("${FPKG_DESKTOP[@]}" "${FPKG_SHELL[@]}" "${FPKG_TOOLS[@]}" "${FPKG_FONTS[@]}" "${FPKG_LOOK[@]}")
@@ -93,14 +97,11 @@ FEDORA_PKGS=("${FPKG_DESKTOP[@]}" "${FPKG_SHELL[@]}" "${FPKG_TOOLS[@]}" "${FPKG_
 # them out, and an update remembers it (~/.config/rice/skip, one name per line).
 # NAME|label|what it is|Arch packages|Fedora packages|Gentoo packages|commands|config folders
 EXTRAS=(
-  "waybar|Waybar|the old bar, used only when the DarkShadow bar is off|waybar|waybar|gui-apps/waybar|waybar|waybar waybar-presets"
   "kitty|Kitty terminal|keep another terminal (foot, alacritty ...) if you leave it out|kitty|kitty|x11-terms/kitty||kitty"
   "fish|Fish shell|the terminal configs are made for it|fish|fish|app-shells/fish||fish"
   "nautilus|Nautilus|the shell has its own Files app|nautilus|nautilus|gnome-base/nautilus||"
   "fastfetch|Fastfetch|system info in the terminal|fastfetch|fastfetch|app-misc/fastfetch||fastfetch"
-  "btop|btop|system monitor|btop|btop|sys-process/btop||btop"
   "cava|Cava|the audio visualizer of the bar and widgets|cava|cava|media-sound/cava|cava|"
-  "toys|Terminal toys|cmatrix and peaclock|cmatrix peaclock|cmatrix|app-misc/cmatrix||"
   "calendar|GNOME Calendar|the calendar app the clock opens|gnome-calendar|gnome-calendar|gnome-extra/gnome-calendar||"
   "pavucontrol|Pavucontrol|the volume mixer window|pavucontrol|pavucontrol|media-sound/pavucontrol||"
   "mpvpaper|Live wallpapers|video wallpapers (mpvpaper)|mpvpaper|mpvpaper|gui-apps/mpvpaper||"

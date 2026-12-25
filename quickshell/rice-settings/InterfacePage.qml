@@ -3,7 +3,7 @@ import QtQuick
 
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
 
     function dv(k, d) {
         const c = page.ctl.dst.dock

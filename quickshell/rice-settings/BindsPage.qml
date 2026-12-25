@@ -4,7 +4,7 @@ import QtQuick
 
 Column {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var custom: []
     property var active: []
     property var off: []

@@ -6,7 +6,7 @@ import QtQuick
 // start and the terminal the keys open (rice-look). The top shows your terminal with fastfetch in it, as it is.
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var st: ({ fetch: {}, shell: { list: [] }, terminal: { list: [] } })
     property var pv: ({ html: "", error: "", logo: "", bg: "#101014", fg: "#e5e3e3" })
     readonly property var ff: st.fetch || {}
@@ -149,6 +149,7 @@ Item {
     }
 
     PageScroll {
+        id: ps
         anchors.fill: parent
 
         // ---------- your terminal, as it is ----------
@@ -195,18 +196,19 @@ Item {
                     width: parent.width - 32
                     spacing: 18
                     Rectangle {
-                        visible: page.pv.logo !== ""
+                        visible: !!page.pv.logo
                         width: visible ? 150 : 0; height: 150; radius: M3.sq ? 0 : (16); clip: true; color: "transparent"
-                        Image { anchors.fill: parent; source: page.pv.logo !== "" ? "file://" + page.pv.logo : ""; cache: false
+                        Image { anchors.fill: parent; source: page.pv.logo ? "file://" + page.pv.logo : ""; cache: false
                             fillMode: Image.PreserveAspectCrop; sourceSize.width: 300 }
                     }
                     Flickable {
                         id: out
-                        width: parent.width - (page.pv.logo !== "" ? 168 : 0)
+                        width: parent.width - (page.pv.logo ? 168 : 0)
                         height: twin.height - prompt.y - prompt.height - 18
                         contentWidth: txt.implicitWidth; contentHeight: txt.implicitHeight
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
+                        WheelScroll { flick: out; outer: ps.wheel }
                         T {
                             id: txt
                             scaled: false
@@ -292,8 +294,8 @@ Item {
         SegRow {
             label: I18n.t("Logo")
             desc: page.ff.logo === "wallpaper" && page.termInfo && !page.termInfo.images
-                ? page.termNow + I18n.t(" cannot show pictures: the moon shows instead") : I18n.t("Your distro's, small like pfetch, DarkShadow's moon or black hole, or your wallpaper")
-            options: [{ label: I18n.t("Distro"), value: "distro" }, { label: "pfetch", value: "small" }, { label: I18n.t("Moon"), value: "darkshadow" }, { label: I18n.t("Black hole"), value: "blackhole" },
+                ? page.termNow + I18n.t(" cannot show pictures: the moon shows instead") : I18n.t("Your distro's, small like pfetch, the atom, the moon, or your wallpaper")
+            options: [{ label: I18n.t("Distro"), value: "distro" }, { label: "pfetch", value: "small" }, { label: I18n.t("Atom"), value: "atom" }, { label: I18n.t("Moon"), value: "darkshadow" },
                       { label: I18n.t("Wallpaper"), value: "wallpaper" }, { label: I18n.t("None"), value: "none" }]
             current: page.ff.logo || "distro"
             onChosen: function(v) { page.setFetch("logo", v) }

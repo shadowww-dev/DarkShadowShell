@@ -2,7 +2,7 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// Edit mode (SUPER + ALT + W): the panel on the left. Sections that open and close:
+// Edit mode (SUPER + ALT + W): the panel beside the picture. Sections that open and close:
 //   Widgets         every widget as a chip: click to put it on the desktop (and select it), × takes it away
 //   Quick settings  blur, transparency, colors from the wallpaper, hiding, grid, the interface font
 //   Bar             style, edge, auto-hide and which modules it shows
@@ -10,14 +10,17 @@ import QtQuick
 //   Dock            where, its style, when it shows, sizes, the pinned apps (add, move, remove)   (V4.89)
 //   Icons           how app icons look: their style, the shape they sit on, the icon pack        (V4.89)
 // The dock's own menu (right click on the dock) opens it right on the Dock or Icons tab.
-// It slides in from the left, its parts one after another (Material 3 emphasized-decelerate).
+// It slides in from the right, its parts one after another (Material 3 emphasized-decelerate).
 Item {
     id: ep
     property var ed: null                   // EditorWindow
     readonly property var root: ed ? ed.root : null
     property bool shown: false
+    property string mode: "desktop"         // desktop: the widgets; dock: the dock and the icons
+    property real maxH: 800
     width: 300
-    height: Math.min(parent ? parent.height - 40 : 800, col.implicitHeight + 28)
+    height: Math.min(maxH, col.implicitHeight + 36)
+    Behavior on height { NumberAnimation { duration: 320; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
 
     property real t: 0
     NumberAnimation { id: tA; target: ep; property: "t"; easing.type: Easing.Linear }
@@ -30,14 +33,14 @@ Item {
     readonly property real et: ease(t)
     function stg(i) { return ease(Math.max(0, Math.min(1, (t - i * 0.06) / 0.7))) }
     opacity: Math.min(1, et * 1.5)
-    transform: Translate { x: (1 - ep.et) * -60 }
+    transform: Translate { x: (1 - ep.et) * 60 }
 
     NPal { id: pal; theme: "shell"; alpha: 0.93 }
 
     // ---------- open one tab (the dock's menu: Edit dock, Add apps, Icons) ----------
     function openSec(k) {
         const want = k === "dock-add" ? "dock" : k
-        const all = [secWidgets, secQuick, secBar, viz, secDock, secIcons]
+        const all = [secWidgets, viz, secDock, secIcons]
         for (let i = 0; i < all.length; i++) all[i].open = all[i].key === want
         if (k === "dock-add") { addOpen = true; addField.forceActiveFocus() }
         scrollT.want = want; scrollT.restart()
@@ -49,7 +52,7 @@ Item {
         property string want: ""
         interval: 480
         onTriggered: {
-            const all = [secWidgets, secQuick, secBar, viz, secDock, secIcons]
+            const all = [secWidgets, viz, secDock, secIcons]
             for (let i = 0; i < all.length; i++) if (all[i].key === want) {
                 // Add apps: the search field and what it finds, else the tab's top
                 const y = ep.addOpen && want === "dock" ? addBox.mapToItem(col, 0, 0).y - 120 : all[i].y - 4
@@ -141,34 +144,7 @@ Item {
         }
     }
     function ds(args) { Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/desktop-set"].concat(args.map(function(a) { return String(a) }))) }
-    function bar(args) { Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/rice-bar"].concat(args.map(function(a) { return String(a) }))) }
-    function fontSet(f) { Quickshell.execDetached(["bash", "-c", "for k in main title numbers reading; do \"$HOME/.local/bin/font-set\" set $k \"$1\" >/dev/null 2>&1; done", "_", f]) }
 
-    // ---------- the bar's settings (bar.json) ----------
-    property var bc: ({})
-    Trigger {
-        path: Quickshell.env("HOME") + "/.config/rice/bar.json"
-        every: 2000
-        onContent: function(t) { try { ep.bc = t.trim() !== "" ? JSON.parse(t) : {} } catch (e) { } }
-    }
-    readonly property var modules: [
-        { k: "launcher", n: "Launcher", i: "apps", g: "" }, { k: "workspaces", n: "Workspaces", i: "view_week", g: "" },
-        { k: "title", n: "Window", i: "title", g: "" }, { k: "media", n: "Music", i: "music_note", g: "" },
-        { k: "tray", n: "Tray", i: "more_horiz", g: "" },
-        { k: "volume", n: "Volume", i: "volume_up", g: "" }, { k: "network", n: "Wi-Fi", i: "wifi", g: "" },
-        { k: "bluetooth", n: "Bluetooth", i: "bluetooth", g: "" }, { k: "battery", n: "Battery", i: "battery_full", g: "" },
-        { k: "notifications", n: "Notifications", i: "notifications", g: "" }, { k: "power", n: "Power", i: "power_settings_new", g: "" },
-        { k: "island", n: "Island (clock)", i: "schedule", g: "" }
-    ]
-    function lay() { return bc.layout ? bc.layout : { left: ["launcher", "workspaces", "title"], center: ["island"], right: ["music", "tray", "volume", "bluetooth", "network", "battery", "notifications", "power"] } }
-    function hasMod(k) { const l = lay(); return (l.left || []).indexOf(k) >= 0 || (l.center || []).indexOf(k) >= 0 || (l.right || []).indexOf(k) >= 0 }
-    function toggleMod(k) {
-        const l = JSON.parse(JSON.stringify(lay()))
-        if (hasMod(k)) { ["left", "center", "right"].forEach(function(z) { l[z] = (l[z] || []).filter(function(x) { return x !== k }) }); bar(["layout-set", JSON.stringify({ left: l.left, center: l.center, right: l.right })]) }
-        else bar(["layout-add", "right", k])
-        const n = JSON.parse(JSON.stringify(bc)); if (hasMod(k)) n.layout = l; else { n.layout = l; n.layout.right = (n.layout.right || []).concat([k]) } bc = n
-    }
-    function setBar(k, v) { const n = Object.assign({}, bc); n[k] = v; bc = n; bar(["set", k, typeof v === "boolean" ? (v ? "on" : "off") : v]) }
 
     // ---------- pieces ----------
     component Section: Item {
@@ -185,7 +161,7 @@ Item {
         height: head.height + (open ? inner.implicitHeight + 14 : 0)
         clip: true
         Behavior on height { NumberAnimation { duration: 460; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
-        opacity: ep.stg(sec.order); transform: Translate { x: (1 - ep.stg(sec.order)) * -30 }
+        opacity: ep.stg(sec.order); transform: Translate { x: (1 - ep.stg(sec.order)) * 30 }
         Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (22); color: sec.open ? pal.card : (hm.containsMouse ? pal.card : Qt.rgba(1, 1, 1, 0.03))
             Behavior on color { ColorAnimation { duration: 200 } } }
         Item {
@@ -193,8 +169,7 @@ Item {
             width: parent.width; height: 58
             Item {
                 x: 12; anchors.verticalCenter: parent.verticalCenter; width: 36; height: 36
-                Blob { anchors.fill: parent; kind: sec.open ? Look.shape : "circle"; color: sec.open ? pal.primary : pal.container
-                    SlowSpin { turn: 360; period: 30000; running: sec.open && ep.shown && !Look.lite } }
+                Blob { anchors.fill: parent; kind: sec.open ? Look.shape : "circle"; color: sec.open ? pal.primary : pal.container }
                 MIcon { anchors.centerIn: parent; size: 17; name: sec.icon; glyph: sec.glyph; filled: sec.open; color: sec.open ? pal.inkPrimary : pal.inkContainer }
             }
             Column {
@@ -402,9 +377,10 @@ Item {
         MouseArea { anchors.fill: parent }     // clicks here do not deselect the widget
     }
     Flickable {
+        SmoothWheel { flick: flick }
         id: flick
         anchors.fill: parent
-        anchors.margins: 14
+        anchors.margins: 18
         contentHeight: col.implicitHeight
         boundsBehavior: Flickable.StopAtBounds
         clip: true
@@ -413,35 +389,10 @@ Item {
             width: parent.width
             spacing: 8
 
-            // ---- header
-            Item {
-                width: parent.width; height: 52
-                opacity: ep.stg(0); transform: Translate { x: (1 - ep.stg(0)) * -30 }
-                Item {
-                    width: 44; height: 44; anchors.verticalCenter: parent.verticalCenter
-                    Blob { anchors.fill: parent; kind: Look.shape; color: pal.primary
-                        SlowSpin { turn: 360; period: 24000; running: ep.shown && !Look.lite } }
-                    MIcon { anchors.centerIn: parent; size: 20; name: "edit"; glyph: ""; filled: true; color: pal.inkPrimary }
-                }
-                Column {
-                    x: 56; anchors.verticalCenter: parent.verticalCenter
-                    Text { text: Tr.t("Edit mode"); color: pal.fg; font.family: Fonts.title; font.pixelSize: 17; font.weight: Font.DemiBold }
-                    Text { text: Tr.t("Customize your desktop"); color: pal.dim; font.family: Fonts.main; font.pixelSize: 11 }
-                }
-                Rectangle {
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    width: 40; height: 40; radius: Look.sq ? 0 : (dm.pressed ? 12 : 20)
-                    color: dm.containsMouse ? pal.primary : pal.card
-                    Behavior on radius { NumberAnimation { duration: 200 } }
-                    MIcon { anchors.centerIn: parent; size: 20; name: "check"; glyph: ""; color: dm.containsMouse ? pal.inkPrimary : pal.fg }
-                    MouseArea { id: dm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ep.root.finishEditing() }
-                }
-            }
-
             // ---- widgets
             Section {
                 id: secWidgets
-                key: "widgets"
+                key: "widgets"; visible: ep.mode === "desktop"
                 order: 1
                 open: true
                 icon: "widgets"; glyph: ""; title: Tr.t("Widgets")
@@ -491,75 +442,11 @@ Item {
                 }
             }
 
-            // ---- quick settings
-            Section {
-                id: secQuick
-                key: "quick"
-                order: 2
-                icon: "tune"; glyph: ""; title: Tr.t("Quick settings")
-                sub: (Look.blur ? Tr.t("Blur") : Tr.t("No blur")) + "  ·  " + Math.round(Look.widgetAlpha * 100) + "%  ·  " + Fonts.main
-                Switchy { label: Tr.t("Blur behind widgets"); on: Look.blur; onFlipped: function(v) { Look.blur = v; ep.ds(["widgets-blur", v ? "on" : "off"]) } }
-                Label { text: Tr.t("Transparency") + "  ·  " + Math.round((1 - Look.widgetAlpha) * 100) + "%" }
-                Pills { options: [["1", "Solid"], ["0.8", "Light"], ["0.6", "Medium"], ["0.4", "Strong"]]
-                    current: String(Look.widgetAlpha >= 0.95 ? "1" : (Look.widgetAlpha >= 0.7 ? "0.8" : (Look.widgetAlpha >= 0.5 ? "0.6" : "0.4")))
-                    onChosen: function(v) { Look.widgetAlpha = Number(v); ep.ds(["widgets-opacity", v]) } }
-                Switchy { label: Tr.t("Colors follow the wallpaper"); on: Look.adapt; onFlipped: function(v) { Look.adapt = v; ep.ds(["widgets-adapt", v ? "on" : "off"]) } }
-                Switchy { label: Tr.t("Hide while windows are open"); on: ep.root ? ep.root.cfg.autoHide === true : false; onFlipped: function(v) { ep.ds(["auto-hide", v ? "on" : "off"]) } }
-                Switchy { label: Tr.t("Snap to a grid"); on: ep.ed ? ep.ed.grid : false; onFlipped: function(v) { ep.ed.grid = v } }
-                Label { text: Tr.t("Font") }
-                Pills { options: [["Google Sans Flex", "Google Sans"], ["Rubik", "Rubik"], ["Inter", "Inter"], ["Outfit", "Outfit"]]; current: Fonts.main
-                    onChosen: function(v) { ep.fontSet(v) } }
-                Item { width: 1; height: 2 }
-                Rectangle {
-                    width: rt.implicitWidth + 30; height: 34; radius: Look.sq ? 0 : (17); color: rm.containsMouse ? pal.cardHi : Qt.rgba(1, 1, 1, 0.05)
-                    Row { id: rt; anchors.centerIn: parent; spacing: 6
-                        MIcon { size: 15; name: "restart_alt"; glyph: ""; color: pal.fg; anchors.verticalCenter: parent.verticalCenter }
-                        Text { text: Tr.t("Reset all positions"); color: pal.fg; font.family: Fonts.main; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter } }
-                    MouseArea { id: rm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { ep.root.resetAll(); ep.ed.sel = "" } }
-                }
-            }
-
-            // ---- the bar
-            Section {
-                id: secBar
-                key: "bar"
-                order: 3
-                icon: "toolbar"; glyph: ""; title: Tr.t("Bar")
-                sub: (ep.bc.style || "islands") + "  ·  " + (ep.bc.position || "top") + (ep.bc.autohide === true ? Tr.t("  ·  auto-hide") : "")
-                Label { text: Tr.t("Style") }
-                Pills { options: [["flat", "Flat"], ["island", "Island"], ["islands", "Islands"], ["pills", "Pills"], ["notch", "Notch"], ["dynamic", "Dynamic"], ["edge", "Edge"], ["frame", "Frame"], ["floating", "Floating"]]; current: ep.bc.style === "google" ? "dynamic" : (ep.bc.style || "islands")
-                    onChosen: function(v) { ep.setBar("style", v) } }
-                Label { text: Tr.t("Edge") }
-                Pills { options: [["top", "Top"], ["bottom", "Bottom"], ["left", "Left"], ["right", "Right"]]; current: ep.bc.position || "top"; onChosen: function(v) { ep.setBar("position", v) } }
-                Switchy { label: Tr.t("Auto-hide"); on: ep.bc.autohide === true; onFlipped: function(v) { ep.setBar("autohide", v) } }
-                Label { text: Tr.t("Modules (click to show or hide)") }
-                Grid {
-                    width: parent.width
-                    columns: 2
-                    spacing: 6
-                    Repeater {
-                        model: ep.modules
-                        delegate: Rectangle {
-                            readonly property bool on: ep.hasMod(modelData.k)
-                            width: (parent.width - 6) / 2; height: 34
-                            radius: Look.sq ? 0 : (on ? 17 : 10)
-                            color: on ? pal.container : (mm.containsMouse ? pal.cardHi : Qt.rgba(1, 1, 1, 0.05))
-                            Behavior on radius { NumberAnimation { duration: 300; easing.type: Easing.OutBack; easing.overshoot: 1.5 } }
-                            Behavior on color { ColorAnimation { duration: 160 } }
-                            MIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; size: 15; name: modelData.i; glyph: modelData.g; filled: parent.on; color: parent.on ? pal.inkContainer : pal.dim }
-                            Text { x: 32; width: parent.width - 40; elide: Text.ElideRight; anchors.verticalCenter: parent.verticalCenter; text: modelData.n
-                                color: parent.on ? pal.inkContainer : pal.fg; font.family: Fonts.main; font.pixelSize: 12 }
-                            MouseArea { id: mm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ep.toggleMod(modelData.k) }
-                        }
-                    }
-                }
-            }
-
             // ---- the visualizer (cava)
             Section {
                 id: viz
-                key: "visualizer"
-                order: 4
+                key: "visualizer"; visible: ep.mode === "desktop"
+                order: 2
                 readonly property var w: ep.root && ep.root.wins["visualizer"] ? ep.root.wins["visualizer"] : null
                 readonly property bool vOn: ep.root ? ep.root.enabledOf("visualizer") : false
                 icon: "graphic_eq"; glyph: ""; title: Tr.t("Visualizer")
@@ -633,8 +520,8 @@ Item {
             // ---- the dock (V4.89; it was a window of its own before)
             Section {
                 id: secDock
-                key: "dock"
-                order: 5
+                key: "dock"; visible: ep.mode === "dock"
+                order: 3
                 readonly property var d: ep.dk ? ep.dk.dc : ({})
                 icon: "dock_to_bottom"; glyph: String.fromCodePoint(0xF10A9); title: Tr.t("Dock")
                 sub: !ep.dk || !ep.dk.on ? Tr.t("Off") : (Tr.t(ep.cap(ep.dk.edge)) + "  ·  " + Tr.t(ep.cap(ep.dk.style)) + "  ·  " + (secDock.d.apps || []).length + Tr.t(" pinned"))
@@ -849,8 +736,8 @@ Item {
             // ---- how app icons look (V4.89)
             Section {
                 id: secIcons
-                key: "icons"
-                order: 6
+                key: "icons"; visible: ep.mode === "dock"
+                order: 4
                 icon: "interests"; glyph: String.fromCodePoint(0xF0831); title: Tr.t("Icons")
                 sub: Tr.t(ep.lookName(ep.dk ? ep.dk.look : "original")) + "  ·  " + Tr.t(ep.cap(ep.dk && ep.dk.shape !== "" ? ep.dk.shape : "no shape"))
                      + "  ·  " + (ep.iconCfg.theme ? ep.packName(ep.iconCfg.theme) : Tr.t("System icons"))

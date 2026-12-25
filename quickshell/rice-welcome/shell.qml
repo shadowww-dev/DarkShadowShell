@@ -198,7 +198,7 @@ ShellRoot {
             scale: root.leaving ? 1.08 : (stage.step >= 5 ? 0.92 : 1)
             Behavior on opacity { NumberAnimation { duration: 380; easing.type: Easing.InCubic } }
             Behavior on scale { NumberAnimation { duration: 500; easing.type: Easing.InCubic } }
-            MoonLogo {
+            AtomLogo {
                 id: logo
                 anchors.horizontalCenter: parent.horizontalCenter
                 size: 210
@@ -207,8 +207,8 @@ ShellRoot {
             T {
                 anchors.horizontalCenter: parent.horizontalCenter
                 kind: "title"
-                text: "DarkShadow's Shell"
-                font.pixelSize: 40
+                text: "DarkShadowShell Reimagined"
+                font.pixelSize: 36
                 font.bold: true
                 // the letters come together
                 font.letterSpacing: name.on ? -0.5 : 16

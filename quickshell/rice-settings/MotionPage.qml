@@ -5,7 +5,7 @@ import QtQuick
 // Moved here from Hyprland > Animations.
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     readonly property var ha: ctl ? ctl.ha : ({})
     // styles that are gone (V5.02) show as the one that took their place
     readonly property var oldStyles: ({ bouncy: "expressive", lively: "pop", fluid: "emphasized", snappy: "calm", minimal: "calm" })
@@ -196,8 +196,8 @@ Item {
                     height: 120
                     radius: M3.sq ? 0 : (M3.rL)
                     color: tcm.containsMouse ? M3.surfaceHigh : M3.surfaceC
-                    T { x: 16; y: 14; text: modelData.n; font.pixelSize: 14; font.weight: Font.Medium }
-                    T { x: 16; y: 34; text: modelData.d; font.pixelSize: 11; color: M3.inkDim }
+                    T { x: 16; y: 14; text: I18n.t(modelData.n); font.pixelSize: 14; font.weight: Font.Medium }
+                    T { x: 16; y: 34; text: I18n.t(modelData.d); font.pixelSize: 11; color: M3.inkDim }
                     Rectangle {
                         readonly property bool b: M3.bouncy
                         width: index === 1 ? (tc.go ? 70 : 30) : 30

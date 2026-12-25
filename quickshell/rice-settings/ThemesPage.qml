@@ -3,13 +3,11 @@ import Quickshell.Io
 import QtQuick
 
 // Settings > Appearance > Themes: a whole look in one click (colors, corners, shapes, the bar, widgets, notifications,
-// window corners and gaps, motion, the font), and your colors in your apps (VSCodium / VS Code, Discord). rice-theme.
-// V5.03: a theme to share (Export: one .dstheme file with its wallpaper) and Import one. Whole desktops are Presets.
+// window corners and gaps, motion, the font). rice-theme.
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var list: ({ current: "", themes: [] })
-    property var st: ({ apps: { vscode: true, discord: true }, found: { vscode: [], discord: [] } })
     property string busyKey: ""
     Process {
         id: listP
@@ -17,21 +15,7 @@ Item {
         running: true
         stdout: StdioCollector { onStreamFinished: { try { page.list = JSON.parse(text) } catch (e) { } } }
     }
-    Process {
-        id: stP
-        command: ["bash", "-c", "\"$HOME/.local/bin/rice-theme\" state 2>/dev/null"]
-        running: true
-        stdout: StdioCollector { onStreamFinished: { try { page.st = JSON.parse(text) } catch (e) { } } }
-    }
-    onVisibleChanged: if (visible) { listP.running = true; stP.running = true; filesP.running = true }
-    // ---------- V5.03: files to import ----------
-    property var files: []
-    Process {
-        id: filesP
-        command: ["bash", "-c", "\"$HOME/.local/bin/rice-theme\" files 2>/dev/null"]
-        running: true
-        stdout: StdioCollector { onStreamFinished: { try { page.files = JSON.parse(text) } catch (e) { page.files = [] } } }
-    }
+    onVisibleChanged: if (visible) { listP.running = true; }
     Process {
         id: run
         property string msg: ""
@@ -40,7 +24,7 @@ Item {
             page.busyKey = ""
             const why = runErr.text.trim().split("\n").pop()
             if (page.ctl) page.ctl.status = code === 0 ? run.msg : (why !== "" ? I18n.t(why) : I18n.t("That did not work"))
-            listP.running = true; stP.running = true; filesP.running = true
+            listP.running = true;
         }
     }
     function theme(args, msg) {
@@ -57,14 +41,6 @@ Item {
         Prefs.motion = t.motion; Prefs.bounce = t.bounce
         if (page.ctl && page.ctl.colorMode !== undefined) page.ctl.colorMode = t.colors
         theme(["apply", t.key], I18n.t("Theme: %1").replace("%1", t.name))
-    }
-    function places(l) { return (l || []).join(", ") }
-    function share(t) { theme(["export", t.key], I18n.t("Exported to ~/DarkShadow-themes: %1").replace("%1", t.name)) }
-    function importPath(f) {
-        const pth = String(f).trim()
-        if (pth === "") { pathF.forceActiveFocus(); return }
-        theme(["import", pth], I18n.t("Imported: it is with your themes above"))
-        pathF.text = ""
     }
     function saveMine() {
         const n = nameF.text.trim()
@@ -118,9 +94,9 @@ Item {
                             x: modelData.bar === "flat" ? 0 : 8; y: modelData.bar === "flat" ? 0 : 7
                             width: parent.width - 2 * x; height: 18
                             Rectangle {
-                                visible: modelData.bar === "flat" || modelData.bar === "dynamic" || modelData.bar === "island" || modelData.bar === "edge"
+                                visible: modelData.bar === "flat" || modelData.bar === "dynamic" || modelData.bar === "floating" || modelData.bar === "notch"
                                 anchors.fill: parent
-                                radius: M3.sq ? 0 : (modelData.bar === "flat" ? 0 : (modelData.bar === "island" ? Math.min(9, card.r) : 9))
+                                radius: M3.sq ? 0 : (modelData.bar === "flat" ? 0 : 9)
                                 color: Qt.rgba(card.bg.r, card.bg.g, card.bg.b, modelData.bar_opacity)
                             }
                             Row {
@@ -185,17 +161,8 @@ Item {
                         x: parent.width - width - 18; y: mock.y + mock.height - height - 8; height: 22; width: ub.implicitWidth + 16; radius: M3.sq ? 0 : (11); color: M3.primaryContainer
                         T { id: ub; anchors.centerIn: parent; text: I18n.t("Yours"); font.pixelSize: 11; font.weight: Font.DemiBold; color: M3.inkPrimaryC }
                     }
-                    // share: one file with the theme and its wallpaper
                     Rectangle {
-                        visible: cm.containsMouse || dm.containsMouse || xm.containsMouse
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 18; anchors.topMargin: modelData.user === true ? 74 : 36
-                        width: 32; height: 32; radius: M3.sq ? 0 : (16)
-                        color: xm.containsMouse ? M3.primaryContainer : M3.surfaceHighest
-                        Icon { anchors.centerIn: parent; name: "share"; glyph: ""; size: 16; color: M3.ink }
-                        MouseArea { id: xm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.share(modelData) }
-                    }
-                    Rectangle {
-                        visible: modelData.user === true && (cm.containsMouse || dm.containsMouse || xm.containsMouse)
+                        visible: modelData.user === true && (cm.containsMouse || dm.containsMouse)
                         anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 18; anchors.topMargin: 36
                         width: 32; height: 32; radius: M3.sq ? 0 : (16)
                         color: dm.containsMouse ? M3.errorContainer : M3.surfaceHighest
@@ -218,72 +185,6 @@ Item {
                 Field { id: nameF; width: 240; placeholder: I18n.t("My theme"); onAccepted: page.saveMine() }
                 Btn { anchors.verticalCenter: parent.verticalCenter; primary: true; text: I18n.t("Save"); sym: "bookmark_add"; icon: ""; onClicked: page.saveMine() }
             }
-        }
-
-        // ---------- V5.03: share and import ----------
-        SectionTitle { text: I18n.t("Share a theme"); sub: I18n.t("The share button on a theme (point at it) makes one file with everything in it, its wallpaper too: ~/DarkShadow-themes/NAME.dstheme. Send it to someone, or move it to another computer.") }
-        SettingRow {
-            label: I18n.t("Import a theme")
-            desc: I18n.t("The path of a .dstheme file, or pick one found below")
-            reserved: 480
-            Row {
-                anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 8
-                Field { id: pathF; width: 300; placeholder: I18n.t("~/Downloads/theme.dstheme"); onAccepted: page.importPath(pathF.text) }
-                Btn { anchors.verticalCenter: parent.verticalCenter; primary: true; text: I18n.t("Import"); sym: "download"; icon: ""; onClicked: page.importPath(pathF.text) }
-            }
-        }
-        Repeater {
-            model: page.files
-            delegate: SettingRow {
-                label: modelData.name
-                desc: modelData.where
-                reserved: 170
-                Btn { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                    text: I18n.t("Import"); sym: "download"; icon: ""; onClicked: page.importPath(modelData.path) }
-            }
-        }
-        SettingRow {
-            label: I18n.t("Your exported themes")
-            desc: "~/DarkShadow-themes"
-            reserved: 200
-            Btn { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                text: I18n.t("Open folder"); sym: "folder_open"; icon: ""
-                onClicked: Quickshell.execDetached(["bash", "-c", "mkdir -p \"$HOME/DarkShadow-themes\"; exec \"$HOME/.local/bin/rice-files\" \"$HOME/DarkShadow-themes\""]) }
-        }
-
-        // ---------- your apps ----------
-        SectionTitle { text: I18n.t("Your apps"); sub: I18n.t("Your apps take the colors of the desktop, and change with them (a new wallpaper, another theme).") }
-        ToggleRow {
-            label: I18n.t("VSCodium / VS Code")
-            desc: page.st.found.vscode.length ? I18n.t("Colors in %1").replace("%1", page.places(page.st.found.vscode)) : I18n.t("Not found: install VSCodium or VS Code and open it once")
-            checked: page.st.apps.vscode !== false
-            onToggled: function(v) { page.theme(["app", "vscode", v ? "on" : "off"], v ? I18n.t("VSCodium has your colors") : I18n.t("VSCodium has its own colors again")) }
-        }
-        ToggleRow {
-            label: I18n.t("Discord")
-            desc: page.st.found.discord.length ? I18n.t("A theme in %1").replace("%1", page.places(page.st.found.discord)) : I18n.t("Needs Vesktop, Vencord, Equicord or BetterDiscord (the normal Discord app has no themes)")
-            checked: page.st.apps.discord !== false
-            onToggled: function(v) { page.theme(["app", "discord", v ? "on" : "off"], v ? I18n.t("Discord has your colors (restart it once)") : I18n.t("Discord theme removed")) }
-        }
-        SettingRow {
-            label: I18n.t("Color the apps now")
-            desc: I18n.t("They are colored by themselves every time the colors change")
-            reserved: 170
-            Btn { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                text: I18n.t("Now"); sym: "sync"; icon: ""; onClicked: page.theme(["sync"], I18n.t("Apps colored")) }
-        }
-
-        // ---------- fine-tune ----------
-        SectionTitle { text: I18n.t("Fine-tune"); sub: I18n.t("Change any part of the theme you chose") }
-        Flow {
-            width: parent.width
-            spacing: 8
-            Btn { text: I18n.t("Colors"); sym: "palette"; icon: ""; onClicked: page.ctl.page = 8 }
-            Btn { text: I18n.t("Shapes"); sym: "category"; icon: ""; onClicked: page.ctl.page = 24 }
-            Btn { text: I18n.t("Fonts"); sym: "text_fields"; icon: ""; onClicked: page.ctl.page = 19 }
-            Btn { text: I18n.t("Motion"); sym: "animation"; icon: ""; onClicked: page.ctl.page = 20 }
-            Btn { text: I18n.t("Bar"); sym: "toolbar"; icon: ""; onClicked: page.ctl.page = 2 }
-            Btn { text: I18n.t("Windows"); sym: "select_window"; icon: ""; onClicked: page.ctl.page = 4 }
         }
     }
 }

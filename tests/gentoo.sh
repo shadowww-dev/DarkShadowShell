@@ -16,9 +16,9 @@ bad() { printf 'not ok %d - %s\n' "$((n + 1))" "$1"; exit 1; }
 
 # ---- a fake Gentoo: three repositories, an installed-package database, /etc/portage
 mk() { mkdir -p "$tmp/repos/$1/$2"; : >"$tmp/repos/$1/$2/$(basename "$2")-1.0.ebuild"; }
-for p in dev-qt/qtwayland media-video/pipewire app-shells/fish gui-apps/waybar sys-auth/elogind gui-apps/wf-recorder \
+for p in dev-qt/qtwayland media-video/pipewire app-shells/fish sys-auth/elogind gui-apps/wf-recorder \
          sys-apps/xdg-desktop-portal x11-themes/papirus-icon-theme; do mk gentoo "$p"; done
-for p in gui-apps/quickshell gui-apps/awww x11-misc/matugen gui-apps/swaync x11-themes/bibata-xcursors; do mk guru "$p"; done
+for p in gui-apps/quickshell gui-apps/awww x11-misc/matugen x11-themes/bibata-xcursors; do mk guru "$p"; done
 for p in gui-wm/hyprland gui-apps/hyprlock sys-auth/hyprpolkitagent gui-libs/xdg-desktop-portal-hyprland; do mk hyproverlay "$p"; done
 mkdir -p "$tmp/vdb/app-shells/fish-4.9.3" "$tmp/etc" "$tmp/bin"
 cat >"$tmp/bin/portageq" <<EOF
@@ -66,6 +66,8 @@ grep -qx "gui-apps/quickshell ~amd64" "$kw" && grep -qx "gui-wm/hyprland ~amd64"
 grep -qx "gui-apps/wf-recorder ~amd64" "$kw" && ok "a main-tree package with no stable version gets ~amd64" || bad "testing-only keyword"
 grep -q "^dev-qt/qtwayland" "$kw" && bad "a stable package was keyworded" || ok "stable packages stay stable"
 grep -q "^gui-apps/quickshell .*-crash-handler" "$use" && ok "Quickshell's crash handler (cpptrace[unwind]) is off" || bad "quickshell USE"
+grep -q "^gui-apps/quickshell .* -i3 " "$use" && ok "Quickshell's i3 module is off (it asks for the X flag)" || bad "quickshell i3"
+grep -q "^dev-qt/qtmultimedia qml " "$use" && ok "Qt Multimedia comes with its QML module (sounds, the Player)" || bad "qtmultimedia qml"
 grep -q "^media-video/pipewire sound-server" "$use" && ok "PipeWire is the sound server" || bad "pipewire USE"
 [ -f "$tmp/etc/package.use/zz-darkshadow-autounmask" ] && [ -f "$tmp/etc/package.accept_keywords/zz-darkshadow-autounmask" ] &&
   ok "Portage's own changes get a file of their own (the last in the folder)" || bad "no zz-darkshadow-autounmask"

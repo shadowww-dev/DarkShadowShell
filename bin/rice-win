@@ -123,7 +123,7 @@ def niri_act(*act):
 
 def notify(t, b):
     try:
-        subprocess.Popen(["notify-send", "-a", "DarkShadow's Shell", t, b], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen(["notify-send", "-a", "DarkShadowShell Reimagined", t, b], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
         pass
 

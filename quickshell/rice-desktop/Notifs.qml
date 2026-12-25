@@ -111,7 +111,10 @@ Scope {
     // V6.80: a volume or brightness pop-up (rice-media, swayosd-like: one that replaces itself) takes the place of
     // the last one instead of piling up, and is not kept in the list: holding a key made dozens of them
     function osdLike(n) { const a = String(n.appName || ""); return a === "rice-media" || a === "swayosd" }
+    property var born: ({})
+    function bornAt(n) { const k = n ? n.id : -1; if (born[k] === undefined) born[k] = new Date(); return born[k] }
     function arrive(n) {
+        born[n.id] = new Date()
         if (osdLike(n)) {
             for (let i = 0; i < pops.length; i++) {
                 if (osdLike(pops[i].n) && leaving.indexOf(pops[i].key) < 0) {

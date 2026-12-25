@@ -7,7 +7,7 @@ import QtQuick
 // keys for any other app or command are made on the Hyprland / niri page (Custom keybinds).
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     readonly property bool niri: !!Quickshell.env("NIRI_SOCKET")
     property string q: ""
     // your own keys (Hyprland): rice-keymap list
@@ -76,7 +76,6 @@ Item {
         { name: "Windows", sym: "select_window", keys: [
             ["Super + Q", "Close the window", "close"], ["Super + Shift + V", "Float / tile the window", "float"],
             ["Super + J", "Split the other way"], ["Super + P", "Pseudo-tile (keep its own size)"],
-            ["Super + F", "Infinite Desktop: windows on an endless canvas (Ctrl + wheel zooms)", "infinite"],
             ["Super + Arrows", "Focus the window next to it"],
             ["Super + H", "Minimize the window", "minimize"],
             ["Super + Shift + H", "Bring back the last minimized window", "restore"],
@@ -104,7 +103,7 @@ Item {
     function match(k) {
         if (q === "") return true
         const s = q.toLowerCase()
-        return keysOf(k).toLowerCase().indexOf(s) >= 0 || k[1].toLowerCase().indexOf(s) >= 0
+        return keysOf(k).toLowerCase().indexOf(s) >= 0 || k[1].toLowerCase().indexOf(s) >= 0 || I18n.t(k[1]).toLowerCase().indexOf(s) >= 0
     }
 
     // one key, drawn as a key cap
@@ -164,7 +163,7 @@ Item {
                         Row {
                             x: 14; y: 12; spacing: 8
                             Icon { name: modelData[2]; glyph: ""; size: 18; color: M3.inkPrimaryC; anchors.verticalCenter: parent.verticalCenter }
-                            T { text: modelData[1]; font.pixelSize: 13; font.weight: Font.DemiBold; color: M3.inkPrimaryC; anchors.verticalCenter: parent.verticalCenter }
+                            T { text: I18n.t(modelData[1]); font.pixelSize: 13; font.weight: Font.DemiBold; color: M3.inkPrimaryC; anchors.verticalCenter: parent.verticalCenter }
                         }
                         Caps { x: 14; y: 44; keys: modelData[0] }
                     }
@@ -208,7 +207,7 @@ Item {
                         width: 32; height: 32; radius: M3.sq ? 0 : (16); color: M3.secondaryContainer
                         Icon { anchors.centerIn: parent; name: grp.modelData.sym; glyph: ""; size: 18; color: M3.inkSecondaryC }
                     }
-                    T { text: grp.modelData.name; font.pixelSize: 16; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+                    T { text: I18n.t(grp.modelData.name); font.pixelSize: 16; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
                 }
                 Rectangle {
                     width: parent.width
@@ -223,7 +222,7 @@ Item {
                             model: grp.shown
                             delegate: Rectangle {
                                 // found by the search in the sidebar
-                                property string label: modelData[1]
+                                property string label: I18n.t(modelData[1])
                                 property string desc: modelData[0]
                                 width: list.width
                                 height: 52
@@ -231,7 +230,7 @@ Item {
                                 HoverHandler { id: rh }
                                 readonly property bool editable: !!modelData[2] && !!page.km.loaded
                                 T { x: 18; anchors.verticalCenter: parent.verticalCenter; width: parent.width - caps.width - 52 - (pen.visible ? 44 : 0)
-                                    text: modelData[1]; font.pixelSize: 14; elide: Text.ElideRight }
+                                    text: I18n.t(modelData[1]); font.pixelSize: 14; elide: Text.ElideRight }
                                 Caps { id: caps; keys: page.keysOf(modelData); anchors.right: pen.visible ? pen.left : parent.right; anchors.rightMargin: pen.visible ? 8 : 14
                                     anchors.verticalCenter: parent.verticalCenter; opacity: page.changed(modelData) ? 1 : 0.95 }
                                 Rectangle {
@@ -319,7 +318,7 @@ Item {
                 width: parent.width - 48
                 spacing: 16
                 T { text: I18n.t("Change the keys"); kind: "title"; font.pixelSize: 22 }
-                T { text: page.editing ? page.editing[1] : ""; color: M3.inkDim; width: parent.width; wrapMode: Text.WordWrap }
+                T { text: page.editing ? I18n.t(page.editing[1]) : ""; color: M3.inkDim; width: parent.width; wrapMode: Text.WordWrap }
                 // the keys to hold
                 Row {
                     spacing: 8

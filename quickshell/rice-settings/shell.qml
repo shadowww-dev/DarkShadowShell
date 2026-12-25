@@ -40,7 +40,7 @@ FloatingWindow {
     readonly property bool startHidden: Quickshell.env("RICE_SETTINGS_HIDDEN") === "1"
     visible: !startHidden
     // Closed, Settings waits hidden (rice-settings wakes it through ~/.cache/rice/settings-show), so opening it again
-    // is instant. It stays ready; only in Light mode it quits after three minutes, to free the memory.
+    // is instant. It stays ready; only without blur (gaming mode) it quits after three minutes, to free the memory.
     // ~/.cache/rice/settings-parked: it is waiting.
     property bool parked: false
     function park() {
@@ -49,18 +49,32 @@ FloatingWindow {
         else lazyP.running = true
         Quickshell.execDetached(["bash", "-c", "mkdir -p \"$HOME/.cache/rice\"; : > \"$HOME/.cache/rice/settings-parked\""])
     }
+    // closed for a while after a walk through many pages: a new, fresh one takes its place and waits (what the pages
+    // had loaded is not all given back by a running program). Not while a page still works on something
+    property var been: ({})
+    readonly property bool told: { Prefs.win = win; return true }
+    Timer {
+        id: freshT; interval: 120000
+        onTriggered: {
+            if (win.visible || Object.keys(win.been).length < 4) return
+            const l = pagesHolder.children
+            for (let i = 0; i < l.length; i++) if (l[i].working && l[i].working()) { freshT.restart(); return }
+            Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-settings\" park; sleep 0.5; exec \"$HOME/.local/bin/rice-settings\" preload"])
+        }
+    }
     onVisibleChanged: {
         Prefs.shown = visible
+        if (visible) freshT.stop(); else freshT.restart()
         if (!visible) park()
         else if (parked) {
             parked = false; parkT.stop()
             Quickshell.execDetached(["bash", "-c", "rm -f \"$HOME/.cache/rice/settings-parked\""])
             sizeSoon.restart()
             // it may have waited a long time: what the pages show is read again
-            stateTimer.restart(); hrefresh.restart()
+            hrefresh.restart()
         }
     }
-    // "Keep Settings ready" turned off (rice-settings lazy): it quits after three minutes, like in Light mode
+    // "Keep Settings ready" turned off (rice-settings lazy): it quits after a minute
     Process { id: lazyP; command: ["bash", "-c", "[ ! -e \"$HOME/.config/rice/settings-keep\" ]"]
         onExited: function(code) { if (code === 0 && win.parked) parkT.restart() } }
     Timer { id: parkT; interval: 60000; onTriggered: { Quickshell.execDetached(["bash", "-c", "rm -f \"$HOME/.cache/rice/settings-parked\""]); Qt.quit() } }
@@ -74,8 +88,9 @@ FloatingWindow {
         lastShow = t
         const w = t.split(/\s+/)
         if (w[1] === "hide") { visible = false; return }
-        const n = parseInt(w[1])
-        if (!isNaN(n) && n >= 0 && n < pages.length) page = n
+        let n = parseInt(w[1])
+        if (n === 3 || n === 45) n = 2          // Bar layout and Bar styles are on the Bar page now
+        if (!isNaN(n) && n >= 0 && n < pages.length && pages[n].name !== "") page = n
         visible = true
     }
     // which Settings answers settings-show (rice-settings checks it is this one, not an older version still open)
@@ -94,39 +109,27 @@ FloatingWindow {
     property bool tourOn: false
     function startTour() { page = 0; tour.start() }
 
-    // falling stars across the whole window (Home: Falling stars)
-    property bool stars: true
-    function setStars(on) {
-        stars = on
-        Prefs.save("stars", on)
-    }
-    Process {
-        command: ["bash", "-c", "cat \"$HOME/.config/rice/settings-app.json\" 2>/dev/null || echo '{}'"]
-        running: true
-        stdout: StdioCollector { onStreamFinished: { try { win.stars = JSON.parse(text).stars !== false } catch (e) { } } }
-    }
-    // Auto-hide widgets (Home and Widgets): widgets rest while a tiled window covers the screen
-    function setAutoHide(on) {
-        const d = JSON.parse(JSON.stringify(win.dst)); d.autoHide = on; win.dst = d
-        Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/desktop-set\" auto-hide \"$1\"", "_", on ? "on" : "off"])
-        status = "Auto-hide widgets " + (on ? "on" : "off")
-    }
     function closeNow() { visible = false }
     // pages are made when you go to them; the first search makes all of them (search looks inside every page)
     property bool searchWanted: false
     property string lastQuery: ""
-    function pageLoaded() { searchIndex = []; if (lastQuery.trim() !== "") pageAgain.restart() }
+    // the search keeps what it found (texts and places, never the pages): once it has seen them all they may go again
+    property bool indexFull: false
+    Timer { id: searchEnd; interval: 20000; onTriggered: { if (win.lastQuery.trim() !== "") return; if (win.searchWanted) { win.buildIndex(); win.indexFull = true }; win.searchWanted = false } }
+    // a page was let go (PageSlot.qml): its memory is given back once things are calm
+    function freed() { gcT.restart() }
+    Timer { id: gcT; interval: 1200; onTriggered: gc() }
+    function pageLoaded() { if (!searchWanted) return; searchIndex = []; if (lastQuery.trim() !== "") pageAgain.restart() }
     Timer { id: pageAgain; interval: 120; onTriggered: win.runSearch(win.lastQuery) }
 
     // ---------- search: every setting on every page, found by its name, its section, its page or its text ----------
     property var results: []
     property int searchSel: 0
     property var searchIndex: []
-    Connections { target: I18n; function onLangChanged() { win.searchIndex = [] } }
+    Connections { target: I18n; function onLangChanged() { win.searchIndex = []; win.indexFull = false } }
     readonly property var synonyms: ({
-        canvas: ["infinite"], zoom: ["infinite", "zoom"], endless: ["infinite"], infinity: ["infinite"],
-        bar: ["waybar", "bar"], colour: ["color"], colors: ["color", "theme", "scheme"],
-        transparent: ["opacity", "transparency"], transparency: ["opacity", "transparency"], seethrough: ["opacity"],
+        colour: ["color"], colors: ["color", "theme", "scheme"],
+        glass: ["glass", "blur"], frosted: ["glass", "blur"], transparent: ["opacity", "transparency"], transparency: ["opacity", "transparency"], seethrough: ["opacity"],
         round: ["rounding", "radius", "round"], corners: ["rounding", "corner"], lock: ["lock", "idle"],
         sound: ["sound", "sfx", "volume"], sounds: ["sound", "sfx"], sfx: ["sound", "sfx"], music: ["music", "welcome"],
         volume: ["volume", "sound"], mouse: ["cursor", "pointer"], pointer: ["cursor", "pointer"], font: ["font", "text"],
@@ -150,7 +153,8 @@ FloatingWindow {
             const sl = slots[i]
             if (sl.idx === undefined) continue
             const pg = win.pages[sl.idx]
-            if (!pg) continue
+            // only pages you can go to: one that is gone, or in no group of the rail, is never found
+            if (!pg || pg.name === "" || (sl.idx !== 0 && !win.navTree.some(n => n.pages && n.pages.indexOf(sl.idx) >= 0))) continue
             out.push({ page: sl.idx, label: I18n.t(pg.name), section: "", desc: I18n.t("Page"), pageName: I18n.t(pg.name), path: null, kind: "page" })
             const ctx = { section: "" }
             // path: the indexes of the item from the slot down, never the item itself. Settings may be made again
@@ -160,6 +164,7 @@ FloatingWindow {
                 const kids = it.children || []
                 for (let k = 0; k < kids.length; k++) {
                     const c = kids[k], p = path.concat([k])
+                    if (c.objectName === "noindex") continue      // a greeting is not a setting
                     if (c.sub !== undefined && c.text !== undefined && c.topPadding !== undefined && typeof c.text === "string") {
                         ctx.section = c.text
                         if (c.text.length) out.push({ page: sl.idx, label: c.text, section: "", desc: c.sub || "", pageName: I18n.t(pg.name), path: p, kind: "section" })
@@ -190,7 +195,8 @@ FloatingWindow {
     }
     function runSearch(q) {
         lastQuery = q
-        if (q.trim() !== "") searchWanted = true
+        if (q.trim() !== "" && !indexFull) searchWanted = true
+        searchEnd.restart()
         q = q.trim().toLowerCase()
         searchSel = 0
         if (!q.length) { results = []; return }
@@ -258,26 +264,22 @@ FloatingWindow {
                 ' SequentialAnimation on opacity { running: true; NumberAnimation { to: 1; duration: 220 } PauseAnimation { duration: 500 } NumberAnimation { to: 0.35; duration: 260 } NumberAnimation { to: 1; duration: 260 } PauseAnimation { duration: 500 } NumberAnimation { to: 0; duration: 600 } ScriptAction { script: destroy() } } }', it, "searchFlash")
         }
     }
-    readonly property string presetTool: home + "/.local/bin/waybar-preset"
     property int page: 0
-    function showWhatsNew() { whatsNew.showNow() }
+    function showWhatsNew() { newVersion.showNow() }
     // rice-settings PAGE: open on that page (the Settings card of the dashboard uses it)
     Process {
         command: ["bash", "-c", "f=\"$HOME/.cache/rice/settings-page\"; if [ -f \"$f\" ]; then cat \"$f\"; rm -f \"$f\"; " +
-                  "elif grep -q '\"state\": \"running\"' \"$HOME/.cache/rice/update-live.json\" 2>/dev/null; then echo 35; fi"]
+                  "elif grep -q '\"state\": \"running\"' \"$HOME/.cache/rice/update-live.json\" 2>/dev/null && kill -0 \"$(sed -n 's/.*\"pid\": \\([0-9]*\\).*/\\1/p' \"$HOME/.cache/rice/update-live.json\")\" 2>/dev/null; then echo 35; fi"]
         running: true
         stdout: StdioCollector {
             onStreamFinished: {
                 const n = parseInt(text.trim())
-                if (!isNaN(n) && n >= 0 && n < win.pages.length) win.page = n
+                if (!isNaN(n) && n >= 0 && n < win.pages.length && win.pages[n].name !== "") win.page = n
             }
         }
     }
-    property var presets: []
-    property var st: ({})
     property string status: ""
     property string colorMode: "auto"
-    property alias stateTimer: stateTimer
     property var dst: ({ widgets: {}, clock: {}, dock: {}, lock: {} })
     property string osName: "Linux"
     property var osIds: ["linux"]
@@ -301,6 +303,11 @@ FloatingWindow {
     // Hyprland's blur off (its own setting, not the shell's): the window stays nearly solid, so the desktop's widgets
     // do not show through it sharp (V4.84: a big clock and the weather could be read through the pages)
     property bool noBlur: false
+    // how see-through the shell is (Glass & blur; rice-glass): this window goes with it, but stays readable
+    property real glass: 0.8
+    Behavior on glass { NumberAnimation { duration: 240 } }
+    FileView { path: win.home + "/.config/rice/glass.json"; watchChanges: true; printErrors: false; onFileChanged: reload()
+        onLoaded: { try { const j = JSON.parse(text()); if (j.alpha !== undefined) win.glass = Math.max(0.6, Math.min(1, Number(j.alpha) + 0.04)); if (j.blur === false) win.noBlur = true } catch (e) { } } }
     Process {
         running: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
         command: ["bash", "-c", "hyprctl -j getoption decoration:blur:enabled 2>/dev/null"]
@@ -384,11 +391,12 @@ FloatingWindow {
     // Hyprland or niri (the page of window settings is named after the one that runs)
     readonly property bool niri: !!Quickshell.env("NIRI_SOCKET")
     readonly property string wmLabel: niri ? "niri" : "Hyprland"
+    // a page without a name is gone (its number stays, so the numbers of the others, which keys and scripts use, do not move)
     readonly property var pages: [
         { name: "Home", icon: "\uf015" },
         { name: "Sfx & sounds", icon: "\uf028" },
-        { name: "DarkShadow bar", icon: "\uf0c9" },
-        { name: "Bar layout", icon: "\uf0db" },
+        { name: "Bar", icon: "\uf0c9" },
+        { name: "", icon: "" },
         { name: wmLabel, icon: "\uf108" },
         { name: "Recorder", icon: "\uf03d" },
         { name: "Dynamic island", icon: "\uf017" },
@@ -398,40 +406,40 @@ FloatingWindow {
         { name: "Notifications", icon: "\uf0f3" },
         { name: "Idle & Lockscreen", icon: "\uf023" },
         { name: "Widgets", icon: "\uf26c" },
-        { name: "(removed)", icon: "" },   // index 13 stays so the page numbers after it do not move
+        { name: "Glass & blur", icon: "\uf043" },
         { name: "Dock", icon: "\uf2d0" },
-        { name: "Services", icon: "" },
+        { name: "", icon: "" },
         { name: "Gaming hub", icon: "\uf11b" },
         { name: "About", icon: "\uf05a" },
         { name: "Wallpaper", icon: "\uf03e" },
         { name: "Fonts", icon: "\uf031" },
         { name: "Motion", icon: "\uf1e6" },
-        { name: "Colors", icon: "\uf53f" },
-        { name: "Components", icon: "\uf1de" },
+        { name: "", icon: "" },
+        { name: "", icon: "" },
         { name: "Keyboard", icon: "\uf11c" },
-        { name: "Shapes", icon: "\uf5fd" },
+        { name: "", icon: "" },
         { name: "Windows", icon: "\uf2d0" },
         { name: "Language & region", icon: "\uf1ab" },
-        { name: "System", icon: "\uf108" },
+        { name: "", icon: "" },
         { name: "Monitors", icon: "\uf108" },
         { name: "Look & Feel", icon: "\uf120" },
         { name: "Keybinds", icon: "\uf11c" },
         { name: "Languages", icon: "\uf1ab" },
-        { name: "Security", icon: "\uf132" },
-        { name: "Infinite Desktop", icon: "\uf065" },
+        { name: "", icon: "" },
+        { name: "", icon: "" },
         { name: "Themes", icon: "\uf53f" },
         { name: "Update Center", icon: "\uf021" },
         { name: "Window rules", icon: "\uf2d2" },
         { name: "", icon: "" },          // 37: the toolbox, gone in V4.92 (the number stays: the pages after it keep theirs)
-        { name: "Account", icon: "\uf007" },
-        { name: "Presets", icon: "\uf0d0" },       // 39 (V5.04)
-        { name: "Explore", icon: "\uf14e" },       // 40 (V5.07)
+        { name: "", icon: "" },
+        { name: "", icon: "" },       // 39 (V5.04)
+        { name: "", icon: "" },       // 40 (V5.07)
         { name: "Care", icon: "\uf0f1" },          // 41 (V6.00)
-        { name: "Vibe", icon: "\uf001" },          // 42 (V6.10)
-        { name: "Profiles", icon: "\uf0c0" },      // 43 (V6.55)
-        { name: "Screen time", icon: "\uf017" },   // 44 (V6.55)
-        { name: "Bar styles", icon: "\uf1fc" },    // 45 (V6.60)
-        { name: "Equalizer", icon: "\uf1de" }      // 46 (V6.60)
+        { name: "", icon: "" },          // 42 (V6.10)
+        { name: "", icon: "" },      // 43 (V6.55)
+        { name: "", icon: "" },   // 44 (V6.55)
+        { name: "", icon: "" },    // 45 (V6.60)
+        { name: "", icon: "" }      // 46 (V6.60)
     ]
 
 
@@ -440,12 +448,12 @@ FloatingWindow {
         { page: 0 },
         { sep: true },
         { group: "wall", name: "Wallpaper", icon: "\uf03e", sym: "wallpaper", pages: [18], caption: I18n.t("Wallpaper and the colors it gives") },
-        { group: "look", name: "Appearance", icon: "\udb80\udfd8", sym: "palette", pages: [39, 40, 42, 34, 8, 21, 19, 24, 22, 9, 14], caption: I18n.t("Presets, Explore, Vibe, themes, colors, fonts, shapes, components, cursors and the dock") },
+        { group: "look", name: "Appearance", icon: "\udb80\udfd8", sym: "palette", pages: [34, 8, 13, 19, 9, 14], caption: I18n.t("Themes, colors, glass and blur, fonts, cursors and the dock") },
         { group: "motion", name: "Motion", icon: "\uf1e6", sym: "animation", pages: [20], caption: I18n.t("How windows and Settings move") },
-        { group: "desk", name: "Desktop", icon: "\uf108", sym: "desktop_windows", pages: niri ? [29, 12, 25, 36, 4, 11] : [29, 33, 12, 25, 36, 4, 11], caption: I18n.t("Look & feel, widgets, windows, window rules, %1 and the lock screen", wmLabel) },
-        { group: "bar", name: "Bar & launcher", icon: "\uf0c9", sym: "toolbar", pages: [2, 45, 3, 6, 7], caption: I18n.t("The bar, its styles, the dynamic island and the launcher") },
-        { group: "snd", name: "Sound & language", icon: "\uf028", sym: "graphic_eq", pages: [1, 46, 10, 26], caption: I18n.t("Sounds, the equalizer, notifications, language and region") },
-        { group: "sys", name: "System", icon: "\uf013", sym: "settings", pages: [41, 43, 44, 38, 30, 31, 28, 5, 23, 15], caption: I18n.t("Care, profiles, screen time, your account, keybinds, languages, monitors, recording, keyboard and services") },
+        { group: "desk", name: "Desktop", icon: "\uf108", sym: "desktop_windows", pages: [29, 12, 25, 36, 4, 11], caption: I18n.t("Look & feel, widgets, windows, window rules, %1 and the lock screen", wmLabel) },
+        { group: "bar", name: "Bar & launcher", icon: "\uf0c9", sym: "toolbar", pages: [2, 6, 7], caption: I18n.t("The bar, the dynamic island and the launcher") },
+        { group: "snd", name: "Sound & language", icon: "\uf028", sym: "graphic_eq", pages: [1, 10, 26], caption: I18n.t("Sounds, notifications, language and region") },
+        { group: "sys", name: "System", icon: "\uf013", sym: "settings", pages: [41, 30, 31, 28, 5, 23], caption: I18n.t("Care, keybinds, languages, monitors, recording and keyboard") },
         { group: "game", name: "Gaming", icon: "\uf11b", sym: "sports_esports", pages: [16], caption: I18n.t("Play without distractions") },
         { group: "about", name: "About", icon: "\uf05a", sym: "info", pages: [17], caption: I18n.t("Version, system and credits") },
         { group: "upd", name: "Update Center", icon: "\uf021", sym: "system_update_alt", pages: [35], caption: I18n.t("Get the newest version, right here") }
@@ -545,7 +553,7 @@ FloatingWindow {
         const h = hist.slice(); const p = h.pop(); hist = h
         goingBack = true; page = p; goingBack = false
     }
-    onPageChanged: { if (!goingBack && prevPage !== page) { const h = hist.concat([prevPage]); hist = h.slice(-30) } navFrom(prevPage, page); prevPage = page; openFor(page); const n = Object.assign({}, lastIn); n[railOf(page)] = page; lastIn = n }
+    onPageChanged: { been[page] = true; if (!goingBack && prevPage !== page) { const h = hist.concat([prevPage]); hist = h.slice(-30) } navFrom(prevPage, page); prevPage = page; openFor(page); const n = Object.assign({}, lastIn); n[railOf(page)] = page; lastIn = n }
     Component.onCompleted: { openFor(page); Prefs.shown = !startHidden; if (startHidden) park() }
 
     readonly property string hyprTool: home + "/.local/bin/hypr-set"
@@ -554,16 +562,38 @@ FloatingWindow {
     property var ha: ({ enabled: true, speed: 100 })
     property int hShadowInt: 60
 
+    // V8.40: one after another, in the order you set them (each was its own program: two quick ones could land the wrong
+    // way round), and only the last value of the same setting while others wait
+    property var hq: []
+    property int hTurn: 0                 // counts what you set, so an answer from before it is not shown
     function hrun(args, msg) {
-        Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/hypr-set\" \"$@\"", "_"].concat(args.map(a => String(a))))
+        const a = args.map(x => String(x)), same = x => a[0] === "set" ? x[0] === "set" && x[1] === a[1] : false
+        hq = hq.filter(x => !same(x)).concat([a])
+        hTurn++
         if (msg) status = msg
-        hrefresh.restart()
+        hnext()
+    }
+    function hnext() {
+        if (hproc.running) return
+        if (!hq.length) { hrefresh.restart(); return }
+        const a = hq[0]; hq = hq.slice(1)
+        hproc.command = [hyprTool].concat(a)
+        hproc.running = true
+    }
+    Process {
+        id: hproc
+        stderr: StdioCollector { id: herr }
+        onExited: function(code) {
+            if (code !== 0) win.status = I18n.t("This could not be applied: %1", herr.text.trim().split("\n").pop().slice(0, 90))
+            win.hnext()
+        }
     }
 
     function hset(key, value) {
         const v = Object.assign({}, hv)
         v[key] = value
         hv = v
+        if (key === "decoration.blur.enabled") { noBlur = !value; Quickshell.execDetached([home + "/.local/bin/rice-glass", "note", value ? "on" : "off"]) }
         hrun(["set", key, String(value)], "Applied")
     }
 
@@ -592,47 +622,12 @@ FloatingWindow {
         hrun([k === "enabled" ? "anim-enabled" : "anim-speed", k === "enabled" ? (v ? "on" : "off") : v], "Applied")
     }
 
-    function setSt(key, value) {
-        const s = Object.assign({}, st)
-        s[key] = value
-        st = s
-    }
-
-    function run(args) {
-        Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/waybar-set\" \"$@\" && \"$HOME/.local/bin/waybar-reload\"", "_"].concat(args.map(a => String(a))))
-        status = "Applied"
-        stateTimer.restart()
-    }
-
-    function toggleModule(name, on) {
-        setSt(name, on)
-        run(["toggle", name, on ? "on" : "off"])
-    }
-
     function setColorMode(m) {
         colorMode = m
         Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-colors\" mode \"$1\"", "_", m])
         let nm = m
         for (let i = 0; i < schemes.length; i++) if (schemes[i].key === m) nm = schemes[i].name
         status = "Colors: " + nm + " (applying...)"
-    }
-
-    Process {
-        id: lister
-        command: ["bash", "-c", "ls -1 \"$HOME/.config/waybar-presets\" 2>/dev/null | grep -v '^_'"]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: win.presets = text.split("\n").map(s => s.trim()).filter(s => s.length > 0)
-        }
-    }
-
-    Process {
-        id: stateProc
-        command: ["bash", "-c", "\"$HOME/.local/bin/waybar-set\" state"]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: { try { win.st = JSON.parse(text) } catch (e) { } }
-        }
     }
 
     property var schemes: []
@@ -658,8 +653,11 @@ FloatingWindow {
         id: hstate
         command: ["bash", "-c", "\"$HOME/.local/bin/hypr-set\" state"]
         running: true
+        property int turn: 0
+        onStarted: turn = win.hTurn
         stdout: StdioCollector {
             onStreamFinished: {
+                if (hstate.turn !== win.hTurn) { hrefresh.restart(); return }     // you set something since
                 try {
                     const j = JSON.parse(text)
                     if (j.opts) win.hv = j.opts
@@ -671,20 +669,15 @@ FloatingWindow {
         }
     }
 
-    Timer { id: hrefresh; interval: 800; onTriggered: hstate.running = true }
+    Timer { id: hrefresh; interval: 500; onTriggered: if (hstate.running) restart(); else hstate.running = true }
 
-    Timer {
-        id: stateTimer
-        interval: 900
-        onTriggered: { lister.running = true; stateProc.running = true }
-    }
 
     Rectangle {
         id: card
         anchors.fill: parent
-        // solid while blur and transparency are off (Settings > Services, or gaming mode); the stars stay
+        // solid while blur and transparency are off (gaming mode)
         // see-through enough that the blur behind it shows (Hyprland: its window blur; niri: a window rule)
-        color: win.flat ? M3.surface : M3.alpha(M3.surface, win.noBlur ? 0.96 : 0.8)
+        color: win.flat ? M3.surface : M3.alpha(M3.surface, win.noBlur ? 0.96 : win.glass)
         Behavior on color { ColorAnimation { duration: 300 } }
         focus: true
         Keys.onEscapePressed: win.closeNow()
@@ -692,16 +685,6 @@ FloatingWindow {
         NumberAnimation on opacity { from: 0; to: 1; duration: 320; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1] }
         NumberAnimation on scale { from: 0.965; to: 1; duration: 560; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1] }
 
-        // falling stars over the whole window, behind everything (they stay put while the pages change)
-        StarField {
-            anchors.fill: parent
-            count: 20
-            readonly property bool on: win.stars
-            running: win.visible && on
-            opacity: on ? (win.page === 0 ? 1 : 0.55) : 0
-            visible: opacity > 0.01
-            Behavior on opacity { NumberAnimation { duration: 400 } }
-        }
 
         // ================= navigation rail =================
         // one stop per group; the pages of a group are tabs under the title
@@ -722,7 +705,7 @@ FloatingWindow {
             width: parent.width - x - 14
             height: parent.height - y - 14
             radius: M3.sq ? 0 : (Math.round(30 * M3.shapeK))
-            color: win.flat ? M3.surfaceLow : M3.alpha(M3.surfaceLow, win.noBlur ? 0.97 : 0.82)
+            color: win.flat ? M3.surfaceLow : M3.alpha(M3.surfaceLow, win.noBlur ? 0.97 : Math.min(1, win.glass + 0.02))
             border.width: 1
             border.color: M3.alpha(M3.outlineVariant, 0.55)
         }
@@ -734,12 +717,14 @@ FloatingWindow {
             y: 18
             width: 52
             height: 52
-            // your shape (Appearance > Shapes), turning slowly behind your letter
+            // your shape (from the theme) behind your letter; it turns when you point at it. It turned all the time before,
+            // also hidden under a picture, so the whole window was drawn on every frame of the screen, on every page
             Blob {
                 anchors.fill: parent
                 kind: Prefs.accentShape
                 color: M3.primaryContainer
-                RotationAnimator on rotation { from: 0; to: 360; duration: 40000; loops: Animation.Infinite; running: win.visible }
+                rotation: avm.containsMouse ? 120 : 0
+                Behavior on rotation { NumberAnimation { duration: 900; easing.type: Easing.OutBack } }
             }
             T { anchors.centerIn: parent; text: win.userName.length ? win.userName[0].toUpperCase() : "?"; font.pixelSize: 20; font.bold: true; color: M3.inkPrimaryC }
             RoundImage {
@@ -778,6 +763,7 @@ FloatingWindow {
             contentHeight: railCol.height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            WheelScroll { flick: navFlick }
             Column {
                 id: railCol
                 width: win.railW
@@ -870,7 +856,7 @@ FloatingWindow {
             text: win.pages[win.page] ? I18n.t(win.pages[win.page].name) : ""
             font.pixelSize: 36
             font.weight: Font.Medium
-            width: Math.max(80, motionSeg.x - x - 20)
+            width: Math.max(80, searchBox.x - x - 20)
             elide: Text.ElideRight
         }
 
@@ -891,44 +877,6 @@ FloatingWindow {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: win.closeNow()
-            }
-        }
-
-        // Expressive or Standard motion, right here (Motion > Feel)
-        Rectangle {
-            id: motionSeg
-            visible: parent.width > 980
-            anchors.right: searchBox.left
-            anchors.rightMargin: 10
-            y: 22
-            height: 40
-            width: msRow.implicitWidth + 8
-            radius: M3.sq ? 0 : (20)
-            color: M3.surfaceHigh
-            Row {
-                id: msRow
-                x: 4; anchors.verticalCenter: parent.verticalCenter
-                spacing: 2
-                Repeater {
-                    model: [{ v: "expressive", t: "Expressive", s: "bolt", g: "\uf0e7" }, { v: "standard", t: "Standard", s: "", g: "" }]
-                    Rectangle {
-                        id: mo
-                        required property var modelData
-                        readonly property bool on: Prefs.motion === modelData.v
-                        height: 32; radius: M3.sq ? 0 : (16)
-                        width: moR.implicitWidth + 24
-                        color: on ? M3.primary : (mom.containsMouse ? M3.surfaceHighest : "transparent")
-                        Behavior on color { ColorAnimation { duration: 160 } }
-                        Row {
-                            id: moR
-                            anchors.centerIn: parent
-                            spacing: 6
-                            Icon { visible: mo.modelData.s !== ""; anchors.verticalCenter: parent.verticalCenter; name: mo.modelData.s; glyph: mo.modelData.g; size: 15; color: mo.on ? M3.inkPrimary : M3.inkDim }
-                            T { anchors.verticalCenter: parent.verticalCenter; text: I18n.t(mo.modelData.t); font.pixelSize: 13; font.weight: Font.Medium; color: mo.on ? M3.inkPrimary : M3.ink }
-                        }
-                        MouseArea { id: mom; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Prefs.setMotion(mo.modelData.v) }
-                    }
-                }
             }
         }
 
@@ -997,7 +945,8 @@ FloatingWindow {
                 contentHeight: height
                 flickableDirection: Flickable.HorizontalFlick
                 boundsBehavior: Flickable.StopAtBounds
-                Behavior on contentX { NumberAnimation { duration: M3.d(320); easing.type: Easing.OutCubic } }
+                Behavior on contentX { enabled: !tabWheel.active; NumberAnimation { duration: M3.d(320); easing.type: Easing.OutCubic } }
+                WheelScroll { id: tabWheel; flick: tabFlick; horizontal: true }
                 onWidthChanged: Qt.callLater(function() { tabFlick.keep(tabPill.it) })
                 function keep(it) {
                     if (!it || contentWidth <= width) { contentX = 0; return }
@@ -1061,102 +1010,142 @@ FloatingWindow {
 
 
             PageSlot { nav: win; idx: 0; cur: win.page; HomePage { id: homePage; anchors.fill: parent; ctl: win } }
-            PageSlot { nav: win; idx: 1; cur: win.page; page: Component { SoundsPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 2; cur: win.page; page: Component { BarPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 3; cur: win.page; page: Component { BarLayoutPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 4; cur: win.page; page: Component { HyprlandPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 5; cur: win.page; page: Component { RecorderPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 6; cur: win.page; page: Component { IslandPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 7; cur: win.page; page: Component { RofiPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 8; cur: win.page; page: Component { ThemePage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 9; cur: win.page; page: Component { CursorsPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 10; cur: win.page; page: Component { NotificationsPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 11; cur: win.page; page: Component { IdlePage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 12; cur: win.page; page: Component { DesktopPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 14; cur: win.page; page: Component { InterfacePage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 15; cur: win.page; page: Component { ServicesPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 16; cur: win.page; page: Component { GamingPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 17; cur: win.page; page: Component { AboutPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 18; cur: win.page; page: Component { WallpaperPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 19; cur: win.page; page: Component { FontsPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 20; cur: win.page; page: Component { MotionPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 21; cur: win.page; page: Component { ColorsPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 22; cur: win.page; page: Component { ComponentsPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 23; cur: win.page; page: Component { KeyboardPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 24; cur: win.page; page: Component { ShapesPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 25; cur: win.page; page: Component { WindowsPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 26; cur: win.page; page: Component { RegionPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 27; cur: win.page; page: Component { SystemPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 28; cur: win.page; page: Component { ScreenPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 29; cur: win.page; page: Component { LookFeelPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 30; cur: win.page; page: Component { KeybindsPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 31; cur: win.page; page: Component { LanguagesPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 32; cur: win.page; page: Component { SecurityPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 33; cur: win.page; page: Component { InfinitePage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 34; cur: win.page; page: Component { ThemesPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 39; cur: win.page; page: Component { PresetsPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 40; cur: win.page; page: Component { ExplorePage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 41; cur: win.page; page: Component { CarePage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 42; cur: win.page; page: Component { VibePage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 43; cur: win.page; page: Component { ProfilesPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 44; cur: win.page; page: Component { ScreenTimePage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 45; cur: win.page; page: Component { BarStylesPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 46; cur: win.page; page: Component { EqualizerPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 35; cur: win.page; page: Component { UpdatePage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 36; cur: win.page; page: Component { WindowRulesPage { anchors.fill: parent; ctl: win } } }
-            PageSlot { nav: win; idx: 38; cur: win.page; page: Component { AccountPage { anchors.fill: parent; ctl: win } } }
+            PageSlot { nav: win; idx: 1; cur: win.page; file: "SoundsPage.qml" }
+            PageSlot { nav: win; idx: 2; cur: win.page; file: "BarPage.qml" }
+            PageSlot { nav: win; idx: 4; cur: win.page; file: "HyprlandPage.qml" }
+            PageSlot { nav: win; idx: 5; cur: win.page; file: "RecorderPage.qml" }
+            PageSlot { nav: win; idx: 6; cur: win.page; file: "IslandPage.qml" }
+            PageSlot { nav: win; idx: 7; cur: win.page; file: "RofiPage.qml" }
+            PageSlot { nav: win; idx: 8; cur: win.page; file: "ThemePage.qml" }
+            PageSlot { nav: win; idx: 9; cur: win.page; file: "CursorsPage.qml" }
+            PageSlot { nav: win; idx: 10; cur: win.page; file: "NotificationsPage.qml" }
+            PageSlot { nav: win; idx: 11; cur: win.page; file: "IdlePage.qml" }
+            PageSlot { nav: win; idx: 12; cur: win.page; file: "DesktopPage.qml" }
+            PageSlot { nav: win; idx: 13; cur: win.page; file: "BlurPage.qml" }
+            PageSlot { nav: win; idx: 14; cur: win.page; file: "InterfacePage.qml" }
+            PageSlot { nav: win; idx: 16; cur: win.page; file: "GamingPage.qml" }
+            PageSlot { nav: win; idx: 17; cur: win.page; file: "AboutPage.qml" }
+            PageSlot { nav: win; idx: 18; cur: win.page; file: "WallpaperPage.qml" }
+            PageSlot { nav: win; idx: 19; cur: win.page; file: "FontsPage.qml" }
+            PageSlot { nav: win; idx: 20; cur: win.page; file: "MotionPage.qml" }
+            PageSlot { nav: win; idx: 23; cur: win.page; file: "KeyboardPage.qml" }
+            PageSlot { nav: win; idx: 25; cur: win.page; file: "WindowsPage.qml" }
+            PageSlot { nav: win; idx: 26; cur: win.page; file: "RegionPage.qml" }
+            PageSlot { nav: win; idx: 28; cur: win.page; file: "ScreenPage.qml" }
+            PageSlot { nav: win; idx: 29; cur: win.page; file: "LookFeelPage.qml" }
+            PageSlot { nav: win; idx: 30; cur: win.page; file: "KeybindsPage.qml" }
+            PageSlot { nav: win; idx: 31; cur: win.page; file: "LanguagesPage.qml" }
+            PageSlot { nav: win; idx: 34; cur: win.page; file: "ThemesPage.qml" }
+            PageSlot { nav: win; idx: 41; cur: win.page; file: "CarePage.qml" }
+            PageSlot { nav: win; idx: 35; cur: win.page; file: "UpdatePage.qml" }
+            PageSlot { nav: win; idx: 36; cur: win.page; file: "WindowRulesPage.qml" }
         }
 
-        // results: the setting, and where it is (page > section)
+        // results: the setting, and where it is (page > section). V8.30: the list lives: what still fits glides to its new
+        // place, what does not slips away, new ones come in one after another, and the box grows with it
+        ListModel { id: found }
+        function keyOf(r) { return r.page + "|" + r.kind + "|" + r.label + "|" + (r.section || "") }
+        function syncFound() {
+            const want = win.results.map(card.keyOf), has = {}
+            for (const k of want) has[k] = true
+            for (let i = found.count - 1; i >= 0; i--) if (!has[found.get(i).k]) found.remove(i)
+            let fresh = 0
+            for (let i = 0; i < want.length; i++) {
+                let at = -1
+                for (let j = i; j < found.count; j++) if (found.get(j).k === want[i]) { at = j; break }
+                if (at < 0) found.insert(i, { k: want[i], nth: fresh++ }); else if (at !== i) found.move(at, i, 1)
+            }
+        }
+        Connections { target: win; function onResultsChanged() { card.syncFound() } }
         Rectangle {
             id: resultBox
-            visible: searchIn.text.length > 0
+            readonly property bool open: searchIn.text.length > 0
+            property real p: open ? 1 : 0
+            Behavior on p { NumberAnimation { duration: resultBox.open ? 380 : 180; easing.type: resultBox.open ? Easing.OutBack : Easing.InCubic; easing.overshoot: 1.1 } }
+            visible: p > 0.01
+            opacity: Math.min(1, p * 1.5)
+            transformOrigin: Item.TopRight; scale: 0.88 + 0.12 * p
             z: 50
             x: searchBox.x + searchBox.width - width
-            y: searchBox.y + searchBox.height + 8
-            width: 380
-            height: Math.min(parent.height - y - 20, Math.max(64, resultList.contentHeight + 16))
+            y: searchBox.y + searchBox.height + 8 - (1 - p) * 14
+            width: 400
+            readonly property real wantH: Math.min(parent.height - searchBox.y - searchBox.height - 28, win.results.length ? resultList.contentHeight + 16 : 116)
+            height: wantH
+            Behavior on height { enabled: resultBox.p > 0.5; NumberAnimation { duration: 340; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.2, 0, 0, 1, 1, 1] } }
             radius: M3.sq ? 0 : (M3.rL)
             color: M3.surfaceHigh
             border.width: 1
             border.color: M3.outlineVariant
+            clip: true
         ListView {
             id: resultList
             x: 8; y: 8
             width: parent.width - 16
-            height: parent.height - 16
+            height: resultBox.wantH - 16       // at once its full height (the box clips): rows below the edge come in like the others
             clip: true
-            model: win.results
+            model: found
             currentIndex: win.searchSel
             spacing: 2
             boundsBehavior: Flickable.StopAtBounds
             onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
-            delegate: Rectangle {
-                width: resultList.width
-                height: 50
-                radius: M3.sq ? 0 : (11)
-                color: index === win.searchSel ? Qt.rgba(1, 1, 1, 0.09) : (rm.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "transparent")
+            WheelScroll { flick: resultList }
+            highlightFollowsCurrentItem: false
+            // the chosen one: a tonal pill that glides
+            highlight: Rectangle { width: resultList.width; height: 54; radius: M3.sq ? 0 : 18; color: M3.secondaryContainer; y: Math.max(0, win.searchSel) * 56; Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutBack; easing.overshoot: 1 } } }
+            add: Transition { id: addT
+                SequentialAnimation {
+                    PropertyAction { property: "opacity"; value: 0 }
+                    PauseAnimation { duration: Math.min(9, Math.max(0, addT.ViewTransition.index)) * 26 }
+                    ParallelAnimation {
+                        NumberAnimation { property: "opacity"; to: 1; duration: 200 }
+                        NumberAnimation { property: "x"; from: 36; to: 0; duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+                        NumberAnimation { property: "scale"; from: 0.9; to: 1; duration: 340; easing.type: Easing.OutCubic } } } }
+            remove: Transition { ParallelAnimation { NumberAnimation { property: "opacity"; to: 0; duration: 130 } NumberAnimation { property: "scale"; to: 0.86; duration: 150; easing.type: Easing.InCubic } } }
+            displaced: Transition { NumberAnimation { property: "y"; duration: 320; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.2, 0, 0, 1, 1, 1] } NumberAnimation { properties: "opacity,scale"; to: 1; duration: 200 } NumberAnimation { property: "x"; to: 0; duration: 200 } }
+            move: displaced
+            delegate: Item {
+                id: hit
+                required property int index
+                required property string k
+                readonly property var r: { const l = win.results; for (let i = 0; i < l.length; i++) if (card.keyOf(l[i]) === k) { keep = l[i]; return l[i] } return keep || ({ label: "", kind: "" }) }
+                property var keep: null                     // while it slips away it keeps its words
+                readonly property bool sel: index === win.searchSel
+                width: resultList.width; height: 54
+                Rectangle { x: 8; anchors.verticalCenter: parent.verticalCenter; width: 38; height: 38; radius: M3.sq ? 0 : (hit.sel ? 13 : 19); color: hit.sel ? M3.primary : M3.surfaceHighest
+                    Behavior on radius { NumberAnimation { duration: 240; easing.type: Easing.OutBack } } Behavior on color { ColorAnimation { duration: 160 } }
+                    Icon { anchors.centerIn: parent; size: 18; color: hit.sel ? M3.inkPrimary : M3.inkDim; glyph: "\uf002"
+                        name: Symbols.of(I18n.en(hit.r.label || "")) || Symbols.of(I18n.en(hit.r.section || "")) || (win.pages[hit.r.page] ? Symbols.of(win.pages[hit.r.page].name) : "") || "tune" } }
                 Column {
-                    x: 12; width: parent.width - 20
+                    x: 58; width: parent.width - 70
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
-                    T { text: modelData.label; font.pixelSize: 13; font.bold: index === win.searchSel; width: parent.width; elide: Text.ElideRight }
+                    // what you typed stands out
+                    T { textFormat: Text.StyledText; text: card.lit(hit.r.label || "", win.lastQuery); font.pixelSize: 14; font.weight: hit.sel ? Font.DemiBold : Font.Medium; width: parent.width; elide: Text.ElideRight; color: hit.sel ? M3.inkSecondaryC : M3.ink }
                     T {
-                        text: modelData.kind === "page" ? I18n.t("Page") : (modelData.pageName + (modelData.section && modelData.section !== modelData.label ? I18n.t("  \u203a  ") + modelData.section : ""))
+                        text: hit.r.kind === "page" ? I18n.t("Page") : ((hit.r.pageName || "") + (hit.r.section && hit.r.section !== hit.r.label ? "  \u203a  " + hit.r.section : ""))
                         font.pixelSize: 11; color: M3.inkDim; width: parent.width; elide: Text.ElideRight
                     }
                 }
-                MouseArea { id: rm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onEntered: win.searchSel = index; onClicked: win.openResult(modelData) }
-            }
-            T {
-                visible: win.results.length === 0
-                y: 14; x: 8; width: parent.width - 16
-                text: I18n.t("Nothing found. Try other words, like \"blur\" or \"bar position\".")
-                wrapMode: Text.WordWrap
-                font.pixelSize: 12; color: M3.inkDim
+                MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onPositionChanged: win.searchSel = hit.index; onClicked: win.openResult(hit.r) }
             }
         }
+            // nothing fits
+            Row {
+                visible: opacity > 0.01; opacity: win.results.length === 0 && resultBox.open ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 260 } }
+                x: 18; anchors.verticalCenter: parent.verticalCenter; spacing: 16
+                Item { width: 56; height: 56; anchors.verticalCenter: parent.verticalCenter
+                    Blob { anchors.fill: parent; kind: Prefs.accentShape; color: M3.secondaryContainer; RotationAnimator on rotation { from: 0; to: 360; duration: 9000; loops: Animation.Infinite; running: resultBox.open && win.results.length === 0 } }
+                    Icon { anchors.centerIn: parent; name: "search_off"; glyph: "\uf002"; size: 24; color: M3.inkSecondaryC } }
+                T { anchors.verticalCenter: parent.verticalCenter; width: 280; text: I18n.t("Nothing found. Try other words, like \"blur\" or \"bar position\"."); wrapMode: Text.WordWrap; font.pixelSize: 13; color: M3.inkDim }
+            }
+        }
+        function esc(t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
+        function lit(t, q) {
+            const w = (q || "").trim().toLowerCase().split(/\s+/)[0]
+            const i = w ? t.toLowerCase().indexOf(w) : -1
+            return i < 0 ? esc(t) : esc(t.slice(0, i)) + "<font color='" + M3.primary + "'><b>" + esc(t.slice(i, i + w.length)) + "</b></font>" + esc(t.slice(i + w.length))
         }
 
 
@@ -1165,6 +1154,8 @@ FloatingWindow {
 
         // ---------- V5.03: what is new (once after an update; Update Center shows it again) ----------
         WhatsNew { id: whatsNew; objectName: "whatsNew" }
+        // V8.30: the welcome to a new version, with a walk through it; without one, the list above
+        NewVersion { id: newVersion; onList: whatsNew.showNow() }
 
         // ---------- the tour (after the welcome intro, or rice-welcome tour) ----------
         Tour {
@@ -1174,38 +1165,38 @@ FloatingWindow {
             onActiveChanged: if (active) win.tourOn = true
             nav: win
             steps: [
-                { title: I18n.t("Welcome to DarkShadow's Shell"), art: "welcome", icon: "waving_hand", page: 0,
-                  body: "A one-minute tour: where things are on your desktop and in Settings. Enter or the arrow keys move on, Esc ends it." },
+                { title: I18n.t("Welcome to %1", "DarkShadowShell Reimagined"), art: "welcome", icon: "waving_hand", page: 0,
+                  body: I18n.t("A one-minute tour: where things are on your desktop and in Settings. Enter or the arrow keys move on, Esc ends it.") },
                 { title: I18n.t("The Dynamic island"), art: "island", spot: "island", icon: "smart_display",
-                  body: "The pill in the middle of your bar. It shows the time and the weather, and grows for music, the volume, workspace changes, recordings and notifications." },
+                  body: I18n.t("The pill in the middle of your bar. It shows the time and the weather, and grows for music, the volume, workspace changes, recordings and notifications.") },
                 { title: I18n.t("Click the island for more"), art: "islandCard", spot: "island", icon: "touch_app",
-                  body: "A left click opens Today (calendar and weather), a right click System (CPU, GPU and memory, live). About and Music are tabs inside. Scroll over the island to change the volume." },
+                  body: I18n.t("A left click opens Today (calendar and weather), a right click System (CPU, GPU and memory, live). About and Music are tabs inside. Scroll over the island to change the volume.") },
                 { title: I18n.t("Find anything"), r: 15, icon: "search",
-                  body: "Type what you want to change, like \"blur\", \"bar position\" or \"terminal\", and jump right to it.",
+                  body: I18n.t("Type what you want to change, like \"blur\", \"bar position\" or \"terminal\", and jump right to it."),
                   rect: function() { return { x: searchBox.x - 5, y: searchBox.y - 5, w: searchBox.width + 10, h: searchBox.height + 10 } } },
                 { title: I18n.t("Every part has a place"), r: 18, icon: "menu",
-                  body: "Wallpaper, Appearance, Motion, Desktop, Bar, Sound, System, Gaming and About. Each one has a few tabs at the top.",
+                  body: I18n.t("Wallpaper, Appearance, Motion, Desktop, Bar, Sound, System, Gaming and About. Each one has a few tabs at the top."),
                   rect: function() { return { x: navFlick.x - 6, y: navFlick.y - 6, w: navFlick.width + 12, h: Math.min(navFlick.height, railCol.height) + 12 } } },
                 { title: I18n.t("Bar & launcher"), page: 2, r: 14, icon: "toolbar",
-                  body: "The bar's look and place, its modules, the Dynamic island's own settings (what it shows, what a click opens) and the app launcher (" + (win.niri ? "Super + D" : "Super + R") + ").",
+                  body: I18n.t("The bar's look and place, its modules, the Dynamic island's own settings (what it shows, what a click opens) and the app launcher (%1).", win.niri ? "Super + D" : "Super + R"),
                   rect: function() { return win.railRect(2) } },
                 { title: I18n.t("Wallpaper and colors"), page: 18, r: 14, icon: "wallpaper",
-                  body: "Super + W picks a wallpaper, and the colors of everything follow it. Appearance has the theme, fonts, shapes and cursors.",
+                  body: I18n.t("Super + W picks a wallpaper, and the colors of everything follow it. Appearance has the themes, colors, fonts and cursors."),
                   rect: function() { return win.railRect(18) } },
                 { title: I18n.t("Desktop: Look & Feel and widgets"), page: 29, r: 14, icon: "desktop_windows",
-                  body: "Look & Feel: your terminal, shell and fastfetch. Widgets: a clock, weather, music and more on the desktop (Super + Alt + W moves them). Windows: gaps, borders, corners.",
+                  body: I18n.t("Look & Feel: your terminal, shell and fastfetch. Widgets: a clock, weather, music and more on the desktop (Super + Alt + W moves them). Windows: gaps, borders, corners."),
                   rect: function() { return win.railRect(29) } },
                 { title: I18n.t("Every key in one place"), page: 30, r: 20, icon: "keyboard", art: "keys",
-                  body: "System > Keybinds lists all the keys, in groups, with a search. Start with these three. Super is the key with the Windows logo.",
+                  body: I18n.t("System > Keybinds lists all the keys, in groups, with a search. Start with these three. Super is the key with the Windows logo."),
                   rect: function() { return win.rectOf(pagesHolder, 4) } },
                 { title: I18n.t("Gaming"), page: 16, r: 14, icon: "sports_esports",
-                  body: "One switch for games: no animations, blur or gaps while you play, and the game bar (Super + G).",
+                  body: I18n.t("One switch for games: no animations, blur or gaps while you play, and the game bar (Super + G)."),
                   rect: function() { return win.railRect(16) } },
                 { title: I18n.t("This is you"), page: 0, r: 22, icon: "account_circle",
-                  body: "Click your picture to change it, it shows on the lock screen too.",
+                  body: I18n.t("Click your picture to change it, it shows on the lock screen too."),
                   rect: function() { return { x: profile.x - 5, y: profile.y - 5, w: profile.width + 10, h: profile.height + 10 } } },
                 { title: I18n.t("That's it!"), r: 20, icon: "celebration",
-                  body: "Open Settings any time with Super + U. The tour is in System > Keybinds (Show me around). Have fun with your desktop.",
+                  body: I18n.t("Open Settings any time with Super + U. The tour is in System > Keybinds (Show me around). Have fun with your desktop."),
                   rect: function() { return { x: closeBtn.x - 6, y: closeBtn.y - 6, w: closeBtn.width + 12, h: closeBtn.height + 12 } } }
             ]
         }
@@ -1221,19 +1212,12 @@ FloatingWindow {
         // the click sound for everything clickable in Settings (Sfx & sounds)
         SfxTap {}
 
-        T {
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 14
-            anchors.right: parent.right
-            anchors.rightMargin: 24
-            text: win.status
-            color: M3.inkDim
-            font.pixelSize: 12
-        }
+        // what just happened: "Up to date", "Applied" ...
+        Toast { anchors.right: parent.right; anchors.rightMargin: 30; anchors.bottom: parent.bottom; anchors.bottomMargin: 30; z: 60; onActed: win.page = 35 }
     }
 }
 
-// ---------- during the tour: the whole screen goes dark (wallpaper, Waybar, widgets), only Settings stays lit ----------
+// ---------- during the tour: the whole screen goes dark (wallpaper, bar, widgets), only Settings stays lit ----------
 PanelWindow {
     id: dimWin
     readonly property bool want: win.tourOn

@@ -7,7 +7,7 @@ import QtQuick
 // Anything that needs your password opens in a terminal: nothing runs as root from here.
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var perf: ({ rows: [], total: 0, fixes: [] })
     property var upd: null              // null: not checked yet
     property bool checking: false
@@ -18,7 +18,6 @@ Item {
     property string confirm: ""          // the backup asked to restore, waiting for "sure?"
     property bool busy: false
     property string pf: "balanced"       // V7.23: the performance profile
-    property string pfSuggest: "balanced"
     property string waiting: ""          // V6.01: "clean" or "update" while its terminal works (then it looks again)
 
     function mb(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + " GB" : Math.max(0, Math.round(b / 1048576)) + " MB" }
@@ -37,7 +36,7 @@ Item {
         id: pfP
         command: ["bash", "-c", "\"$HOME/.local/bin/rice-performance\" state 2>/dev/null"]
         running: true
-        stdout: StdioCollector { onStreamFinished: { try { const j = JSON.parse(text); page.pf = j.profile; page.pfSuggest = j.suggest } catch (e) { } } }
+        stdout: StdioCollector { onStreamFinished: { try { const j = JSON.parse(text); page.pf = j.profile } catch (e) { } } }
     }
     Process {
         id: pfSet
@@ -127,11 +126,11 @@ Item {
 
         // ==================== performance profile ====================
         SectionTitle { text: I18n.t("Performance"); sym: "speed"
-            sub: I18n.t("One switch for how heavy the shell is. Light turns off blur, shadows, weather and the edge glow; leaving it gives them back.") }
+            sub: I18n.t("One switch for how smooth the widgets move. For no blur and no shadows there is Gaming mode.") }
         SegRow {
             label: I18n.t("Profile")
-            desc: page.pfSuggest !== page.pf ? I18n.t("Suggested for this computer: ") + I18n.t(page.pfSuggest === "light" ? "Light" : "Balanced") : I18n.t("Suited to this computer")
-            options: [ { label: I18n.t("Full"), value: "full" }, { label: I18n.t("Balanced"), value: "balanced" }, { label: I18n.t("Light"), value: "light" } ]
+            desc: I18n.t("Full: as fast as your screen. Balanced: 30 frames a second, lighter on the graphics card")
+            options: [ { label: I18n.t("Full"), value: "full" }, { label: I18n.t("Balanced"), value: "balanced" } ]
             dflt: "balanced"; current: page.pf
             onChosen: function(x) { page.pf = x; pfSet.want = x; pfSet.running = true }
         }

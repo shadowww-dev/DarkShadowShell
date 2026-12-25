@@ -46,7 +46,7 @@ Same commands as Arch, after `sudo emerge --noreplace dev-vcs/git`. `install/gen
 ## Pick what you want (no bloat)
 Choose **Choose what to install** in the menu: first whole parts (packages, fonts, configs, apps, saved settings), then the extras one by one. Or from the command line:
 ```bash
-./install.sh --minimal                 # without Waybar, kitty, fish, Nautilus, fastfetch, btop, cava, cmatrix/peaclock, GNOME Calendar, pavucontrol and live wallpapers
+./install.sh --minimal                 # without kitty, fish, Nautilus, fastfetch, cava, GNOME Calendar, pavucontrol and live wallpapers
 ./install.sh --skip=kitty,fish,btop    # without only these
 ./install.sh --all-extras              # bring back what you left out
 ```

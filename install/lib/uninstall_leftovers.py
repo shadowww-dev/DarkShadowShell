@@ -87,7 +87,7 @@ def strip(p):
 
 PLACES = [".config/gtk-3.0", ".config/gtk-4.0", ".config/foot", ".config/alacritty", ".config/ghostty", ".config/wezterm",
           ".config/kitty", ".config/fish/conf.d", ".config/qt5ct", ".config/qt6ct", ".local/share/color-schemes",
-          ".config/hypr", ".config/waybar", ".config/swaync", ".config/rofi", ".config/btop", ".config/fastfetch",
+          ".config/hypr", ".config/swaync", ".config/rofi", ".config/btop", ".config/fastfetch",
           ".config/matugen", ".config/niri", ".config/cava", ".icons/default"]
 for pl in PLACES:
     d = os.path.join(H, pl)

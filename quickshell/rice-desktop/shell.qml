@@ -30,41 +30,34 @@ ShellRoot {
         { id: "visualizer", name: "Visualizer", icon: "\udb85\udc7d", free: true,
           styles: [["bars", "Bars"], ["mirror", "Mirror"], ["wave", "Wave"], ["dots", "Dots"], ["liquid", "Liquid"], ["orb", "Orb"]],
           optKey: "color", opts: [["accent", "Theme color"], ["gradient", "Gradient"], ["rainbow", "Rainbow"], ["mono", "White / black"]], optDefault: "accent" },
-        { id: "clock", name: "Clock", icon: "\uf017", styles: [["expressive", "Expressive"], ["stacked", "Stacked"], ["shape", "Shape"], ["analog", "Analog"]],
+        { id: "clock", name: "Clock", icon: "\uf017", styles: [["pen", "Line"], ["bubble", "Bubble"], ["fine", "Hair"], ["rail", "Rail"], ["beads", "Beads"], ["expressive", "Expressive"], ["stacked", "Stacked"], ["shape", "Shape"], ["analog", "Analog"]],
           optKey: "font", opts: [["default", "Font: Default"], ["bebas", "Bebas Neue"], ["orbitron", "Orbitron"], ["outfit", "Outfit"],
                                  ["grotesk", "Space Grotesk"], ["unbounded", "Unbounded"], ["shoulders", "Big Shoulders"]], optDefault: "default" },
         { id: "media", name: "Music", icon: "\uf001", card: true },
-        { id: "weather", name: "Weather", icon: "\uf0c2", card: true },
-        { id: "calendar", name: "Calendar", icon: "\uf073", card: true },
-        { id: "usercard", name: "User", icon: "\uf007", card: true },
         { id: "resources", name: "CPU & RAM", icon: "\uf2db", card: true },
         { id: "battery", name: "Battery", icon: "\uf240", card: true },
-        { id: "todo", name: "To-do", icon: "\uf14a", card: true },
         { id: "focus", name: "Focus", icon: "\uf017", card: true },
-        { id: "notes", name: "Note", icon: "\uf249", card: true },
-        { id: "gauge", name: "Gauge", icon: "\uf4bc", card: true,
-          styles: [["water", "Water"], ["pentagon", "Pentagon"], ["cookie", "Cookie"], ["flower", "Flower"], ["clover", "Clover"], ["hexagon", "Hexagon"], ["sun", "Sun"], ["circle", "Circle"]],
-          optKey: "metric", opts: [["cpu", "CPU"], ["ram", "RAM"], ["gpu", "GPU"], ["temp", "CPU heat"], ["battery", "Battery"]], optDefault: "cpu" },
-        { id: "sky", name: "Sky", icon: "\uf0c2", card: true },
-        { id: "nowring", name: "Now playing", icon: "\uf001", card: true },
+        { id: "sky", name: "Weather", icon: "\uf0c2", card: true },
         { id: "player", name: "Player", icon: "\uf144", card: true },
-        { id: "playpill", name: "Play button", icon: "\uf04b", card: true },
-        { id: "lyrics", name: "Lyrics", icon: "\uf075", card: true },
         { id: "storage", name: "Storage", icon: "\uf0a0", card: true },
         { id: "trio", name: "CPU · GPU · RAM", icon: "\uf2db", card: true },
         { id: "forecast", name: "Forecast", icon: "\uf0c2", card: true },
-        { id: "wpills", name: "Weather pills", icon: "\uf0c2", card: true },
-        { id: "progress", name: "Progress", icon: "\uf252", card: true },
         { id: "music", name: "Music card", icon: "\uf001", card: true },
         { id: "datepill", name: "Date & time", icon: "\uf017", card: true },
+        { id: "week", name: "Week", icon: "\uf073", card: true },
+        { id: "count", name: "Countdown", icon: "\uf252", card: true, styles: [["auto", "Your shape"], ["flower", "Flower"], ["cookie", "Cookie"], ["clover", "Clover"], ["sun", "Sun"], ["square", "Square"], ["circle", "Circle"]] },
+        { id: "photo", name: "Photo", icon: "\uf03e", card: true, styles: [["auto", "Your shape"], ["flower", "Flower"], ["cookie", "Cookie"], ["clover", "Clover"], ["sun", "Sun"], ["square", "Square"], ["circle", "Circle"]] },
+        { id: "world", name: "World clock", icon: "\uf0ac", card: true },
+        { id: "net", name: "Internet", icon: "\uf1eb", card: true },
+        { id: "words", name: "Big words", icon: "\uf001", styles: [["left", "Left"], ["middle", "Middle"]] },
         { id: "date", name: "Date", icon: "\uf073", card: true,
           styles: [["flower", "Flower"], ["cookie", "Cookie"], ["clover", "Clover"], ["sun", "Sun"], ["square", "Square"], ["circle", "Circle"]] }
     ]
     // V4.93: widgets that were nearly the same are one widget with styles now (its style is which of them shows):
     // [style, widget, name]. A widget of a family that was on stays on; changing the style swaps it in place.
     readonly property var families: ({
-        media: [["card", "media", "Card"], ["big", "music", "Big card"], ["ring", "nowring", "Ring"], ["player", "player", "Player"], ["button", "playpill", "Button"]],
-        weather: [["card", "weather", "Card"], ["sky", "sky", "Sky"], ["forecast", "forecast", "Forecast"], ["pills", "wpills", "Pills"]],
+        media: [["card", "media", "Card"], ["big", "music", "Big card"], ["player", "player", "Player"]],
+        weather: [["sky", "sky", "Now"], ["forecast", "forecast", "Forecast"]],
         resources: [["bars", "resources", "Bars"], ["rings", "trio", "Rings"]],
         date: [["flower", "date", "Flower"], ["cookie", "date", "Cookie"], ["clover", "date", "Clover"], ["sun", "date", "Sun"], ["square", "date", "Square"],
                ["circle", "date", "Circle"], ["pill", "datepill", "Pill"]]
@@ -72,10 +65,11 @@ ShellRoot {
     function famOf(id) { for (const k in families) for (let i = 0; i < families[k].length; i++) if (families[k][i][1] === id || k === id) return k; return "" }
     function rawInfo(id) { for (let i = 0; i < allWidgets.length; i++) if (allWidgets[i].id === id) return allWidgets[i]; return null }
     function famEntry(k, name, icon) { return { id: k, name: name, icon: icon, card: true, styles: families[k].map(function(f) { return [f[0], f[2]] }) } }
-    // what the editor's list offers (15 instead of 23)
-    readonly property var catalog: [rawInfo("visualizer"), rawInfo("clock"), famEntry("media", "Music", "\uf001"), rawInfo("lyrics"),
-        famEntry("weather", "Weather", "\uf0c2"), rawInfo("calendar"), famEntry("date", "Date", "\uf073"), famEntry("resources", "System", "\uf2db"),
-        rawInfo("gauge"), rawInfo("progress"), rawInfo("storage"), rawInfo("battery"), rawInfo("todo"), rawInfo("focus"), rawInfo("notes"), rawInfo("usercard")]
+    // what the editor's list offers (a family is one entry)
+    readonly property var catalog: [rawInfo("visualizer"), rawInfo("clock"), famEntry("media", "Music", "\uf001"),
+        famEntry("weather", "Weather", "\uf0c2"), famEntry("date", "Date", "\uf073"), famEntry("resources", "System", "\uf2db"),
+        rawInfo("week"), rawInfo("count"), rawInfo("photo"), rawInfo("world"), rawInfo("net"), rawInfo("words"),
+        rawInfo("storage"), rawInfo("battery"), rawInfo("focus")]
     // what a widget is in the editor (a member of a family: the family, with its styles)
     function infoOf(id) { const f = famOf(id); if (f !== "") return catalog.filter(function(c) { return c.id === f })[0]; return rawInfo(id) }
     // the widget of a family that is on ("" when none)
@@ -95,7 +89,7 @@ ShellRoot {
         const w = wins[id]
         if (w && w.sty) return w.sty
         if (id !== "clock" && wc(id).style) return wc(id).style
-        return id === "clock" ? (cfg.clock && cfg.clock.style ? cfg.clock.style : "expressive") : (id === "visualizer" ? "bars" : (id === "gauge" ? "pentagon" : (id === "date" ? "flower" : "")))
+        return id === "clock" ? (cfg.clock && cfg.clock.style ? cfg.clock.style : "expressive") : (id === "visualizer" ? "bars" : (id === "date" ? "flower" : (id === "words" ? "left" : (id === "count" || id === "photo" ? "auto" : ""))))
     }
     // the second choice of a widget (visualizer color, clock font)
     function optOf(id, key, dflt) {
@@ -104,6 +98,8 @@ ShellRoot {
         if (w && key === "color" && w.vcolor) return w.vcolor
         return wc(id)[key] ? wc(id)[key] : dflt
     }
+    // the shape a widget has: its style, "" = your shape
+    function shapeFor(id, sty) { const s = sty !== "" ? sty : (wc(id).style || ""); return s === "auto" ? "" : s }
     function setOpt(id, key, v) {
         const w = wins[id]
         if (w && key === "color") w.vcolor = v
@@ -150,7 +146,7 @@ ShellRoot {
         else { patch(id, { style: v }); wset(id, "style", v) }
         return id
     }
-    // raw: that very widget (a family's key is also the id of one of its widgets: "media", "weather", "resources",
+    // raw: that very widget (a family's key is also the id of one of its widgets: "media", "resources",
     // "date"; without raw that one called itself without end and no widget of those families could be added)
     function addWidget(id, raw) {
         if (!raw && families[id]) { if (memberOn(id) === "") addWidget(families[id][0][1], true); return }
@@ -191,7 +187,7 @@ ShellRoot {
     readonly property var iconCfg: cfg.icons ? cfg.icons : ({})
     Binding { target: Icons; property: "theme"; value: root.iconCfg.theme || "" }
 
-    // V4.96: desktop.json, the flat / lite flags and the theme color are read inside the shell (inotify, plus a slow
+    // V4.96: desktop.json, the flat flag and the theme color are read inside the shell (inotify, plus a slow
     // re-read); before, a bash, a cat and a sed were started every 10 seconds and on every change
     function applyCfg(t) {
         if (t.trim().length === 0 || t === root.cfgText) return
@@ -205,73 +201,27 @@ ShellRoot {
             Look.theme = "google"
             Look.fps = j.fps !== undefined ? Math.max(0, Number(j.fps)) : 30   // V4.95: 30 by default (the slow decorative turns look the same, half the redraws)
             Look.adapt = j.widgetAdapt !== false
-            Look.xmas = j.xmas === true
         } catch (e) { }
     }
     // a flag file there or not (rice-effects writes them): no program needed to look
     FileView { id: flatF; path: root.home + "/.cache/rice/flat"; printErrors: false; watchChanges: true
         onFileChanged: reload(); onLoaded: root.flatFile = true; onLoadFailed: root.flatFile = false }
-    // no blur and no transparency: Lite / gaming mode (the flag file), or Minimal mode with solid windows
+    // no blur and no transparency: gaming mode (the flag file), or Minimal mode with solid windows
     property bool flatFile: false
     property bool minSolid: false
     Binding { target: Look; property: "flat"; value: root.flatFile || root.minSolid }
-    FileView { id: liteF; path: root.home + "/.cache/rice/lite"; printErrors: false; watchChanges: true
-        onFileChanged: reload(); onLoaded: if (!Look.lite) Look.lite = true; onLoadFailed: if (Look.lite) Look.lite = false }
     // V4.92: the theme color is taken the moment the new wallpaper's colors are written (it was read every 10 s with
     // the rest, so the colors came long after the wallpaper); it flows in (Look.qml)
     function setAccent(ac) {
         if (!/^#[0-9a-fA-F]{6}$/.test(ac)) return
-        root.wallAccent = ac.toLowerCase()
-        root.pushAccent()
-        // a new wallpaper puts its own border colors on: while a song plays they go back to the cover's
-        if (Vibe.active) vibeBorder.restart()
+        const want = ac.toLowerCase()
+        if (Look.accent.toString() !== want) Look.accent = want
         Look.accentReady = true
     }
-    // V6.10 Vibe: while music plays (and Vibe > Colors from the cover is on) the cover's color is the accent of the
-    // whole shell; the wallpaper's comes back after it. It flows in either way (Look.qml)
-    property string wallAccent: ""
-    function pushAccent() {
-        const want = Vibe.active ? Vibe.tint.toString() : root.wallAccent
-        if (want !== "" && Look.accent.toString() !== want) Look.accent = want
-    }
-    Connections { target: Vibe; function onActiveChanged() { root.pushAccent(); vibeBorder.restart() } function onTintChanged() { root.pushAccent(); vibeBorder.restart() }
-        function onBordersChanged() { vibeBorder.restart() } }
-    // the window borders follow (Hyprland; rice-vibe leaves them alone when you picked your own); once per song
-    property bool borderVibed: false
-    Timer {
-        id: vibeBorder
-        interval: 900
-        onTriggered: {
-            const on = Vibe.active && Vibe.borders
-            if (on) {
-                root.borderVibed = true
-                Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-vibe\" border \"$1\" \"$2\"", "_", Vibe.tint.toString(), Vibe.tint2.toString()])
-            } else if (root.borderVibed) {
-                root.borderVibed = false
-                Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-vibe\" border reset"])
-            }
-        }
-    }
-    // after a restart in the middle of a song the borders may still have its colors: they go back, unless music plays
-    Timer { interval: 6000; running: true; onTriggered: if (!Vibe.active) Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-vibe\" border reset --if-set"]) }
-    Trigger { path: root.home + "/.config/rice/vibe.json"; every: 4000
-        onContent: function(t) { let j = {}; try { j = t.trim() !== "" ? JSON.parse(t) : {} } catch (e) { j = {} } Vibe.apply(j) } }
-    // Settings > Vibe > Try: "1764100000 rain" shows that on the desktop for a minute
-    Trigger { name: "vibe-try"; every: 2000
-        onFired: function(line) { const w = line.trim().split(/\s+/).pop(); if (["rain", "snow", "storm", "fog", "petals", "fireflies"].indexOf(w) >= 0) { Vibe.tryWeather = w; vibeTry.restart() } } }
-    Timer { id: vibeTry; interval: 60000; onTriggered: Vibe.tryWeather = "" }
-    // the weather outside for Vibe > Weather on the desktop: rice-weather keeps it for 30 minutes and never asks
-    // anything without a place set (Settings > Language & region)
-    Process {
-        id: vibeSky
-        command: ["bash", "-c", "\"$HOME/.local/bin/rice-weather\" json 2>/dev/null"]
-        stdout: StdioCollector { onStreamFinished: { try { Vibe.sky = Vibe.skyOf(JSON.parse(text).cond) } catch (e) { } } }
-    }
-    Timer { interval: 15 * 60000; repeat: true; triggeredOnStart: true; running: Vibe.weather && Vibe.weatherMode === "live"; onTriggered: if (!vibeSky.running) vibeSky.running = true }
-    Trigger { path: root.home + "/.config/waybar/colors.css"; every: 2000
+    Trigger { path: root.home + "/.config/rice/colors.css"; every: 2000
         onContent: function(t) { const r = /@define-color accent *(#[0-9a-fA-F]{6})/.exec(t); if (r) root.setAccent(r[1]) } }
     // desktop.json is read as soon as it changes (no more starting a program 5 times a second to look at it);
-    // the flags (flat, lite) and the accent color every 3 seconds
+    // the flat flag and the accent color every 3 seconds
     // V4.98 Minimal mode (rice-minimal): square corners and plain frames
     Trigger { path: root.home + "/.config/rice/minimal.json"; every: 3000
         onContent: function(t) {
@@ -287,10 +237,10 @@ ShellRoot {
         interval: 60000
         running: true
         repeat: true
-        onTriggered: { flatF.reload(); liteF.reload() }
+        onTriggered: { flatF.reload() }
     }
 
-    // wavy progress (Settings > Appearance > Components keeps it in settings-app.json)
+    // wavy progress (the theme keeps it in settings-app.json)
     Trigger {
         path: root.home + "/.config/rice/settings-app.json"
         every: 4000
@@ -302,6 +252,17 @@ ShellRoot {
             Tr.lang = (typeof j.lang === "string" && /^[a-zA-Z-]{2,6}$/.test(j.lang)) ? j.lang : "en"
             if (typeof j.accentShape === "string" && j.accentShape !== "") Look.shape = j.accentShape
             Look.waveThick = j.progressThick !== undefined ? Math.max(2, Math.min(8, Number(j.progressThick))) : 4
+        }
+    }
+    // V8.20: how see-through the menus and panels are (rice-glass)
+    Trigger {
+        path: root.home + "/.config/rice/glass.json"
+        every: 6000
+        onContent: function(t) {
+            let j = {}
+            try { j = t.trim() !== "" ? JSON.parse(t) : {} } catch (e) { j = {} }
+            Look.glass = j.alpha !== undefined ? Math.max(0.3, Math.min(1, Number(j.alpha))) : 0.76
+            Look.glassBlur = j.blur !== false
         }
     }
     // shell shadows (rice-shadows)
@@ -351,24 +312,22 @@ ShellRoot {
         onTriggered: { if (!lockProc.running) lockProc.running = true }
     }
 
-    // ---- auto-hide (Settings > Desktop): widgets fade out while windows are open on this screen
-    readonly property bool autoHide: cfg.autoHide === true || Look.lite
+    // ---- widgets always fade out while windows are open on this screen (no switch since REIMAGINED)
     property bool busy: false
-    // on the Infinite Desktop's canvas the windows float, so they leave the widgets alone (the tiled-window rule
-    // the setting describes); otherwise one window a screen away hid every widget there
-    readonly property bool hideWidgets: autoHide && busy && !editing && !locked && !Infinite.here
-    Binding { target: Look; property: "covered"; value: root.busy && !root.editing && !root.locked }
+    readonly property bool hideWidgets: busy && !editing && !locked
+    Binding { target: Look; property: "covered"; value: (root.busy || root.editing) && !root.locked }
     Process {
         id: busyProc
-        command: ["bash", "-c", "exec \"$HOME/.local/bin/rice-busy\" \"$1\"", "_", root.scr ? root.scr.name : ""]
-        // always on (it only listens to the window manager's events): auto-hide and the widgets' motion use it
+        command: ["bash", "-c", "exec \"$HOME/.local/bin/rice-watch\" \"$1\"", "_", root.scr ? root.scr.name : ""]
+        // always on: everything the shell listens for in the background, in one process (rice-watch)
+        // (it only listens to the window manager's events): hiding and the widgets' motion use it
         running: true
         stdout: SplitParser { onRead: function(line) { root.busy = line.trim() === "1" } }
         onRunningChanged: if (!running) root.busy = false
     }
 
     // ---- the desktop menu (right-click the desktop). Made before the widgets, so they stay on top of its catcher
-    DeskMenu { editing: root.editing }
+    DeskMenu { editing: root.editing; holes: Object.keys(root.wins).map(function(k) { return root.wins[k] }).filter(function(w) { return w && w.passive !== true }) }
 
     // ---- clock
     // made only while it is on (an off widget takes no memory)
@@ -386,8 +345,8 @@ ShellRoot {
             cw: clk.natW
             ch: clk.natH
             // never moved: in the middle, a little above the center of the screen
-            defX: root.placement === "draggable" || clk.fx < 0 ? Math.round((root.sw - cw) / 2) : Math.round(Math.max(30, Math.min(root.sw - cw - 30, clk.fx * root.sw - cw / 2)))
-            defY: root.placement === "draggable" || clk.fy < 0 ? Math.round(root.sh * 0.23) : Math.round(Math.max(60, Math.min(root.sh - ch - 30, clk.fy * root.sh - ch / 2)))
+            defX: clk.spot ? Math.round(clk.spot.x * root.sw - cw / 2) : root.placement === "draggable" || clk.fx < 0 ? Math.round((root.sw - cw) / 2) : Math.round(Math.max(30, Math.min(root.sw - cw - 30, clk.fx * root.sw - cw / 2)))
+            defY: clk.spot ? Math.round(clk.spot.y * root.sh - ch / 2) : root.placement === "draggable" || clk.fy < 0 ? Math.round(root.sh * 0.23) : Math.round(Math.max(60, Math.min(root.sh - ch - 30, clk.fy * root.sh - ch / 2)))
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg("clock", clockWin)
             Component.onDestruction: root.unreg(wid)
@@ -401,23 +360,14 @@ ShellRoot {
                 bh: root.sh
                 pal: clockWin.pal
                 fontKey: root.cfg.clock && root.cfg.clock.font ? root.cfg.clock.font : "default"
+                readonly property var kc: root.cfg.clock || ({})
+                stack: kc.stack === true; tall: kc.tall !== undefined ? kc.tall : 2; tint: kc.tint || "accent"; behind: kc.depth !== false
+                ox: clockWin.px; oy: clockWin.py; osc: clockWin.sc
             }
         }
     }
 
     // ---- widgets (positions, sizes and looks come from the widget editor)
-    // made only while it is on (an off widget takes no memory)
-    LazyLoader { active: root.on("weather")
-        WidgetWindow {
-            id: weatherWin
-            wid: "weather"; wc: root.wc("weather"); active: root.on("weather"); editing: root.editing; hidden: root.hideWidgets
-            bw: root.sw; bh: root.sh; cw: 300; ch: 120; defX: 40; defY: 370
-            onMoved: function(id, x, y) { root.savePos(id, x, y) }
-            Component.onCompleted: root.reg(wid, weatherWin)
-            Component.onDestruction: root.unreg(wid)
-            WeatherWidget { anchors.fill: parent; pal: weatherWin.pal; running: root.on("weather") && !root.hideWidgets; bg: weatherWin.bgv }
-        }
-    }
     // made only while it is on (an off widget takes no memory)
     LazyLoader { active: root.on("media")
         WidgetWindow {
@@ -428,30 +378,6 @@ ShellRoot {
             Component.onCompleted: root.reg(wid, mediaWin)
             Component.onDestruction: root.unreg(wid)
             MediaWidget { anchors.fill: parent; pal: mediaWin.pal; bg: mediaWin.bgv; running: root.on("media") && !root.hideWidgets }
-        }
-    }
-    // made only while it is on (an off widget takes no memory)
-    LazyLoader { active: root.on("calendar")
-        WidgetWindow {
-            id: calWin
-            wid: "calendar"; wc: root.wc("calendar"); active: root.on("calendar"); editing: root.editing; hidden: root.hideWidgets
-            bw: root.sw; bh: root.sh; cw: 340; ch: 340; defX: root.sw - 380; defY: 200
-            onMoved: function(id, x, y) { root.savePos(id, x, y) }
-            Component.onCompleted: root.reg(wid, calWin)
-            Component.onDestruction: root.unreg(wid)
-            CalendarWidget { anchors.fill: parent; pal: calWin.pal; bg: calWin.bgv }
-        }
-    }
-    // made only while it is on (an off widget takes no memory)
-    LazyLoader { active: root.on("usercard")
-        WidgetWindow {
-            id: userWin
-            wid: "usercard"; wc: root.wc("usercard"); active: root.on("usercard"); editing: root.editing; hidden: root.hideWidgets
-            bw: root.sw; bh: root.sh; cw: 340; ch: 120; defX: root.sw - 380; defY: 560
-            onMoved: function(id, x, y) { root.savePos(id, x, y) }
-            Component.onCompleted: root.reg(wid, userWin)
-            Component.onDestruction: root.unreg(wid)
-            UserCard { anchors.fill: parent; pal: userWin.pal; bg: userWin.bgv }
         }
     }
     // made only while it is on (an off widget takes no memory)
@@ -478,19 +404,6 @@ ShellRoot {
             BatteryWidget { anchors.fill: parent; pal: batWin.pal; running: root.on("battery") && !root.hideWidgets; bg: batWin.bgv }
         }
     }
-    // to-do list, focus timer, note (click them to type)
-    // made only while it is on (an off widget takes no memory)
-    LazyLoader { active: root.on("todo")
-        WidgetWindow {
-            id: todoWin
-            wid: "todo"; wc: root.wc("todo"); active: root.on("todo"); editing: root.editing; hidden: root.hideWidgets; keys: true; typing: todoW.typing
-            bw: root.sw; bh: root.sh; cw: 330; ch: 390; defX: 440; defY: 200
-            onMoved: function(id, x, y) { root.savePos(id, x, y) }
-            Component.onCompleted: root.reg(wid, todoWin)
-            Component.onDestruction: root.unreg(wid)
-            TodoWidget { id: todoW; anchors.fill: parent; pal: todoWin.pal; running: root.on("todo") && !root.hideWidgets; bg: todoWin.bgv }
-        }
-    }
     // made only while it is on (an off widget takes no memory)
     LazyLoader { active: root.on("focus")
         WidgetWindow {
@@ -507,33 +420,74 @@ ShellRoot {
             }
         }
     }
-    // made only while it is on (an off widget takes no memory)
-    LazyLoader { active: root.on("notes")
+    // ---------- V8.20: the week, a countdown, a photo, the world clock, the internet, big words ----------
+    LazyLoader { active: root.on("week")
         WidgetWindow {
-            id: notesWin
-            wid: "notes"; wc: root.wc("notes"); active: root.on("notes"); editing: root.editing; hidden: root.hideWidgets; keys: true; typing: notesW.typing
-            bw: root.sw; bh: root.sh; cw: 300; ch: 260; defX: 800; defY: 540
+            id: weekWin
+            wid: "week"; wc: root.wc("week"); active: root.on("week"); editing: root.editing; hidden: root.hideWidgets
+            bw: root.sw; bh: root.sh; cw: 440; ch: 122; defX: 40; defY: 430
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
-            Component.onCompleted: root.reg(wid, notesWin)
+            Component.onCompleted: root.reg(wid, weekWin)
             Component.onDestruction: root.unreg(wid)
-            NotesWidget { id: notesW; anchors.fill: parent; pal: notesWin.pal; bg: notesWin.bgv }
+            WeekWidget { anchors.fill: parent; pal: weekWin.pal; bg: weekWin.bgv; running: root.on("week") && !root.hideWidgets }
+        }
+    }
+    LazyLoader { active: root.on("count")
+        WidgetWindow {
+            id: countWin
+            wid: "count"; wc: root.wc("count"); active: root.on("count"); editing: root.editing; hidden: root.hideWidgets
+            bw: root.sw; bh: root.sh; cw: 210; ch: 210; defX: root.sw - 280; defY: 90
+            onMoved: function(id, x, y) { root.savePos(id, x, y) }
+            Component.onCompleted: root.reg(wid, countWin)
+            Component.onDestruction: root.unreg(wid)
+            CountWidget { anchors.fill: parent; pal: countWin.pal; bg: countWin.bgv; running: root.on("count") && !root.hideWidgets; shape: root.shapeFor("count", countWin.sty); day: root.wc("count").day || ""; title: root.wc("count").title || "" }
+        }
+    }
+    LazyLoader { active: root.on("photo")
+        WidgetWindow {
+            id: photoWin
+            wid: "photo"; wc: root.wc("photo"); active: root.on("photo"); editing: root.editing; hidden: root.hideWidgets
+            bw: root.sw; bh: root.sh; cw: 260; ch: 260; defX: root.sw - 600; defY: 80
+            onMoved: function(id, x, y) { root.savePos(id, x, y) }
+            Component.onCompleted: root.reg(wid, photoWin)
+            Component.onDestruction: root.unreg(wid)
+            PhotoWidget { anchors.fill: parent; pal: photoWin.pal; bg: photoWin.bgv; running: root.on("photo") && !root.hideWidgets; shape: root.shapeFor("photo", photoWin.sty); photo: root.wc("photo").photo || ""; every: root.wc("photo").every !== undefined ? root.wc("photo").every : 10 }
+        }
+    }
+    LazyLoader { active: root.on("world")
+        WidgetWindow {
+            id: worldWin
+            wid: "world"; wc: root.wc("world"); active: root.on("world"); editing: root.editing; hidden: root.hideWidgets
+            bw: root.sw; bh: root.sh; cw: Math.ceil(worldW.wantW); ch: 182; defX: 40; defY: 570
+            onMoved: function(id, x, y) { root.savePos(id, x, y) }
+            Component.onCompleted: root.reg(wid, worldWin)
+            Component.onDestruction: root.unreg(wid)
+            WorldWidget { id: worldW; anchors.fill: parent; pal: worldWin.pal; bg: worldWin.bgv; running: root.on("world") && !root.hideWidgets; cities: root.wc("world").cities || "london,newyork,tokyo" }
+        }
+    }
+    LazyLoader { active: root.on("net")
+        WidgetWindow {
+            id: netWin
+            wid: "net"; wc: root.wc("net"); active: root.on("net"); editing: root.editing; hidden: root.hideWidgets
+            bw: root.sw; bh: root.sh; cw: 330; ch: 150; defX: root.sw - 370; defY: root.sh - 220
+            onMoved: function(id, x, y) { root.savePos(id, x, y) }
+            Component.onCompleted: root.reg(wid, netWin)
+            Component.onDestruction: root.unreg(wid)
+            NetWidget { anchors.fill: parent; pal: netWin.pal; bg: netWin.bgv; running: root.on("net") && !root.hideWidgets }
+        }
+    }
+    LazyLoader { active: root.on("words")
+        WidgetWindow {
+            id: wordsWin
+            wid: "words"; wc: root.wc("words"); active: root.on("words"); editing: root.editing; hidden: root.hideWidgets
+            bw: root.sw; bh: root.sh; cw: 760; ch: 280; defX: 80; defY: 120
+            onMoved: function(id, x, y) { root.savePos(id, x, y) }
+            Component.onCompleted: root.reg(wid, wordsWin)
+            Component.onDestruction: root.unreg(wid)
+            WordsWidget { anchors.fill: parent; pal: wordsWin.pal; bg: wordsWin.bgv; running: root.on("words") && !root.hideWidgets; middle: (wordsWin.sty !== "" ? wordsWin.sty : (root.wc("words").style || "left")) === "middle" }
         }
     }
     // audio visualizer: see-through, at the bottom of the screen by default, never takes clicks
-    // made only while it is on (an off widget takes no memory)
-    LazyLoader { active: root.on("gauge")
-        WidgetWindow {
-            id: gaugeWin
-            wid: "gauge"; wc: root.wc("gauge"); active: root.on("gauge"); editing: root.editing; hidden: root.hideWidgets
-            bw: root.sw; bh: root.sh; cw: 220; ch: 220; defX: 40; defY: 140
-            onMoved: function(id, x, y) { root.savePos(id, x, y) }
-            Component.onCompleted: root.reg(wid, gaugeWin)
-            Component.onDestruction: root.unreg(wid)
-            GaugeWidget { anchors.fill: parent; pal: gaugeWin.pal; bg: gaugeWin.bgv; running: root.on("gauge") && !root.hideWidgets
-                shape: gaugeWin.sty !== "" ? gaugeWin.sty : (root.wc("gauge").style || "pentagon")
-                metric: root.optOf("gauge", "metric", "cpu") }
-        }
-    }
     // made only while it is on (an off widget takes no memory)
     LazyLoader { active: root.on("date")
         WidgetWindow {
@@ -552,7 +506,7 @@ ShellRoot {
         WidgetWindow {
             id: skyWin
             wid: "sky"; wc: root.wc("sky"); active: root.on("sky"); editing: root.editing; hidden: root.hideWidgets
-            bw: root.sw; bh: root.sh; cw: 220; ch: 220; defX: 40; defY: 60
+            bw: root.sw; bh: root.sh; cw: 260; ch: 340; defX: 40; defY: 60
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, skyWin)
             Component.onDestruction: root.unreg(wid)
@@ -560,75 +514,16 @@ ShellRoot {
         }
     }
     // made only while it is on (an off widget takes no memory)
-    LazyLoader { active: root.on("nowring")
-        WidgetWindow {
-            id: nowringWin
-            wid: "nowring"; wc: root.wc("nowring"); active: root.on("nowring"); editing: root.editing; hidden: root.hideWidgets
-            bw: root.sw; bh: root.sh; cw: 210; ch: 210; defX: 380; defY: 380
-            onMoved: function(id, x, y) { root.savePos(id, x, y) }
-            Component.onCompleted: root.reg(wid, nowringWin)
-            Component.onDestruction: root.unreg(wid)
-            NowRingWidget { anchors.fill: parent; pal: nowringWin.pal; bg: nowringWin.bgv; running: root.on("nowring") && !root.hideWidgets }
-        }
-    }
-    // made only while it is on (an off widget takes no memory)
     LazyLoader { active: root.on("player")
         WidgetWindow {
             id: playerWin
             wid: "player"; wc: root.wc("player"); active: root.on("player"); editing: root.editing; hidden: root.hideWidgets
-            bw: root.sw; bh: root.sh; cw: 320; ch: 380; defX: root.sw - 360; defY: root.sh - 470
+            bw: root.sw; bh: root.sh; cw: 320; ch: Math.ceil(plW.wantH); defX: root.sw - 360; defY: root.sh - 580
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, playerWin)
             Component.onDestruction: root.unreg(wid)
-            PlayerWidget { anchors.fill: parent; pal: playerWin.pal; bg: playerWin.bgv; running: root.on("player") && !root.hideWidgets }
-        }
-    }
-    // made only while it is on (an off widget takes no memory)
-    LazyLoader { active: root.on("playpill")
-        WidgetWindow {
-            id: playpillWin
-            wid: "playpill"; wc: root.wc("playpill"); active: root.on("playpill"); editing: root.editing; hidden: root.hideWidgets
-            bw: root.sw; bh: root.sh; cw: 430; ch: 150; defX: 440; defY: root.sh - 240
-            onMoved: function(id, x, y) { root.savePos(id, x, y) }
-            Component.onCompleted: root.reg(wid, playpillWin)
-            Component.onDestruction: root.unreg(wid)
-            PlayPillWidget { anchors.fill: parent; pal: playpillWin.pal; bg: playpillWin.bgv; running: root.on("playpill") && !root.hideWidgets }
-        }
-    }
-    // made only while it is on (an off widget takes no memory)
-    LazyLoader { active: root.on("lyrics")
-        WidgetWindow {
-            id: lyricsWin
-            wid: "lyrics"; wc: root.wc("lyrics"); active: root.on("lyrics"); editing: root.editing; hidden: root.hideWidgets
-            bw: root.sw; bh: root.sh; cw: 320; ch: 320; defX: 40; defY: root.sh - 420
-            onMoved: function(id, x, y) { root.savePos(id, x, y) }
-            Component.onCompleted: root.reg(wid, lyricsWin)
-            Component.onDestruction: root.unreg(wid)
-            LyricsWidget { anchors.fill: parent; pal: lyricsWin.pal; bg: lyricsWin.bgv; running: root.on("lyrics") && !root.hideWidgets }
-        }
-    }
-    // made only while it is on (an off widget takes no memory)
-    LazyLoader { active: root.on("wpills")
-        WidgetWindow {
-            id: wpillsWin
-            wid: "wpills"; wc: root.wc("wpills"); active: root.on("wpills"); editing: root.editing; hidden: root.hideWidgets
-            bw: root.sw; bh: root.sh; cw: 260; ch: 290; defX: 80; defY: 420
-            onMoved: function(id, x, y) { root.savePos(id, x, y) }
-            Component.onCompleted: root.reg(wid, wpillsWin)
-            Component.onDestruction: root.unreg(wid)
-            WeatherPillsWidget { anchors.fill: parent; pal: wpillsWin.pal; bg: wpillsWin.bgv; running: root.on("wpills") && !root.hideWidgets }
-        }
-    }
-    // made only while it is on (an off widget takes no memory)
-    LazyLoader { active: root.on("progress")
-        WidgetWindow {
-            id: progressWin
-            wid: "progress"; wc: root.wc("progress"); active: root.on("progress"); editing: root.editing; hidden: root.hideWidgets
-            bw: root.sw; bh: root.sh; cw: 300; ch: 214; defX: 1500; defY: 420
-            onMoved: function(id, x, y) { root.savePos(id, x, y) }
-            Component.onCompleted: root.reg(wid, progressWin)
-            Component.onDestruction: root.unreg(wid)
-            ProgressWidget { anchors.fill: parent; pal: progressWin.pal; bg: progressWin.bgv; running: root.on("progress") && !root.hideWidgets }
+            PlayerWidget { id: plW; anchors.fill: parent; words: root.wc("player").words !== false; onSetWords: function(v) { root.patch("player", { words: v }); root.wset("player", "words", v ? "on" : "off") }
+                pal: playerWin.pal; bg: playerWin.bgv; running: root.on("player") && !root.hideWidgets }
         }
     }
     // made only while it is on (an off widget takes no memory)
@@ -722,7 +617,7 @@ ShellRoot {
             VizWidget { anchors.centerIn: parent
                 width: vizWin.side ? parent.height : parent.width; height: vizWin.side ? parent.width : parent.height
                 rotation: !vizWin.side ? 0 : (vizWin.edge === "left" ? 90 : -90)
-                running: root.on("visualizer") && !root.hideWidgets && !Look.lite; style: vizWin.style0; flip: vizWin.edge === "top"; pal: vizWin.pal; colorMode: vizWin.vcolor !== "" ? vizWin.vcolor : "accent"
+                running: root.on("visualizer") && !root.hideWidgets; style: vizWin.style0; flip: vizWin.edge === "top"; pal: vizWin.pal; colorMode: vizWin.vcolor !== "" ? vizWin.vcolor : "accent"
                 nBars: Number(root.optOf("visualizer", "bars", 64)); shape: root.optOf("visualizer", "shape", "square"); spacing: root.optOf("visualizer", "gap", "normal")
                 gain: Number(root.optOf("visualizer", "gain", "1.4")) }
         }
@@ -730,29 +625,8 @@ ShellRoot {
 
     // reads how bright the wallpaper is in each part of the screen, so every widget can pick dark or light text
     WallLum { path: root.wallpaper; sw: root.sw; sh: root.sh }
-    // V6.10 Vibe: the cover's colors, the light along the bottom edge and the weather on the desktop
-    VibeCover { }
-    Variants {
-        model: Vibe.edge ? Quickshell.screens : []
-        VibeEdge { required property var modelData; screen: modelData }
-    }
-    // V6.11: the window is there only while something falls (it used to sit there empty on a clear day)
-    Variants {
-        model: Vibe.fall !== "" ? Quickshell.screens : []
-        VibeWeather { required property var modelData; screen: modelData }
-    }
-    Variants {
-        model: Vibe.lyrics ? [Mon.widgetScreen] : []
-        VibeLyrics { required property var modelData; screen: modelData }
-    }
     // niri: the blurred wallpaper behind the workspaces in the overview (SUPER + Tab)
     NiriBackdrop { path: root.wallpaper }
-    // Infinite Desktop: the wallpaper moves with the canvas (Hyprland); every screen is a part of it
-    WallCanvas { path: root.wallpaper }
-    Variants {
-        model: Mon.others
-        WallCanvas { required property var modelData; scr: modelData; path: root.wallpaper }
-    }
 
     // V4.96: the widget editor (and its big side panel) is made when Edit mode starts and let go when it ends; it sat
     // in memory all the time before
@@ -770,7 +644,11 @@ ShellRoot {
     LazyPanel { name: "clip-open"; ClipboardPanel { } }
     LazyPanel { name: "walls-open"; WallPicker { } }
     Bar { id: mainBar; nf: notifs }
-    // the bar on the left or right edge (Settings > DarkShadow bar > Position)
+    readonly property var barRef: mainBar
+    // V8.10: the person in your wallpaper, cut out when the wallpaper changes (rice-depth: only once it is set up)
+    Connections { target: Depth; function onCurrentChanged() { depthT.restart() } }
+    Timer { id: depthT; interval: 1500; running: true; onTriggered: if (Depth.current !== "" && Depth.current !== Depth.wall) Quickshell.execDetached([root.home + "/.local/bin/rice-depth", "make"]) }
+    // the bar on the left or right edge (Settings > Bar > Position)
     // V4.96: the side bar only while the bar is on the left or right (and a moment after, for its way out)
     property bool vbAlive: false
     readonly property bool vbWant: mainBar.vertical && mainBar.bc.enabled !== false
@@ -780,22 +658,26 @@ ShellRoot {
     // Settings > System > Monitors > Bar on every screen: the same bar on the other screens too
     Variants {
         model: Mon.everywhere ? Mon.others : []
-        Bar { required property var modelData; scr: modelData; nf: notifs }
+        Scope { id: ob; required property var modelData; Bar { id: otherBar; scr: ob.modelData; nf: notifs } DeskCatch { bar: otherBar } }
     }
-    // a click on the desktop closes the bar's open card or tray menu (it lies under the windows, over the wallpaper)
-    PanelWindow {
-        screen: Mon.screen
-        visible: mainBar.sticky
-        color: "transparent"
-        anchors { top: true; bottom: true; left: true; right: true }
-        exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.layer: WlrLayer.Bottom
-        WlrLayershell.namespace: "rice-island-catch"
-        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: mainBar.closeCards() }
+    DeskCatch { bar: mainBar }
+    // V8.20: Wi-Fi, Bluetooth, sound, battery and power are cards of the bar (BarPop.qml), from a key or a script too; from
+    // the dock, a side bar or with the bar off they open in a window of their own (BarMenus.qml)
+    function menu(kind, o) {
+        const p = o.trim().split(/\s+/), x = parseFloat(p[1]), y = p[2] || ""
+        const dock = y.indexOf("dock:") === 0 ? (parseFloat(y.substring(5)) || 80) : -1
+        if (dock < 0 && mainBar.takesCards) { if (menusL.item) menusL.item.open = false; mainBar.popKind(kind, x); return }
+        menusL.active = true
+        menusL.item.toggle(kind, x, parseFloat(y), dock)
+        menusT.restart()
     }
-    LazyPanel { name: "wifi-open"; WifiMenu { } }
-    LazyPanel { name: "bluetooth-open"; BluetoothMenu { } }
-    LazyPanel { name: "power-open"; PowerMenu { } }
+    Trigger { name: "wifi-open"; onFired: function(o) { root.menu("wifi", o) } }
+    Trigger { name: "bluetooth-open"; onFired: function(o) { root.menu("bluetooth", o) } }
+    Trigger { name: "volume-open"; onFired: function(o) { root.menu("sound", o) } }
+    Trigger { name: "battery-open"; onFired: function(o) { root.menu("battery", o) } }
+    Trigger { name: "power-open"; onFired: function(o) { root.menu("power", o) } }
+    LazyLoader { id: menusL; active: false; BarMenus { bc: mainBar.bc } }
+    Timer { id: menusT; interval: 120000; repeat: true; running: menusL.active; onTriggered: if (menusL.item && !menusL.item.visible) menusL.active = false }
     // Print: the screenshot tool (the screen frozen, then Region / Window / Screen / Color), and the record menu
     LazyPanel { name: "snip-open"; Snip { } }
     // what the screenshot tool read (text, a translation, a color)
@@ -808,7 +690,6 @@ ShellRoot {
     LazyPanel { name: "rec-card"; RecCard { } }
     // SUPER + /: every key on one sheet
     LazyPanel { name: "keys-open"; Cheatsheet { } }
-    LazyPanel { name: "volume-open"; VolumeMenu { } }
     VolumeOsd { islandTakes: mainBar.islandVolume }
     LazyPanel { name: "gamebar-open"; GamePanel { gb: root.cfg.gamebar ? root.cfg.gamebar : ({}) } }
     Notifs { id: notifs; islandTakes: mainBar.islandNotifs && notifs.shellMode }

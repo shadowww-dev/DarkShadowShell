@@ -7,7 +7,7 @@ import QtQuick
 // Applied live and saved by hypr-set.
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var st: ({ layouts: [], variants: [], active: "", options: "", all: [] })
     property string q: ""
     property string openId: ""          // the layout whose variants are shown
@@ -67,7 +67,7 @@ Item {
             color: M3.primaryContainer
             clip: true
             Blob { width: 220; height: 220; x: parent.width - 170; y: -40; kind: "puffy"; color: M3.alpha(M3.inkPrimaryC, 0.07)
-                RotationAnimator on rotation { from: 0; to: 360; duration: 50000; loops: Animation.Infinite; running: page.visible } }
+                RotationAnimation on rotation { from: -90; to: 0; duration: 1500; easing.type: Easing.OutCubic; running: page.visible } }
             Item {
                 x: 24; anchors.verticalCenter: parent.verticalCenter
                 width: 96; height: 96
@@ -147,6 +147,7 @@ Item {
                 model: page.found
                 spacing: 2
                 boundsBehavior: Flickable.StopAtBounds
+                WheelScroll { flick: list }
                 delegate: Column {
                     id: lrow
                     width: list.width

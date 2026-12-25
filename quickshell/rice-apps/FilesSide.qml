@@ -9,6 +9,7 @@ Item {
     width: rail ? 84 : 252
 
     Flickable {
+        SmoothWheel { flick: fl }
         id: fl
         anchors.fill: parent
         anchors.topMargin: 12
@@ -54,9 +55,11 @@ Item {
             Repeater {
                 model: side.p.drives || []
                 NavItem { required property var modelData; fa: side.fa; rail: side.rail; icon: modelData.icon; text: modelData.name; path: modelData.path
-                    usage: modelData.total > 0 ? 1 - modelData.free / modelData.total : -1
+                    usage: modelData.path !== "" && modelData.total > 0 ? 1 - modelData.free / modelData.total : -1
                     sub: Theme.size(modelData.free) + " free of " + Theme.size(modelData.total)
-                    on: side.fa.mode === "folder" && side.fa.cur === modelData.path; onClicked: side.fa.go(modelData.path)
+                    badge: modelData.dev ? "Mount" : ""
+                    on: side.fa.mode === "folder" && modelData.path !== "" && side.fa.cur === modelData.path
+                    onClicked: { if (modelData.dev) side.fa.mount(modelData); else side.fa.go(modelData.path) }
                     onMenu: function(it) { if (modelData.removable) Ui.menu([{ icon: "eject", text: "Unmount", act: function() { side.fa.unmount(modelData.path) } }], it, it.width - 20, it.height / 2) } }
             }
             Item { width: 1; height: 8 }

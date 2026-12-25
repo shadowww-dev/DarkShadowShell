@@ -40,7 +40,7 @@ Item {
     }
     Column {
         x: 20; y: 110; width: fw.width - 140; spacing: 1
-        T { width: parent.width; elide: Text.ElideRight; text: fw.w ? fw.w.cond : ""; font.pixelSize: 13; font.weight: Font.DemiBold; color: fw.fg }
+        T { width: parent.width; elide: Text.ElideRight; text: fw.w ? Tr.wx(fw.w.cond) : ""; font.pixelSize: 13; font.weight: Font.DemiBold; color: fw.fg }
         T { width: parent.width; elide: Text.ElideRight; font.pixelSize: 11; color: fw.fg3
             text: fw.w ? Tr.t("Feels") + " " + fw.w.feels + "° · ↑" + fw.w.hi + "° ↓" + fw.w.lo + "°" : "" }
     }
@@ -49,7 +49,7 @@ Item {
         width: 92; height: 92
         x: fw.width - width - 18; y: 26
         Blob { anchors.fill: parent; kind: Look.shape; color: fw.pal ? fw.pal.chip : Qt.rgba(1, 1, 1, 0.08)
-            SlowSpin { turn: 360; period: 46000; running: fw.running && !Look.lite && !Look.covered } }
+            SlowSpin { turn: 360; period: 46000; running: fw.running && !Look.covered } }
         WxIcon { anchors.centerIn: parent; size: 44; cond: fw.w ? fw.w.cond : ""; night: fw.night; color: fw.acc }
     }
     // the next hours

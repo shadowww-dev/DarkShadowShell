@@ -18,7 +18,7 @@ Scope {
     property bool hovering: false
     readonly property bool on: dc.enabled === true
     readonly property bool autoHide: dc.hover !== false
-    readonly property bool reveal: on && !Infinite.hideUi && (!autoHide || pinned || hovering || apps.open || edit.open || editing)
+    readonly property bool reveal: on && (!autoHide || pinned || hovering || apps.open || edit.open || editing)
     // Settings > Dock > Keep room for it: while the dock stays out (no hover-to-reveal, or held open with its pin),
     // windows keep away from it, like they do from the bar (an open browser ends above it, not under it)
     readonly property bool reserve: on && dc.reserve !== false && (!autoHide || pinned)
@@ -362,19 +362,17 @@ Scope {
                 verticalItemAlignment: Grid.AlignVCenter
                 // (not while the apps grow under the pointer: the row would lag behind it)
                 move: dock.hovK > 0.001 ? null : slideT
-                add: Transition {
-                    ParallelAnimation {
-                        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 260 }
-                        NumberAnimation { property: "scale"; from: 0.3; to: 1; duration: 520; easing.type: Easing.OutBack; easing.overshoot: 2 }
-                    }
-                }
+                // V8.50: a part that comes grows in by itself (below). As the grid's own "add" transition it could be stopped
+                // half way by the first layout, and the dock stayed empty after a start
+                Timer { id: bornT; interval: 2500; running: true }
                 Repeater {
                     model: dock.layout
                     delegate: Loader {
                         id: part
                         required property string modelData
                         required property int index
-                        Component.onCompleted: if (modelData === "apps") dock.appsBlock = part
+                        Component.onCompleted: { if (modelData === "apps") dock.appsBlock = part; if (!bornT.running) growIn.start() }
+                        NumberAnimation { id: growIn; target: part; property: "scale"; from: 0.3; to: 1; duration: 520; easing.type: Easing.OutBack; easing.overshoot: 2 }
                         sourceComponent: modelData === "pin" ? pinC : (modelData === "apps" ? appsC : (modelData === "music" ? musicC
                                          : (modelData === "launcher" ? launcherC : modC)))
                         // a module that has nothing to show (the song while nothing plays) takes no room

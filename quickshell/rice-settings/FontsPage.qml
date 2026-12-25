@@ -6,7 +6,7 @@ import QtQuick
 // sample in its own font. Type a family or pick one of the suggestions. (Moved here from Services.)
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var fonts: ({})
     readonly property var fams: Qt.fontFamilies()
     function have(f) { return fams.indexOf(f) >= 0 }
@@ -107,7 +107,7 @@ Item {
     Timer { id: quitLater; interval: 1500; onTriggered: Qt.quit() }
 
     property string openKey: ""     // the card whose suggestions are open
-    property string sampleText: "DarkShadow's Shell — made for you"
+    property string sampleText: "DarkShadowShell Reimagined — made for you"
     // the 15 roles of the Material 3 type scale: name, size, weight
     readonly property var scale: [
         ["displayLarge", 57, Font.Normal], ["displayMedium", 45, Font.Normal], ["displaySmall", 36, Font.Normal],

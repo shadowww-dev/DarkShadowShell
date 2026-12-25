@@ -16,5 +16,6 @@ for n in mako .mako-wrapped dunst .dunst-wrapped; do pkill -x "$n" 2>/dev/null; 
 if grep -q '"engine": *"shell"' "$HOME/.config/rice/cc.json" 2>/dev/null; then
   exit 0
 fi
+command -v swaync >/dev/null 2>&1 || exit 0
 pgrep -x swaync >/dev/null 2>&1 && exit 0
 exec swaync "$@"

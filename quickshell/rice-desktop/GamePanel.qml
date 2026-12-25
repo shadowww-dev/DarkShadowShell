@@ -169,7 +169,7 @@ PanelWindow {
             property real vv: g.na ? 0 : g.v
             property real ph: 0
             Behavior on vv { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
-            Timer { interval: 33; repeat: true; running: gp.open && !Look.lite && !g.na; onTriggered: rc.ph = (Date.now() % 2000) / 2000 * Math.PI * 2 }  // ~30 a second (V4.84)
+            Timer { interval: 33; repeat: true; running: gp.open && !g.na; onTriggered: rc.ph = (Date.now() % 2000) / 2000 * Math.PI * 2 }  // ~30 a second (V4.84)
             onVvChanged: requestPaint(); onPhChanged: requestPaint()
             renderStrategy: Canvas.Cooperative
             onPaint: {
@@ -282,7 +282,8 @@ PanelWindow {
         clip: true
         MouseArea { anchors.fill: parent }       // clicks on the panel do not close it
 
-        Flickable {
+        Flickable { id: sw1;
+            SmoothWheel { flick: sw1 }
             anchors.fill: parent
             anchors.margins: 16
             contentHeight: body.implicitHeight

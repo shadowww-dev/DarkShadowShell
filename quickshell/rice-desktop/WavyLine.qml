@@ -2,7 +2,7 @@ import QtQuick
 
 // A progress line in the Material 3 Expressive way: the part that is done is a wave that moves while it plays,
 // the rest a calm track with a dot at the end. The wave settles near 0 % and 100 %. Flat when you turn
-// "Wavy progress" off (Settings > Appearance > Components). Click or drag it to seek (moved(v)).
+// "Wavy progress" off (the theme says). Click or drag it to seek (moved(v)).
 Item {
     id: wl
     property real value: 0                // 0 .. 1
@@ -21,7 +21,7 @@ Item {
     // was a picture drawn by the processor up to 240 times a second for every moving wave: V4.84)
     Timer {
         interval: 50; repeat: true      // V4.96: 20 a second (a canvas drawn by the processor)
-        running: wl.visible && wl.moving && wl.wavy && !Look.lite
+        running: wl.visible && wl.moving && wl.wavy && !Look.editHost
         onTriggered: wl.phase = (Date.now() % 1600) / 1600 * Math.PI * 2
     }
     onPhaseChanged: cv.requestPaint()

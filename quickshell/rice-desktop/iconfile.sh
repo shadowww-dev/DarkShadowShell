@@ -19,6 +19,8 @@ themes=()
 if [ "${RICE_ICON_ONLY:-}" = 1 ]; then only=1; else only=0; fi
 [ "$only" = 0 ] && [ -n "$theme" ] && themes+=("$theme")
 [ "$only" = 0 ] && themes+=(hicolor Papirus Papirus-Dark breeze breeze-dark Adwaita)
+# no SVG plugin in Qt (Icons.qml says so): PNG files only
+exts=(png svg); [ "${RICE_ICON_SVG:-1}" = 0 ] && exts=(png)
 sizes=(48x48 64x64 32x32 128x128 256x256 96x96 scalable 512x512 24x24 22x22 16x16)
 
 find_one() {
@@ -40,7 +42,7 @@ find_one() {
       [ -d "$r/$t" ] || continue
       for s in "${sizes[@]}"; do
         for c in apps applications categories mimetypes places devices status legacy; do
-          for ext in png svg; do
+          for ext in "${exts[@]}"; do
             f="$r/$t/$s/$c/$n.$ext"; [ -f "$f" ] && { echo "$f"; return 0; }
             f="$r/$t/$c/${s%%x*}/$n.$ext"; [ -f "$f" ] && { echo "$f"; return 0; }   # breeze: apps/48
           done
@@ -49,7 +51,7 @@ find_one() {
     done
   done
   if [ "$only" = 0 ]; then
-    for ext in png svg; do
+    for ext in "${exts[@]}"; do
       for d in "${dd[@]}" /usr/share; do
         f="$d/pixmaps/$n.$ext"; [ -f "$f" ] && { echo "$f"; return 0; }
       done
@@ -59,7 +61,7 @@ find_one() {
   [ "$only" = 1 ] && return 0
   for r in "${roots[@]}"; do
     [ -d "$r" ] || continue
-    f="$(find -L "$r" -maxdepth 5 \( -name "$n.png" -o -name "$n.svg" \) 2>/dev/null | head -1)"
+    f="$(find -L "$r" -maxdepth 5 \( -name "$n.${exts[0]}" -o -name "$n.${exts[-1]}" \) 2>/dev/null | head -1)"
     [ -n "$f" ] && { echo "$f"; return 0; }
   done
   return 0

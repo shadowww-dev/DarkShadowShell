@@ -21,9 +21,12 @@ FocusScope {
     readonly property bool atLeft: v("layout", "center") === "left"
     // Style: Cards (the month, the time and the music on tall cards, a bar at the bottom), Glance (V5.03: a big
     // Material 3 clock on the left, the music and the week on the right) or Classic (one column)
-    readonly property bool cards: v("style", "cards") === "cards"
-    readonly property bool glance: v("style", "cards") === "glance"
-    readonly property bool classic: !cards && !glance
+    readonly property bool cards: v("style", "depth") === "cards"
+    readonly property bool glance: v("style", "depth") === "glance"
+    // V8.10: Depth: your wallpaper itself, with the clock behind the person in it (LockDepth.qml)
+    readonly property bool depth: v("style", "depth") === "depth"
+    readonly property bool classic: !cards && !glance && !depth
+    readonly property string userName: { const n = (Quickshell.env("USER") || ""); return n.charAt(0).toUpperCase() + n.slice(1) }
     // the finger (shell.qml checks it): shown in the preview too when it is on
     readonly property bool fpShown: !!root && (root.fpOn === true || (isPreview && v("fingerprint", false) === true))
     readonly property string fpState: !root ? "off" : (isPreview && fpShown ? "waiting" : (root.fp || "off"))
@@ -71,17 +74,17 @@ FocusScope {
     property string notifs: ""
     property string greet: ""
     property var napps: []
-    Process { running: lv.v("weather", false) === true; command: ["bash", "-c", "\"$HOME/.local/bin/rice-lock\" weather"]
+    Process { running: lv.v("weather", false) === true || lv.depth; command: ["bash", "-c", "\"$HOME/.local/bin/rice-lock\" weather"]
         stdout: StdioCollector { onStreamFinished: lv.weather = text.trim() } }
     Process { id: nProc; running: lv.v("notifications", true) !== false; command: ["bash", "-c", "\"$HOME/.local/bin/rice-lock\" notif-count"]
         stdout: StdioCollector { onStreamFinished: lv.notifs = text.trim() } }
     Timer { interval: 15000; running: lv.v("notifications", true) !== false; repeat: true
-        onTriggered: { if (!nProc.running) nProc.running = true; if (lv.glance && !aProc.running) aProc.running = true } }
-    Process { id: aProc; running: lv.glance && lv.first && lv.v("notifications", true) !== false
+        onTriggered: { if (!nProc.running) nProc.running = true; if ((lv.glance || lv.depth) && !aProc.running) aProc.running = true } }
+    Process { id: aProc; running: (lv.glance || lv.depth) && lv.first && lv.v("notifications", true) !== false
         command: ["bash", "-c", "\"$HOME/.local/bin/rice-lock\" notif-apps"]
         stdout: StdioCollector { onStreamFinished: { try { lv.napps = JSON.parse(text) } catch (e) { lv.napps = [] } } } }
     Process { running: lv.v("greeting", true) !== false; command: ["bash", "-c", "\"$HOME/.local/bin/rice-lock\" greet"]
-        stdout: StdioCollector { onStreamFinished: lv.greet = text.trim() } }
+        stdout: StdioCollector { onStreamFinished: { const s = text.trim(), i = s.indexOf(", "); lv.greet = i > 0 ? Tr.t(s.slice(0, i)) + ", " + s.charAt(i + 2).toUpperCase() + s.slice(i + 3) : s } } }
     readonly property var batt: UPower.displayDevice
     readonly property bool hasBatt: batt && batt.isPresent && batt.isLaptopBattery
     readonly property real battPct: batt ? batt.percentage : 0
@@ -98,11 +101,14 @@ FocusScope {
     readonly property string bgKind: v("background", "screenshot")
     readonly property string bgPath: bgKind === "screenshot" && v("shot", "") !== "" ? v("shot", "") : v("wall", "")
     Rectangle { anchors.fill: parent; color: "#0b0c0e" }
+    // Depth: the screen as it was, from the very first frame (else the lock blinked black until its settings were read)
+    Image { anchors.fill: parent; cache: false; fillMode: Image.PreserveAspectCrop; visible: !dl.item || !dl.item.started
+        source: lv.isPreview || !Quickshell.env("RICE_LOCK_SHOT") ? "" : "file://" + Quickshell.env("RICE_LOCK_SHOT") }
     Image {
         id: bgImg
         anchors.fill: parent
         visible: false
-        source: lv.bgKind !== "color" && lv.bgPath !== "" ? "file://" + lv.bgPath : ""
+        source: !lv.depth && lv.bgKind !== "color" && lv.bgPath !== "" ? "file://" + lv.bgPath : ""
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         cache: false
@@ -120,10 +126,10 @@ FocusScope {
         scale: (lv.cards ? 1.14 - 0.14 * lv.ease(lv.t) : 1.06 - 0.06 * lv.ease(lv.t)) + 0.05 * lv.gone
     }
     // a solid color background in your theme (Background: Color)
-    Rectangle { anchors.fill: parent; visible: lv.bgKind === "color"
+    Rectangle { anchors.fill: parent; visible: lv.bgKind === "color" && !lv.depth
         gradient: Gradient { GradientStop { position: 0; color: Qt.darker(pal.container, 1.6) } GradientStop { position: 1; color: "#0b0c0e" } } }
     // darker, so the text stays readable (Dim)
-    Rectangle { anchors.fill: parent; color: "black"; opacity: Math.max(0, Math.min(0.85, 1 - lv.v("dim", 0.5))) * 0.9 * (1 - lv.gone) }
+    Rectangle { anchors.fill: parent; visible: !lv.depth; color: "black"; opacity: Math.max(0, Math.min(0.85, 1 - lv.v("dim", 0.5))) * 0.9 * (1 - lv.gone) }
 
     // ---------- the keyboard ----------
     // A real (hidden) text field takes what you type: it goes through Qt's whole input path (input methods such as
@@ -204,6 +210,7 @@ FocusScope {
         }
         if (!r) { e.accepted = true; return }
         if (r.fpAgain) r.fpAgain()
+        if (lv.depth && dl.item && dl.item.key(k)) { e.accepted = true; return }
         if (k === Qt.Key_Escape) { if (lv.isPreview) Qt.quit(); else keys.text = "" }
         else if (k === Qt.Key_Return || k === Qt.Key_Enter) r.submit()
         else if (k === Qt.Key_Backspace) { if (!keys.readOnly) keys.text = (e.modifiers & Qt.ControlModifier) ? "" : keys.text.slice(0, -1) }
@@ -234,7 +241,7 @@ FocusScope {
     readonly property real k: Math.max(0.62, Math.min(1.12, lv.height / 1000))
     Item {
         id: content
-        anchors.fill: parent
+        anchors.fill: parent; z: 5
         opacity: 1 - lv.gone
         scale: 1 + 0.04 * lv.gone
 
@@ -483,8 +490,6 @@ FocusScope {
                 color: pal.surface
                 opacity: lv.stg(5)
                 transform: Translate { y: (1 - lv.stg(5)) * 30 }
-                LockBeat { x: 12 + 40 - width / 2; anchors.verticalCenter: parent.verticalCenter; width: 104; height: 104
-                    inner: 80; on: pl.playing && lv.first; c1: pal.primary }
                 ShapeImage { x: 12; anchors.verticalCenter: parent.verticalCenter; width: 80; height: 80; kind: Look.shape; source: pl.art
                     empty: pal.container; fallbackColor: pal.inkContainer
                     RotationAnimator on rotation { from: 0; to: 360; duration: 24000; loops: Animation.Infinite; running: pl.playing } }
@@ -513,6 +518,7 @@ FocusScope {
             id: fb
             visible: !lv.isPreview && lv.first && !lv.anyKey && (lv.clicked || lv.waited) && lv.v("has_hyprlock", false) === true
             anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 32
+            anchors.bottomMargin: lv.depth ? lv.height - height - 32 : 32      // Depth: the music is down there
             height: 52; radius: LockCtx.sq ? 0 : (26)
             width: fbRow.implicitWidth + 36
             color: fbm.containsMouse ? pal.cardHi : pal.surface
@@ -557,6 +563,10 @@ FocusScope {
     LockCards { anchors.fill: parent; visible: lv.cards; lv: lv; pal: lv.npal }
     Loader { anchors.fill: parent; active: lv.glance; sourceComponent: Component { LockGlance { } }
         onLoaded: { item.pal = lv.npal; item.lv = lv } }
+    Loader { id: dl; anchors.fill: parent; active: lv.depth && !!lv.root && lv.root.ready; sourceComponent: Component { LockDepth { } }
+        onLoaded: { item.pal = lv.npal; item.lv = lv; lv.keysFocus() } }
+    function keysFocus() { keys.forceActiveFocus() }
+    function clearKeys() { if (!keys.readOnly) keys.text = "" }
 
     function wGlyph(w) {
         const s = String(w).toLowerCase()

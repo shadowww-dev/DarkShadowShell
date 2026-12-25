@@ -9,7 +9,13 @@ hl.layer_rule({
     name  = "rice-bar-blur",
     match = { namespace = "rice-bar" },
     blur = true,
-    ignore_alpha = 0.1,
+    ignore_alpha = 0.25,
+})
+hl.layer_rule({
+    name  = "rice-walls-blur",
+    match = { namespace = "rice-walls" },
+    blur = true,
+    ignore_alpha = 0.52,
 })
 hl.layer_rule({
     name  = "rice-taskview-blur",
@@ -21,35 +27,59 @@ hl.layer_rule({
     name  = "rice-clipboard-blur",
     match = { namespace = "rice-clipboard" },
     blur = true,
-    ignore_alpha = 0.1,
+    ignore_alpha = 0.25,
 })
 hl.layer_rule({
-    name  = "rice-wifi-blur",
-    match = { namespace = "rice-wifi" },
+    name  = "rice-barmenu-blur",
+    match = { namespace = "rice-barmenu" },
     blur = true,
-    ignore_alpha = 0.1,
-})
-hl.layer_rule({
-    name  = "rice-bluetooth-blur",
-    match = { namespace = "rice-bluetooth" },
-    blur = true,
-    ignore_alpha = 0.1,
-})
-hl.layer_rule({
-    name  = "rice-power-blur",
-    match = { namespace = "rice-power" },
-    blur = true,
-    ignore_alpha = 0.1,
-})
-hl.layer_rule({
-    name  = "rice-volume-blur",
-    match = { namespace = "rice-volume" },
-    blur = true,
-    ignore_alpha = 0.1,
+    ignore_alpha = 0.25,
 })
 hl.layer_rule({
     name  = "rice-osd-blur",
     match = { namespace = "rice-osd" },
     blur = true,
     ignore_alpha = 0.1,
+})
+hl.layer_rule({
+    name  = "rice-gamebar-blur",
+    match = { namespace = "rice-gamebar" },
+    blur = true,
+    ignore_alpha = 0.5,
+})
+hl.layer_rule({
+    name  = "rice-keys-blur",
+    match = { namespace = "rice-keys" },
+    blur = true,
+    ignore_alpha = 0.4,
+})
+hl.layer_rule({
+    name  = "rice-dock-apps-blur",
+    match = { namespace = "rice-dock-apps" },
+    blur = true,
+    ignore_alpha = 0.25,
+})
+hl.layer_rule({
+    name  = "rice-dock-edit-blur",
+    match = { namespace = "rice-dock-edit" },
+    blur = true,
+    ignore_alpha = 0.25,
+})
+hl.layer_rule({
+    name  = "rice-rec-card-blur",
+    match = { namespace = "rice-rec-card" },
+    blur = true,
+    ignore_alpha = 0.25,
+})
+hl.layer_rule({
+    name  = "rice-shot-card-blur",
+    match = { namespace = "rice-shot-card" },
+    blur = true,
+    ignore_alpha = 0.25,
+})
+hl.layer_rule({
+    name  = "rice-snip-result-blur",
+    match = { namespace = "rice-snip-result" },
+    blur = true,
+    ignore_alpha = 0.25,
 })

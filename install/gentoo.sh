@@ -54,15 +54,15 @@ GENTOO_DESKTOP=(gui-apps/hyprlock gui-apps/hypridle gui-apps/hyprsunset "sys-aut
                 sys-apps/xdg-desktop-portal sys-apps/xdg-desktop-portal-gtk dev-qt/qtwayland)
 GENTOO_HYPR=(gui-wm/hyprland gui-libs/xdg-desktop-portal-hyprland)
 GENTOO_NIRI=(gui-wm/niri gui-apps/xwayland-satellite sys-apps/xdg-desktop-portal-gnome x11-misc/gammastep)
-GENTOO_SHELL=(gui-apps/quickshell dev-qt/qtmultimedia dev-qt/qtsvg dev-qt/qtdeclarative gui-apps/waybar
-              "gui-apps/swaync|gui-apps/swaynotificationcenter" "gui-apps/awww|gui-apps/swww" media-sound/cava
+GENTOO_SHELL=(gui-apps/quickshell dev-qt/qtmultimedia dev-qt/qtsvg dev-qt/qtdeclarative
+              "gui-apps/awww|gui-apps/swww" media-sound/cava
               x11-terms/kitty app-shells/fish app-misc/fastfetch gnome-base/nautilus x11-misc/matugen)
 GENTOO_TOOLS=(gui-apps/wf-recorder gui-apps/grim gui-apps/slurp gui-apps/wl-clipboard app-misc/cliphist gui-apps/wtype
               x11-libs/libnotify x11-misc/xdg-user-dirs x11-misc/xdg-utils app-misc/jq net-misc/curl dev-lang/python
               media-sound/playerctl app-misc/brightnessctl media-sound/pamixer media-gfx/imagemagick media-video/ffmpeg
               media-video/mpv gui-apps/mpvpaper gnome-extra/zenity net-misc/networkmanager net-wireless/bluez
-              media-video/pipewire media-video/wireplumber sys-process/btop app-misc/cmatrix media-sound/pavucontrol
-              gnome-extra/gnome-calendar sys-power/upower sys-power/power-profiles-daemon sys-apps/dbus
+              media-video/pipewire media-video/wireplumber media-sound/pavucontrol
+              gnome-extra/gnome-calendar sys-power/upower sys-power/power-profiles-daemon sys-fs/udisks sys-apps/pciutils sys-apps/dbus
               app-arch/unzip app-arch/xz-utils app-arch/tar dev-vcs/git)
 GENTOO_FONTS=(media-fonts/jetbrains-mono media-fonts/noto media-fonts/noto-emoji media-fonts/inter
               "media-fonts/symbols-nerd-font|media-fonts/nerd-fonts-symbols|media-fonts/nerdfonts")
@@ -77,8 +77,7 @@ GENTOO_REPOS=(guru hyproverlay)
 # USE flags the shell's features need (a flag a package does not have is ignored by Portage)
 GENTOO_USE='# DarkShadow'"'"'s Shell (install/gentoo.sh): the features the shell uses. Remove a line to drop it.
 # the crash handler needs dev-cpp/cpptrace[unwind], which Gentoo does not build that way: off (the shell does not use it)
-gui-apps/quickshell wayland layer-shell session-lock screencopy toplevel-management hyprland i3 sockets jemalloc tray pipewire mpris pam policykit upower notifications bluetooth networkmanager -crash-handler
-gui-apps/waybar network tray mpris pipewire pulseaudio wifi upower
+gui-apps/quickshell wayland layer-shell session-lock screencopy toplevel-management hyprland -i3 sockets jemalloc tray pipewire mpris pam policykit upower notifications bluetooth networkmanager -crash-handler
 media-video/ffmpeg x264 gpl lame opus vorbis vpx webp
 media-video/mpv libmpv wayland
 media-gfx/imagemagick jpeg png webp svg
@@ -86,12 +85,14 @@ x11-terms/kitty wayland
 media-sound/cava pipewire
 net-wireless/bluez obex
 gnome-base/nautilus previewer
-dev-qt/qtmultimedia ffmpeg
+# the QML module of Qt Multimedia (off by default there): without it no sounds, no Player and no live login wallpaper
+dev-qt/qtmultimedia qml ffmpeg opengl vulkan wayland
+dev-qt/qtbase concurrent dbus gui network opengl vulkan wayland widgets
+dev-qt/qtdeclarative network opengl vulkan wayland widgets
+dev-qt/qt5compat qml
 # the terminal and icon font (the one the shell asks for first), next to the symbols
 media-fonts/nerdfonts jetbrainsmono nerdfontssymbolsonly
-# what their dependencies need (swaync, the tray in waybar, Qt Multimedia)
-gui-libs/gtk4-layer-shell introspection vala
-dev-libs/libdbusmenu gtk3
+# what their dependencies need (Qt Multimedia)
 sys-libs/zlib minizip'
 GENTOO_PIPEWIRE_USE='media-video/pipewire sound-server pipewire-alsa'
 
@@ -339,7 +340,7 @@ gentoo_services() {
   if [ "$INIT_SYS" = systemd ] && gentoo_installed media-video/pipewire; then
     task "PipeWire for your user (systemd)" systemctl --user enable pipewire.socket pipewire-pulse.socket wireplumber.service || true
   fi
-  # the groups for the brightness keys and Infinite Desktop's mouse
+  # the groups for the brightness keys
   local g add=() me="${USER:-$(id -un)}"
   for g in video input; do getent group "$g" >/dev/null && ! id -nG "$me" | grep -qw "$g" && add+=("$g"); done
   if [ "${#add[@]}" -gt 0 ]; then task "Adding you to the groups ${add[*]} (from the next login)" sudo usermod -aG "$(IFS=,; echo "${add[*]}")" "$me" || true; fi

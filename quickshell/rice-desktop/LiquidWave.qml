@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 
-// V6.10 Vibe: the music as one soft, liquid shape instead of bars. Drawn by the graphics card (a Shape), so a
+// V6.10: the music as one soft, liquid shape instead of bars. Drawn by the graphics card (a Shape), so a
 // frame costs a few dozen points, not a canvas full of pixels.
 //   mode "center": it swells up and down from a line through the middle (the bar, the lock screen card)
 //   mode "bottom": it rises from the bottom edge (the edge glow, the widget); "top": hangs from the top

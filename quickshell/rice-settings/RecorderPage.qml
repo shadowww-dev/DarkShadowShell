@@ -5,7 +5,7 @@ import QtQuick
 // Settings > Recorder: size, quality, sound and encoder of screen recordings (SUPER + SHIFT + R / the hot corner)
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var hc: ({})
     property var info: ({ recording: false, start: 0, recordings: [], tools: {}, gpu: false })
     property real tick: Date.now() / 1000

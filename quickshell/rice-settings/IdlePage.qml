@@ -4,7 +4,7 @@ import QtQuick
 
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var ls: ({})
     property string wall: ""
     property date now: new Date()
@@ -19,8 +19,15 @@ Item {
         page.ctl.status = I18n.t("Applied")
         refresh.restart()
     }
-    readonly property bool classic: v("style", "cards") === "classic"
-    readonly property bool glance: v("style", "cards") === "glance"
+    // V8.10: Depth: the clock behind the person in the wallpaper (rice-depth cuts it out)
+    readonly property bool depth: v("style", "depth") === "depth"
+    property var dep: ({})
+    property bool depBusy: false
+    Process { id: depP; running: true; command: ["bash", "-c", "\"$HOME/.local/bin/rice-depth\" state"]; stdout: StdioCollector { onStreamFinished: { try { page.dep = JSON.parse(text) } catch (e) { } } } }
+    Process { id: depGet; command: ["bash", "-c", "\"$HOME/.local/bin/rice-depth\" setup"]; stdout: SplitParser { onRead: function(l) { page.ctl.status = l } }
+        onExited: function(c) { page.depBusy = false; page.ctl.status = c === 0 ? I18n.t("Ready") : I18n.t("That did not work: is there a connection?"); depP.running = true; refresh.restart() } }
+    readonly property bool classic: v("style", "depth") === "classic"
+    readonly property bool glance: v("style", "depth") === "glance"
     // V5.03: unlock with a finger (rice-lock fingerprint: is there a reader with a finger enrolled)
     property var fpInfo: ({ ok: false, why: "" })
     Process {
@@ -69,13 +76,13 @@ Item {
 
     Process {
         id: stateProc
-        command: ["bash", "-c", "\"$HOME/.local/bin/rice-lock\" state; echo; cat \"$HOME/.cache/hyprquickpaper-current\" 2>/dev/null"]
+        command: ["bash", "-c", "\"$HOME/.local/bin/rice-lock\" state 2>/dev/null"]
         running: true
         stdout: StdioCollector {
             onStreamFinished: {
                 const parts = text.split("\n")
                 try { page.ls = JSON.parse(parts[0]) } catch (e) { }
-                page.wall = parts.length > 1 ? parts[1].trim() : ""
+                page.wall = page.ls.wall || ""
             }
         }
     }
@@ -100,8 +107,8 @@ Item {
                 border.width: 1; border.color: M3.surfaceHighest
                 readonly property real s: height / 1080
                 readonly property color acc: M3.primary
-                readonly property bool cards: page.v("style", "cards") === "cards"
-                readonly property bool glance: page.v("style", "cards") === "glance"
+                readonly property bool cards: page.v("style", "depth") === "cards"
+                readonly property bool glance: page.v("style", "depth") === "glance"
                 readonly property string bg: page.v("background", "screenshot")
 
                 // the background: your wallpaper, the screen (a stand-in here) or a plain color; blurred and dimmed
@@ -118,6 +125,29 @@ Item {
                     gradient: Gradient { GradientStop { position: 0; color: frame.bg === "color" ? M3.surface : M3.stageTop } GradientStop { position: 1; color: frame.bg === "color" ? M3.surface : M3.stageBottom } }
                 }
                 Rectangle { anchors.fill: parent; color: "black"; opacity: frame.bg === "color" ? 0 : Math.max(0, Math.min(0.85, 1 - page.v("dim", 0.5))) * 0.9 }
+
+                // ---- Depth: the wallpaper itself, the drawn clock, the person in front of it
+                Item {
+                    anchors.fill: parent; visible: page.depth
+                    readonly property bool cut: page.dep.ok === true && page.dep.wall === page.wall && page.v("depth", true) === true
+                    Image { anchors.fill: parent; source: page.depth && page.wall !== "" ? "file://" + page.wall : ""; fillMode: Image.PreserveAspectCrop; sourceSize.width: 900; asynchronous: true }
+                    Digits {
+                        id: dmini
+                        readonly property bool own: page.v("d_x", -1) >= 0
+                        text: (page.v("clock_24h", true) ? page.two(page.now.getHours()) : page.hh()) + page.mm(); live: false
+                        look: page.v("d_look", "line"); stack: page.v("d_stack", false) === true; size: Math.round(frame.height * page.v("d_size", 0.32)); tall: page.v("d_tall", 2)
+                        colA: page.v("d_color", "accent") === "white" ? "white" : frame.acc; colB: page.v("d_color", "accent") === "full" ? frame.acc : "white"
+                        x: (own ? page.v("d_x", 0.5) : 0.5) * frame.width - width / 2; y: (own ? page.v("d_y", 0.32) : 0.32) * frame.height - height / 2
+                    }
+                    Image { anchors.fill: parent; visible: parent.cut; source: visible ? "file://" + page.dep.cut : ""; fillMode: Image.PreserveAspectCrop; sourceSize.width: 900; asynchronous: true }
+                    Rectangle { x: page.v("d_side", "left") === "right" ? parent.width - width - 36 * frame.s : 36 * frame.s; y: parent.height - height - 36 * frame.s; width: 372 * frame.s; height: 138 * frame.s; radius: M3.sq ? 0 : 30 * frame.s; color: M3.alpha(M3.surface, 0.9); visible: page.v("media", true) === true
+                        Rectangle { x: 14 * frame.s; y: 14 * frame.s; width: 110 * frame.s; height: width; radius: M3.sq ? 0 : 20 * frame.s; color: M3.primaryContainer }
+                        Rectangle { x: 142 * frame.s; y: 26 * frame.s; width: 130 * frame.s; height: 14 * frame.s; radius: height / 2; color: M3.ink }
+                        Rectangle { x: 142 * frame.s; y: 54 * frame.s; width: 190 * frame.s; height: 6 * frame.s; radius: height / 2; color: frame.acc } }
+                    Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: parent.height - height - 40 * frame.s; width: 190 * frame.s; height: 58 * frame.s; radius: M3.sq ? 0 : height / 2; color: M3.alpha(M3.surface, 0.86)
+                        Blob { x: 8 * frame.s; anchors.verticalCenter: parent.verticalCenter; width: 42 * frame.s; height: width; kind: Prefs.accentShape; color: M3.primaryContainer }
+                        Rectangle { x: 64 * frame.s; anchors.verticalCenter: parent.verticalCenter; width: 66 * frame.s; height: 13 * frame.s; radius: height / 2; color: M3.ink } }
+                }
 
                 // ---- Cards: the month, the time, the music, and the bar at the bottom
                 Row {
@@ -305,13 +335,13 @@ Item {
         SectionTitle { text: I18n.t("Lock screen"); sub: I18n.t("Changes show up the next time you lock. Preview shows it without locking.") }
         SegRow {
             label: I18n.t("Style")
-            desc: I18n.t("Cards: the month, the time and your music on tall cards. Glance: a big clock with your music and the week. Classic: one column")
-            options: [{ label: I18n.t("Cards"), value: "cards" }, { label: I18n.t("Glance"), value: "glance" }, { label: I18n.t("Classic"), value: "classic" }]
-            dflt: "cards"; current: page.v("style", "cards")
+            desc: page.depth ? I18n.t("Depth: a big clock behind the person in your wallpaper, your music and notifications at the side") : I18n.t("Cards: the month, the time and your music on tall cards. Glance: a big clock with your music and the week. Classic: one column")
+            options: [{ label: I18n.t("Depth"), value: "depth" }, { label: I18n.t("Cards"), value: "cards" }, { label: I18n.t("Glance"), value: "glance" }, { label: I18n.t("Classic"), value: "classic" }]
+            dflt: "depth"; current: page.v("style", "depth")
             onChosen: function(x) { page.setv("style", x) }
         }
         SegRow {
-            visible: page.v("style", "cards") === "classic"
+            visible: page.v("style", "depth") === "classic"
             label: I18n.t("Layout")
             desc: I18n.t("Everything centered, or on the left side")
             options: [{ label: I18n.t("Center"), value: "center" }, { label: I18n.t("Left"), value: "left" }]
@@ -319,15 +349,22 @@ Item {
             onChosen: function(x) { page.setv("layout", x) }
         }
         SegRow {
-            visible: page.v("style", "cards") === "classic"
+            visible: page.v("style", "depth") === "classic"
             label: I18n.t("Clock style")
             desc: I18n.t("Big, stacked hours over minutes, small, or inside your shape")
             options: [{ label: I18n.t("Big"), value: "big" }, { label: I18n.t("Stacked"), value: "stacked" }, { label: I18n.t("Minimal"), value: "minimal" }, { label: I18n.t("Shape"), value: "shape" }]
             dflt: "big"; current: page.v("clock", "big")
             onChosen: function(x) { page.setv("clock", x) }
         }
+        // the clock's digits, its place and the parts: Edit mode shows the lock screen itself
+        SettingRow { visible: page.depth; reserved: 150; label: I18n.t("Change it by hand"); desc: I18n.t("Edit mode: move and stretch the clock, pick its digits and colors, the side of the music")
+            Btn { anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter; sym: "edit"; text: I18n.t("Edit"); primary: true; onClicked: { Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/desktop-set\" edit on lock"]); if (page.ctl.closeNow) page.ctl.closeNow() } } }
+        SettingRow { visible: page.depth && page.dep.ready !== true; reserved: 150; cardHeight: 84; label: I18n.t("Depth"); desc: page.depBusy || page.dep.busy === true ? I18n.t("Getting it, this takes a minute or two ...") : I18n.t("Two small models that find the person in a picture, about 300 MB, once. Everything runs on this computer")
+            Btn { anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter; sym: "download"; text: page.depBusy ? I18n.t("Downloading") : I18n.t("Get it"); primary: true; onClicked: if (!page.depBusy) { page.depBusy = true; depGet.running = true } } }
+        ToggleRow { visible: page.depth && page.dep.ready === true; label: I18n.t("Depth"); desc: page.dep.ok === true ? I18n.t("The clock stands behind what is in front") : I18n.t("This wallpaper has nothing in front, so the clock stands free"); dflt: true; checked: page.v("depth", true) === true; onToggled: function(x) { page.setv("depth", x ? "on" : "off") } }
         // ---------- clock font ----------
         Column {
+            visible: !page.depth
             width: parent.width
             spacing: 8
             topPadding: 4
@@ -379,9 +416,9 @@ Item {
         }
         ToggleRow { label: I18n.t("24-hour clock"); dflt: true; checked: page.v("clock_24h", true) === true; onToggled: function(x) { page.setv("clock_24h", x ? "on" : "off") } }
         ToggleRow { visible: page.classic; label: I18n.t("Accent clock"); desc: I18n.t("Color the clock with your Theme"); dflt: false; checked: page.v("accent_clock", false) === true; onToggled: function(x) { page.setv("accent_clock", x ? "on" : "off") } }
-        ToggleRow { visible: page.classic || page.glance; label: I18n.t("Date"); dflt: true; checked: page.v("date", true) === true; onToggled: function(x) { page.setv("date", x ? "on" : "off") } }
-        ToggleRow { visible: page.classic || page.glance; label: I18n.t("Greeting"); desc: I18n.t("Good morning / evening with your name"); dflt: true; checked: page.v("greeting", true) === true; onToggled: function(x) { page.setv("greeting", x ? "on" : "off") } }
-        ToggleRow { visible: page.classic || page.glance; label: I18n.t("Profile picture"); desc: I18n.t("Your avatar from Home"); dflt: true; checked: page.v("avatar", true) === true; onToggled: function(x) { page.setv("avatar", x ? "on" : "off") } }
+        ToggleRow { visible: !frame.cards; label: I18n.t("Date"); dflt: true; checked: page.v("date", true) === true; onToggled: function(x) { page.setv("date", x ? "on" : "off") } }
+        ToggleRow { visible: !frame.cards; label: I18n.t("Greeting"); desc: I18n.t("Good morning / evening with your name"); dflt: true; checked: page.v("greeting", true) === true; onToggled: function(x) { page.setv("greeting", x ? "on" : "off") } }
+        ToggleRow { visible: !frame.cards; label: I18n.t("Profile picture"); desc: I18n.t("Your avatar from Home"); dflt: true; checked: page.v("avatar", true) === true; onToggled: function(x) { page.setv("avatar", x ? "on" : "off") } }
         SegRow {
             visible: page.classic
             label: I18n.t("Password field")
@@ -399,8 +436,9 @@ Item {
         }
         ToggleRow { label: I18n.t("Power buttons"); desc: I18n.t("Sleep, restart and shut down (in red); restart and shut down ask for a second click"); dflt: true; checked: page.v("power", true) === true; onToggled: function(x) { page.setv("power", x ? "on" : "off") } }
 
-        SectionTitle { text: I18n.t("Background") }
+        SectionTitle { visible: !page.depth; text: I18n.t("Background") }
         SegRow {
+            visible: !page.depth
             label: I18n.t("Source")
             desc: I18n.t("Blurred screenshot, your wallpaper, or a plain color")
             options: [{ label: I18n.t("Screenshot"), value: "screenshot" }, { label: I18n.t("Wallpaper"), value: "wallpaper" }, { label: I18n.t("Color"), value: "color" }]
@@ -408,12 +446,14 @@ Item {
             onChosen: function(x) { page.setv("background", x) }
         }
         SliderRow {
+            visible: !page.depth
             label: I18n.t("Blur")
             from: 0; to: 4; step: 1
             dflt: 3; value: page.v("blur", 3)
             onCommitted: function(x) { page.setv("blur", Math.round(x)) }
         }
         SliderRow {
+            visible: !page.depth
             label: I18n.t("Brightness")
             desc: I18n.t("Lower makes the background darker")
             from: 0.2; to: 1.0; step: 0.05; decimals: 2
@@ -421,10 +461,10 @@ Item {
             onCommitted: function(x) { page.setv("dim", x.toFixed(2)) }
         }
 
-        SectionTitle { text: I18n.t("Widgets"); sub: page.classic ? I18n.t("Small lines at the bottom of the lock screen.") : (page.glance ? I18n.t("Glance shows the apps with notifications (only their icons), your music and the week.") : I18n.t("Cards shows your music on its own card.")) }
+        SectionTitle { text: I18n.t("Widgets"); sub: page.depth ? I18n.t("Notifications show only which app and how many, never what they say.") : page.classic ? I18n.t("Small lines at the bottom of the lock screen.") : (page.glance ? I18n.t("Glance shows the apps with notifications (only their icons), your music and the week.") : I18n.t("Cards shows your music on its own card.")) }
         ToggleRow { label: I18n.t("Media"); desc: I18n.t("What is playing right now"); dflt: true; checked: page.v("media", true) === true; onToggled: function(x) { page.setv("media", x ? "on" : "off") } }
         ToggleRow { visible: page.classic || page.glance; label: I18n.t("Resources"); desc: I18n.t("CPU, RAM and GPU usage"); dflt: false; checked: page.v("resources", false) === true; onToggled: function(x) { page.setv("resources", x ? "on" : "off") } }
-        ToggleRow { visible: page.classic || page.glance; label: I18n.t("Notifications"); desc: I18n.t("How many notifications are waiting"); dflt: true; checked: page.v("notifications", true) === true; onToggled: function(x) { page.setv("notifications", x ? "on" : "off") } }
+        ToggleRow { visible: !frame.cards; label: I18n.t("Notifications"); desc: I18n.t("How many notifications are waiting"); dflt: true; checked: page.v("notifications", true) === true; onToggled: function(x) { page.setv("notifications", x ? "on" : "off") } }
         ToggleRow { visible: page.classic || page.glance; label: I18n.t("Weather"); desc: I18n.t("Current weather from wttr.in"); dflt: false; checked: page.v("weather", false) === true; onToggled: function(x) { page.setv("weather", x ? "on" : "off") } }
 
         LoginScreenCard { ctl: page.ctl }

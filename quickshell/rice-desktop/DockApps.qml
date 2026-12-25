@@ -20,7 +20,7 @@ PanelWindow {
 
     readonly property string edge: dock ? dock.edge : "bottom"
     readonly property var pinnedIds: dock && dock.dc.apps ? dock.dc.apps : []
-    NPal { id: pal; theme: "shell"; alpha: dock ? Math.min(1, dock.alpha + 0.12) : 0.9 }
+    NPal { id: pal; theme: "shell"; alpha: dock ? Math.min(1, dock.alpha + 0.04) : Look.panel; cardAlpha: Look.tiles }
 
     function idOf(e) { return (e.id || "").replace(/\.desktop$/, "") }
     function isPinned(e) { const i = idOf(e); return pinnedIds.indexOf(i) >= 0 }
@@ -112,6 +112,7 @@ PanelWindow {
             color: pal.dim; font.family: Fonts.main; font.pixelSize: 11 }
 
         GridView {
+            SmoothWheel { flick: grid }
             id: grid
             x: 12; y: sbox.y + sbox.height + 34
             width: parent.width - 24; height: parent.height - y - 12

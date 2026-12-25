@@ -83,6 +83,7 @@ FocusScope {
 
     // ---------------------------------------------------------------- grid
     GridView {
+        SmoothWheel { flick: grid }
         id: grid
         anchors.fill: parent
         anchors.leftMargin: 12; anchors.rightMargin: 12
@@ -115,6 +116,7 @@ FocusScope {
 
     // ---------------------------------------------------------------- list
     ListView {
+        SmoothWheel { flick: list }
         id: list
         anchors.fill: parent
         anchors.leftMargin: 12; anchors.rightMargin: 12

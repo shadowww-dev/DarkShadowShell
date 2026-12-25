@@ -21,7 +21,8 @@ Item {
         if (Theme.kind(name, isDir) === "image") Sys.run(["exif", p], function(r) { if (r && d.path === p) d.ex = r })
     }
     Rectangle { width: 1; height: parent.height; color: Theme.outlineVariant }
-    Flickable {
+    Flickable { id: sw16;
+        SmoothWheel { flick: sw16 }
         anchors.fill: parent
         anchors.leftMargin: 1
         contentHeight: col.implicitHeight + 32

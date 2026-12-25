@@ -4,33 +4,28 @@ import QtQuick
 
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
 
     readonly property var widgets: [
-        { key: "weather", label: I18n.t("Weather"), icon: "", desc: I18n.t("Temperature and sky") },
-        { key: "media", label: I18n.t("Media player"), icon: "", desc: I18n.t("Now playing + controls") },
+        { key: "media", label: I18n.t("Music"), icon: "", desc: I18n.t("Now playing + controls") },
         { key: "resources", label: I18n.t("Resources"), icon: "", desc: I18n.t("CPU, RAM and GPU") },
-        { key: "usercard", label: I18n.t("User card"), icon: "", desc: I18n.t("Greeting and date") },
-        { key: "calendar", label: I18n.t("Calendar"), icon: "", desc: I18n.t("Month view") },
         { key: "visualizer", label: I18n.t("Visualizer"), icon: "\uf001", desc: I18n.t("See-through, at the bottom") },
         { key: "battery", label: I18n.t("Battery"), icon: "\uf240", desc: I18n.t("Charge and time left") },
-        { key: "todo", label: I18n.t("To-do"), icon: "\uf14a", desc: I18n.t("Tasks to tick off") },
         { key: "focus", label: I18n.t("Focus timer"), icon: "\uf017", desc: I18n.t("Work and break timer") },
-        { key: "notes", label: I18n.t("Note"), icon: "\uf249", desc: I18n.t("A note on the desktop") },
-        { key: "gauge", label: I18n.t("Gauge"), icon: "\uf4bc", desc: I18n.t("CPU, RAM, GPU or heat in a soft shape") },
         { key: "date", label: I18n.t("Date"), icon: "\uf073", desc: I18n.t("Today in a flower or cookie shape") },
-        { key: "sky", label: I18n.t("Sky"), icon: "\uf0c2", desc: I18n.t("The weather as a tilted pill") },
-        { key: "nowring", label: I18n.t("Now playing"), icon: "\uf001", desc: I18n.t("The song in a round label") },
-        { key: "player", label: I18n.t("Player"), icon: "\uf144", desc: I18n.t("Cover, seek line and buttons") },
-        { key: "playpill", label: I18n.t("Play button"), icon: "\uf04b", desc: I18n.t("A big cookie to play and pause") },
-        { key: "lyrics", label: I18n.t("Lyrics"), icon: "\uf075", desc: I18n.t("The words in time with the song") },
+        { key: "sky", label: I18n.t("Weather"), icon: "\uf0c2", desc: I18n.t("Now, the wind, the air and the day") },
+        { key: "player", label: I18n.t("Player"), icon: "\uf144", desc: I18n.t("Cover, seek line, buttons and lyrics") },
         { key: "storage", label: I18n.t("Storage"), icon: "\uf0a0", desc: I18n.t("Used and free disk space") },
         { key: "trio", label: I18n.t("CPU · GPU · RAM"), icon: "\uf2db", desc: I18n.t("Three small shapes") },
         { key: "forecast", label: I18n.t("Forecast"), icon: "\uf0c2", desc: I18n.t("Now, how it feels and the next hours") },
         { key: "music", label: I18n.t("Music card"), icon: "\uf001", desc: I18n.t("Cover and buttons; opens to the lyrics") },
         { key: "datepill", label: I18n.t("Date & time"), icon: "\uf017", desc: I18n.t("A slim pill with the date and the time") },
-        { key: "wpills", label: I18n.t("Weather pills"), icon: "\uf0c2", desc: I18n.t("The weather as a stack of pills") },
-        { key: "progress", label: I18n.t("Progress"), icon: "\uf252", desc: I18n.t("How much of the day, week, month and year is gone") }
+        { key: "week", label: I18n.t("Week"), icon: "\uf073", desc: I18n.t("Seven days and the next holiday") },
+        { key: "count", label: I18n.t("Countdown"), icon: "\uf252", desc: I18n.t("Days to your date or the next holiday") },
+        { key: "photo", label: I18n.t("Photo"), icon: "\uf03e", desc: I18n.t("Your pictures in a soft shape") },
+        { key: "world", label: I18n.t("World clock"), icon: "\uf0ac", desc: I18n.t("The time in up to four cities") },
+        { key: "net", label: I18n.t("Internet"), icon: "\uf1eb", desc: I18n.t("How fast data comes and goes, drawn") },
+        { key: "words", label: I18n.t("Big words"), icon: "\uf001", desc: I18n.t("The line being sung, big on the wallpaper") }
     ]
 
     // widget styles (Settings > Widgets > Theme)
@@ -42,7 +37,7 @@ Item {
     function wv(id, key, d) { const w = page.ctl.dst.widgets; return w && w[id] && w[id][key] !== undefined ? w[id][key] : d }
     property color accent: "#9ec9bd"
     Process {
-        command: ["bash", "-c", "sed -n 's/^@define-color accent *\\(#[0-9a-fA-F]\\{6\\}\\).*/\\1/p' \"$HOME/.config/waybar/colors.css\" 2>/dev/null | head -1"]
+        command: ["bash", "-c", "sed -n 's/^@define-color accent *\\(#[0-9a-fA-F]\\{6\\}\\).*/\\1/p' \"$HOME/.config/rice/colors.css\" 2>/dev/null | head -1"]
         running: true
         stdout: StdioCollector { onStreamFinished: { const t = text.trim(); if (/^#[0-9a-fA-F]{6}$/.test(t)) page.accent = t } }
     }
@@ -59,20 +54,6 @@ Item {
     ]
     readonly property var famList: Qt.fontFamilies()
     function hasFam(f) { return f === "" || famList.indexOf(f) >= 0 }
-
-    // the to-do list (also on the desktop widget)
-    property var todos: []
-    Process {
-        id: todoProc
-        command: ["bash", "-c", "\"$HOME/.local/bin/rice-todo\" list"]
-        running: true
-        stdout: StdioCollector { onStreamFinished: { try { page.todos = JSON.parse(text) } catch (e) { } } }
-    }
-    function todoDo(args) {
-        Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-todo\" \"$@\"", "_"].concat(args.map(a => String(a))))
-        todoDelay.restart()
-    }
-    Timer { id: todoDelay; interval: 450; onTriggered: todoProc.running = true }
 
     function wOn(k) {
         const w = page.ctl.dst.widgets
@@ -201,8 +182,8 @@ Item {
                                 anchors.bottom: parent.bottom
                                 anchors.bottomMargin: 14
                                 spacing: 3
-                                T { text: modelData.label; font.pixelSize: 14; font.bold: true }
-                                T { text: modelData.desc; font.pixelSize: 10; color: M3.inkDim }
+                                T { text: I18n.t(modelData.label); font.pixelSize: 14; font.bold: true }
+                                T { text: I18n.t(modelData.desc); font.pixelSize: 10; color: M3.inkDim }
                             }
                             Tog {
                                 anchors.right: parent.right
@@ -217,12 +198,6 @@ Item {
             }
 
             ToggleRow {
-                label: I18n.t("Auto-hide widgets")
-                desc: I18n.t("Hide them while a tiled window is open on the screen; floating windows (Settings, pop-ups) leave them alone. Lighter on the computer")
-                checked: page.ctl.dst.autoHide === true
-                onToggled: function(v) { page.ctl.setAutoHide(v) }
-            }
-            ToggleRow {
                 label: I18n.t("Blur behind widgets")
                 desc: I18n.t("Frosted glass: the widgets take the colors of your wallpaper. Off: plain dark cards")
                 checked: page.ctl.dst.widgetBlur !== false
@@ -234,7 +209,7 @@ Item {
             }
             SliderRow {
                 label: I18n.t("See-through terminal")
-                desc: I18n.t("How much of what is behind the terminal (kitty) shows through. Blur behind it: Settings > Hyprland > Blur. Off in Light mode and in gaming mode without blur")
+                desc: I18n.t("How much of what is behind the terminal (kitty) shows through. Blur behind it: Settings > Hyprland > Blur. Off in gaming mode without blur")
                 from: 0; to: 70; step: 5; decimals: 0; unit: "%"
                 value: Math.round((1 - (page.ctl.dst.terminalOpacity !== undefined ? Number(page.ctl.dst.terminalOpacity) : 0.6)) * 100)
                 onCommitted: function(x) {
@@ -300,72 +275,69 @@ Item {
                 }
             }
 
-            // ---------- Clipboard (rice-clip, cliphist) ----------
-            SectionTitle { text: I18n.t("Clipboard") }
-            T {
-                width: parent.width; wrapMode: Text.WordWrap; kind: "dim"
-                text: I18n.t("Super + V shows everything you copied, texts and pictures. Type to search, Enter puts it back (and pastes it), Del removes it, Ctrl + P pins a text to the top. Float / tile a window moved to Super + Shift + V. Other keys: Settings > Keybinds.")
-            }
-            Item {
-                id: clip
-                width: parent.width; height: clipCol.implicitHeight
-                property var c: ({ enabled: true, paste: true, images: true, max: 200, cliphist: true, wtype: true })
-                property bool armed: false
-                Process { running: true; command: ["bash", "-c", "\"$HOME/.local/bin/rice-clip\" state 2>/dev/null"]
-                    stdout: StdioCollector { onStreamFinished: { try { clip.c = JSON.parse(text) } catch (e) { } } } }
-                function setv(k, v) {
-                    const n = JSON.parse(JSON.stringify(clip.c)); n[k] = (v === "on") ? true : (v === "off" ? false : Number(v)); clip.c = n
-                    Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-clip\" set \"$1\" \"$2\"", "_", k, String(v)])
-                }
-                Timer { id: clipDisarm; interval: 3000; onTriggered: clip.armed = false }
-                Column {
-                    id: clipCol
-                    width: parent.width; spacing: 8
-                    T { visible: clip.c.cliphist === false; width: parent.width; wrapMode: Text.WordWrap; color: "#e5c07b"; font.pixelSize: 12
-                        text: I18n.t("cliphist is not installed. Run the installer again (Settings > Update Center), or install cliphist and wl-clipboard.") }
-                    ToggleRow { label: I18n.t("Keep a clipboard history"); desc: I18n.t("Off: nothing you copy is written down")
-                        checked: clip.c.enabled !== false; onToggled: function(v) { clip.setv("enabled", v ? "on" : "off") } }
-                    ToggleRow { label: I18n.t("Paste right away"); desc: clip.c.wtype === false ? I18n.t("Needs wtype (the installer adds it)") : I18n.t("Picking an entry also pastes it into the window you were in")
-                        checked: clip.c.paste !== false; onToggled: function(v) { clip.setv("paste", v ? "on" : "off") } }
-                    ToggleRow { label: I18n.t("Pictures too"); desc: I18n.t("Screenshots and copied images, with a small preview")
-                        checked: clip.c.images !== false; onToggled: function(v) { clip.setv("images", v ? "on" : "off") } }
-                    SegRow { label: I18n.t("How many to keep"); desc: I18n.t("The oldest go first")
-                        options: [{ label: "50", value: "50" }, { label: "200", value: "200" }, { label: "500", value: "500" }, { label: "1000", value: "1000" }]
-                        current: String(clip.c.max || 200); onChosen: function(v) { clip.setv("max", v) } }
-                    Row {
-                        spacing: 8
-                        Pill { label: I18n.t("Open the clipboard"); onClicked: Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-clip\" open"]) }
-                        Pill { label: clip.armed ? I18n.t("Sure? Click again") : I18n.t("Clear the history")
-                            onClicked: { if (!clip.armed) { clip.armed = true; clipDisarm.restart(); return } clip.armed = false
-                                Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-clip\" wipe"]) } }
-                    }
-                }
-            }
-
-            // ---------- Performance (rice-effects lite) ----------
+            // ---------- Performance ----------
             SectionTitle { text: I18n.t("Performance") }
             Item {
                 id: perf
                 width: parent.width; height: perfCol.implicitHeight
-                property bool lite: false
                 property bool lazy: false
                 Process { running: true; command: ["bash", "-c", "[ ! -e \"$HOME/.config/rice/settings-keep\" ] && echo 1"]
                     stdout: StdioCollector { onStreamFinished: perf.lazy = text.trim() === "1" } }
-                Process { running: true; command: ["bash", "-c", "\"$HOME/.local/bin/rice-effects\" state 2>/dev/null"]
-                    stdout: StdioCollector { onStreamFinished: { try { perf.lite = JSON.parse(text).lite === true } catch (e) { } } } }
                 Column {
                     id: perfCol
                     width: parent.width; spacing: 8
-                    ToggleRow { label: I18n.t("Light mode"); desc: I18n.t("For laptops and older graphics: no blur, no see-through, no shadows, quicker panels, widgets hide behind windows")
-                        checked: perf.lite
-                        onToggled: function(v) { perf.lite = v; Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-effects\" lite \"$1\"", "_", v ? "on" : "off"]) } }
-                    ToggleRow { label: I18n.t("Keep Settings ready in the background"); desc: I18n.t("Opens at once, but waits in memory (about 300 MB). Off: it starts when you open it and quits after you close it")
+                    ToggleRow { label: I18n.t("Keep Settings ready in the background"); desc: I18n.t("Opens at once, but waits in memory (about 100 MB). Off: it starts when you open it and quits after you close it")
                         checked: !perf.lazy
                         onToggled: function(v) { perf.lazy = !v; Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-settings\" lazy \"$1\"", "_", v ? "off" : "on"]) } }
                     T { width: parent.width; wrapMode: Text.WordWrap; kind: "dim"
                         text: I18n.t("Less memory: turn off the widgets you do not use (an off widget takes no memory now), and the Visualizer. Panels like the control center are only made when you open them.") }
                 }
             }
+
+            // ---------- V8.20: what the new widgets show ----------
+            SectionTitle { visible: page.wOn("world"); text: I18n.t("World clock") }
+            Flow {
+                id: cityF
+                visible: page.wOn("world"); width: parent.width; spacing: 8
+                readonly property var sel: String(page.wv("world", "cities", "london,newyork,tokyo")).split(",").filter(function(x) { return x !== "" })
+                Repeater {
+                    model: [["warsaw", I18n.t("Warsaw")], ["london", I18n.t("London")], ["berlin", I18n.t("Berlin")], ["paris", I18n.t("Paris")], ["kyiv", I18n.t("Kyiv")], ["istanbul", I18n.t("Istanbul")], ["dubai", I18n.t("Dubai")], ["delhi", I18n.t("Delhi")], ["singapore", I18n.t("Singapore")], ["beijing", I18n.t("Beijing")], ["seoul", I18n.t("Seoul")], ["tokyo", I18n.t("Tokyo")], ["sydney", I18n.t("Sydney")], ["newyork", I18n.t("New York")], ["chicago", I18n.t("Chicago")], ["losangeles", I18n.t("Los Angeles")], ["saopaulo", I18n.t("Sao Paulo")]]
+                    delegate: Rectangle {
+                        id: cy
+                        required property var modelData
+                        readonly property int nth: cityF.sel.indexOf(modelData[0])
+                        width: cyT.implicitWidth + 32; height: 38; radius: M3.sq ? 0 : (nth >= 0 ? 12 : 19); color: nth >= 0 ? M3.primary : (cyM.containsMouse ? M3.surfaceHighest : M3.surfaceHigh)
+                        opacity: nth < 0 && cityF.sel.length >= 4 ? 0.45 : 1
+                        Behavior on radius { NumberAnimation { duration: 240; easing.type: Easing.OutBack } } Behavior on color { ColorAnimation { duration: 160 } }
+                        T { id: cyT; anchors.centerIn: parent; text: (cy.nth >= 0 ? (cy.nth + 1) + "  " : "") + cy.modelData[1]; font.pixelSize: 13; color: cy.nth >= 0 ? M3.inkPrimary : M3.ink }
+                        MouseArea { id: cyM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: { let l = cityF.sel.slice(); if (cy.nth >= 0) { if (l.length > 1) l.splice(cy.nth, 1) } else if (l.length < 4) l.push(cy.modelData[0]); page.ctl.dwset("world", "cities", l.join(",")) } }
+                    }
+                }
+            }
+            SectionTitle { visible: page.wOn("count"); text: I18n.t("Countdown") }
+            Row {
+                visible: page.wOn("count"); width: parent.width; spacing: 10
+                Field { id: cdD; width: 170; placeholder: "2027-06-25"; text: page.wv("count", "day", ""); onAccepted: cdB.go() }
+                Field { id: cdT; width: parent.width - 170 - cdB.width - cdH.width - 30; placeholder: I18n.t("What you wait for"); text: page.wv("count", "title", ""); onAccepted: cdB.go() }
+                Pill { id: cdB; anchors.verticalCenter: parent.verticalCenter; label: I18n.t("Save"); onClicked: go()
+                    function go() {
+                        const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(cdD.text.trim()), two = function(n) { return (n < 10 ? "0" : "") + n }
+                        const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null
+                        if (!d || d.getMonth() !== Number(m[2]) - 1) { page.ctl.status = I18n.t("Write the date like this: 2027-06-25"); return }
+                        page.ctl.dwset("count", "day", d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate())); page.ctl.dwset("count", "title", cdT.text.trim())
+                    } }
+                Pill { id: cdH; anchors.verticalCenter: parent.verticalCenter; label: I18n.t("Next holiday"); onClicked: { cdD.text = ""; cdT.text = ""; page.ctl.dwset("count", "day", ""); page.ctl.dwset("count", "title", "") } }
+            }
+            SectionTitle { visible: page.wOn("photo"); text: I18n.t("Photo") }
+            Row {
+                visible: page.wOn("photo"); width: parent.width; spacing: 10
+                Field { id: phF; width: parent.width - phB.width - 10; placeholder: I18n.t("A picture or a folder, for example ~/Pictures/Holidays (empty: your Pictures folder)"); text: page.wv("photo", "photo", ""); onAccepted: phB.clicked() }
+                Pill { id: phB; anchors.verticalCenter: parent.verticalCenter; label: I18n.t("Save"); onClicked: page.ctl.dwset("photo", "photo", phF.text.trim()) }
+            }
+            SegRow { visible: page.wOn("photo"); label: I18n.t("Next picture"); desc: I18n.t("A click on the photo shows the next one too")
+                options: [{ label: I18n.t("Only a click"), value: "0" }, { label: "1 min", value: "1" }, { label: "10 min", value: "10" }, { label: "60 min", value: "60" }]
+                current: String(page.wv("photo", "every", 10)); onChosen: function(v) { page.ctl.dwset("photo", "every", Number(v)) } }
 
             // ---------- visualizer ----------
             SectionTitle { text: I18n.t("Visualizer") }
@@ -389,58 +361,6 @@ Item {
                 options: [{ label: I18n.t("Bottom"), value: "bottom" }, { label: I18n.t("Top"), value: "top" }, { label: I18n.t("Left"), value: "left" }, { label: I18n.t("Right"), value: "right" }]
                 current: page.wv("visualizer", "edge", (page.wv("visualizer", "flip", false) === true || page.wv("visualizer", "flip", false) === "on") ? "top" : "bottom")
                 onChosen: function(v) { page.ctl.dwset("visualizer", "flip", v === "top" ? "on" : "off"); page.ctl.dwset("visualizer", "edge", v) }
-            }
-
-            // ---------- to-do ----------
-            SectionTitle { text: I18n.t("To-do list") }
-            T { width: parent.width; text: I18n.t("The tasks of the To-do widget. On the desktop, click the widget once to type in it. In a terminal: rice-todo add \"buy milk\"."); color: M3.inkDim; font.pixelSize: 12; wrapMode: Text.WordWrap }
-            Field {
-                id: todoField
-                width: parent.width
-                placeholder: I18n.t("Add a task and press Enter")
-                onAccepted: { if (text.trim().length > 0) { page.todoDo(["add", text.trim()]); text = "" } }
-            }
-            Repeater {
-                model: page.todos
-                delegate: Rectangle {
-                    width: col.width
-                    height: 44
-                    radius: M3.sq ? 0 : (12)
-                    color: M3.surfaceC
-                    border.width: 1
-                    border.color: M3.outlineVariant
-                    Rectangle {
-                        id: tbx
-                        x: 14; anchors.verticalCenter: parent.verticalCenter
-                        width: 20; height: 20; radius: M3.sq ? 0 : (10)
-                        color: modelData.done ? M3.primary : "transparent"
-                        border.width: modelData.done ? 0 : 2
-                        border.color: "#6a6a70"
-                        T { visible: modelData.done; anchors.centerIn: parent; kind: "icon"; text: "\uf00c"; font.pixelSize: 10; color: "#0d0d0d" }
-                        MouseArea { anchors.fill: parent; anchors.margins: -8; cursorShape: Qt.PointingHandCursor; onClicked: page.todoDo(["toggle", index]) }
-                    }
-                    T {
-                        anchors.left: tbx.right; anchors.leftMargin: 12
-                        anchors.right: dl.left; anchors.rightMargin: 10
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: modelData.t
-                        font.pixelSize: 13
-                        font.strikeout: modelData.done
-                        color: modelData.done ? "#6a6a70" : "#F6F5F4"
-                        elide: Text.ElideRight
-                    }
-                    T {
-                        id: dl
-                        anchors.right: parent.right; anchors.rightMargin: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        kind: "icon"; text: "\uf00d"; font.pixelSize: 13; color: M3.inkDim
-                        MouseArea { anchors.fill: parent; anchors.margins: -8; cursorShape: Qt.PointingHandCursor; onClicked: page.todoDo(["remove", index]) }
-                    }
-                }
-            }
-            Row {
-                visible: page.todos.some(t => t.done)
-                Pill { label: I18n.t("Clear ticked tasks"); onClicked: page.todoDo(["clear"]) }
             }
 
             SectionTitle { text: I18n.t("Clock") }
@@ -467,6 +387,19 @@ Item {
                 ]
                 dflt: "draggable"; current: page.cv("placement", "draggable")
                 onChosen: function(v) { page.ctl.dset("clock", "placement", v) }
+            }
+            SegRow {
+                label: I18n.t("Drawn digits")
+                desc: I18n.t("One line that flows into the next digit, and can stand behind the person in your wallpaper")
+                options: [
+                    { label: I18n.t("Line"), value: "pen" },
+                    { label: I18n.t("Bubble"), value: "bubble" },
+                    { label: I18n.t("Hair"), value: "fine" },
+                    { label: I18n.t("Rail"), value: "rail" },
+                    { label: I18n.t("Beads"), value: "beads" }
+                ]
+                current: page.cv("style", "expressive")
+                onChosen: function(v) { page.ctl.dset("clock", "style", v) }
             }
             SegRow {
                 label: I18n.t("Clock style")

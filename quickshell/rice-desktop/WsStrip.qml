@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 
 // The workspaces of the DarkShadow host (V6.80: its own file, so the island shows them the same way when you switch).
-// Styles (Settings > Bar styles): dots, lines, squares, rings, bubbles, number pills, numbers, letters, Pac-Man;
+// Styles (Settings > Bar): dots, lines, squares, rings, bubbles, number pills, numbers, letters, Pac-Man;
 // Animation: bouncy, smooth or snappy. host: the Bar it belongs to (its settings, colors and workspaces).
 Item {
     id: wsm
@@ -15,23 +15,23 @@ Item {
     property bool interactive: true
     property bool shown: true
     readonly property string st: host.wsStyle
-    readonly property bool pac: st === "pacman"
+    readonly property bool special: st === "numbers" || st === "letters" || st === "pacman"
     readonly property bool dots: st === "dots"
     // V6.60: lines, squares, rings, bubbles (numbers in circles) and number pills
     readonly property bool gen: ["lines", "squares", "rings", "bubbles", "numpills"].indexOf(st) >= 0
     // V6.80: one marker slides from the workspace you leave to the one you open (lines, squares, rings,
-    // bubbles, letters and numbers), its front edge first and the back edge after it, so it stretches on the
-    // way and settles. How it moves is Settings > Bar styles > Animation. Dots and number pills stretch the
+    // bubbles), its front edge first and the back edge after it, so it stretches on the
+    // way and settles. How it moves is Settings > Bar > Animation. Dots and number pills stretch the
     // active one instead (the row moves with it), on the same animation.
-    readonly property bool slide: !dots && !pac && st !== "numpills" && (gen || host.goo)
+    readonly property bool slide: gen && st !== "numpills"
     readonly property color wMid: host.goo ? gp.inkContainer : Qt.rgba(0.965, 0.961, 0.957, 0.62)
     readonly property color wFaint: host.goo ? gp.track : Qt.rgba(0.965, 0.961, 0.957, 0.24)
     // every workspace has the same width, so nothing in the row moves; what moves is one marker that slides
-    readonly property real cw: dots ? 16 : (pac ? 22 : (st === "lines" ? 12 : (st === "bubbles" ? 27 : (st === "numpills" ? 26 : (st === "rings" || st === "squares" ? 20 : 22)))))
+    readonly property real cw: dots ? 16 : ((st === "lines" ? 12 : (st === "bubbles" ? 27 : (st === "numpills" ? 26 : (st === "rings" || st === "squares" ? 20 : 22)))))
     readonly property int count: host.maxWs()
     readonly property int fi: host.focusedId - 1
     readonly property bool fiOk: fi >= 0 && fi < count
-    width: wsRow.width; height: wsm.h
+    width: special ? (own.item ? own.item.width : 0) : wsRow.width; height: wsm.h
 
     // ---------- the sliding marker ----------
     // its size at rest, per style
@@ -76,11 +76,12 @@ Item {
 
     Row {
         id: wsRow
+        visible: !wsm.special
         anchors.verticalCenter: parent.verticalCenter
         spacing: wsm.dots ? 7 : (st === "numpills" ? 2 : 0)
         readonly property string st: wsm.st
         Repeater {
-            model: wsm.count
+            model: wsm.special ? 0 : wsm.count
             delegate: Item {
                 id: cell
                 readonly property int wid: index + 1
@@ -104,34 +105,6 @@ Item {
                     scale: wm.containsMouse && !act ? 1.18 : 1
                     Behavior on color { ColorAnimation { duration: 200 } }
                     Behavior on scale { ScaleAnimator { duration: 120 } }
-                }
-                // pacman: pac-dots. Pac-Man eats them as he runs over them (the ones behind him are eaten,
-                // the one he stands on is gone); a full workspace is a big power pellet
-                Rectangle {
-                    visible: wsm.pac
-                    anchors.centerIn: parent
-                    readonly property real cx: cell.x + cell.width / 2
-                    readonly property real pc: pacBox.x + pacBox.width / 2
-                    readonly property bool under: Math.abs(cx - pc) < 6
-                    // eaten: between where his last run started and where he is now
-                    readonly property bool eaten: !under && (pacBox.facingLeft ? cx < pacBox.from && cx > pc : cx > pacBox.from && cx < pc)
-                    width: occ ? 10 : 6; height: width; radius: Look.sq ? 0 : (width / 2)
-                    color: host.goo ? (occ ? gp.primary : gp.fg) : Qt.rgba(0.965, 0.961, 0.957, occ ? 0.95 : 0.6)
-                    opacity: under || !pacBox.visible && act ? 0 : (eaten ? 0.22 : 1)
-                    scale: under ? 0.2 : (eaten ? 0.7 : (wm.containsMouse ? 1.35 : 1))
-                    Behavior on opacity { NumberAnimation { duration: 140 } }
-                    Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 2 } }
-                }
-                // letters (A B C) or numbers (1 2 3); Dynamic: the active one sits on the sliding marker
-                Text {
-                    visible: !wsm.dots && !wsm.pac && !wsm.gen
-                    anchors.centerIn: parent
-                    text: wsm.st === "numbers" ? String(wid) : String.fromCharCode(64 + wid)
-                    font.family: Fonts.main; font.pixelSize: 14; font.weight: act ? Font.Bold : Font.Medium
-                    color: host.goo ? (act ? gp.inkPrimary : (occ ? gp.fg : gp.dim)) : (act ? host.fg : (occ ? Qt.rgba(0.965, 0.961, 0.957, 0.9) : Qt.rgba(0.965, 0.961, 0.957, 0.32)))
-                    scale: act ? (host.goo ? 1 : 1.18) : (wm.containsMouse ? 1.12 : 1)
-                    Behavior on color { ColorAnimation { duration: host.wsDur } }
-                    Behavior on scale { NumberAnimation { duration: host.wsDur; easing.type: host.wsEase } }
                 }
                 // V6.60: the shapes of the new styles (the active one is the sliding marker; number pills
                 // stretch their own)
@@ -172,60 +145,34 @@ Item {
         }
     }
 
-    // ---------- Pac-Man ----------
-    // V6.80: he runs to the workspace you open (the further, the longer), chomping all the way and eating the
-    // dots he runs over; he turns round to run back, and his mouth settles half open when he gets there.
-    // A Shape, not a Canvas: it is drawn on the graphics card (the Canvas often did not repaint at all, so
-    // he slid without moving his mouth, or did not show)
-    Item {
-        id: pacBox
-        visible: wsm.pac && wsm.fiOk
-        width: 18; height: 18
+    // ---------- numbers, letters and Pac-Man (V8.30): files of their own, the same ones Settings shows ----------
+    readonly property var occs: { const l = []; for (let i = 1; i <= count; i++) l.push(host.occupied(i)); return l }
+    property int over: -1
+    Component { id: cNum; WsNumbers { shape: Look.shape } }
+    Component { id: cLet; WsLetters { } }
+    Component { id: cPac; WsPac { } }
+    Loader {
+        id: own
+        active: wsm.special
         anchors.verticalCenter: parent.verticalCenter
-        readonly property real tx: Math.max(0, wsm.fi) * wsm.cw + (wsm.cw - width) / 2
-        property bool facingLeft: false
-        property bool placed: false
-        property real from: -1           // where his last run started (the dots from there to him are eaten)
-        property real mouth: 30          // half the opening, in degrees
-        function go() {
-            if (!wsm.pac || !wsm.fiOk) return
-            if (!placed) { x = tx; from = tx + width / 2; placed = true; return }
-            if (Math.abs(tx - x) < 0.5) return
-            facingLeft = tx < x
-            from = x + width / 2
-            const cells = Math.abs(tx - x) / wsm.cw
-            run.stop()
-            run.to = tx
-            run.duration = Math.round((host.wsAnim === "snappy" ? 70 : (host.wsAnim === "smooth" ? 150 : 115)) * cells + 120)
-            run.start()
+        sourceComponent: wsm.st === "numbers" ? cNum : (wsm.st === "letters" ? cLet : cPac)
+        function bind(k, f) { item[k] = Qt.binding(f) }
+        onLoaded: {
+            bind("n", function() { return wsm.count }); bind("act", function() { return wsm.fi }); bind("occ", function() { return wsm.occs }); bind("hover", function() { return wsm.over })
+            bind("u", function() { return Math.min(26, Math.round(wsm.h * 0.68)) })
+            bind("acc", function() { return host.wsTint(host.focusedId) }); bind("ink", function() { return wsm.gp ? wsm.gp.inkPrimary : "black" })
+            bind("fg", function() { return host.goo ? wsm.gp.fg : host.fg }); bind("dim", function() { return host.goo ? wsm.gp.dim : host.dim })
+            bind("cont", function() { return host.goo ? wsm.gp.container : Qt.rgba(0.27, 0.27, 0.28, 1) })
+            bind("sq", function() { return Look.sq }); bind("family", function() { return Fonts.numbers })
+            bind("dur", function() { return host.wsDur }); bind("ease", function() { return host.wsEase })
         }
-        onTxChanged: go()
-        Component.onCompleted: go()
-        Connections { target: wsm; function onPacChanged() { pacBox.placed = false; pacBox.go() } }
-        NumberAnimation { id: run; target: pacBox; property: "x"; easing.type: Easing.InOutSine }
-        // chomp while he runs, then the mouth settles
-        SequentialAnimation {
-            running: run.running
-            loops: Animation.Infinite
-            NumberAnimation { target: pacBox; property: "mouth"; to: 2; duration: 75; easing.type: Easing.InQuad }
-            NumberAnimation { target: pacBox; property: "mouth"; to: 42; duration: 75; easing.type: Easing.OutQuad }
-            onRunningChanged: if (!running) settle.restart()
-        }
-        NumberAnimation { id: settle; target: pacBox; property: "mouth"; to: 30; duration: 220; easing.type: Easing.OutBack; easing.overshoot: 2.5 }
-        Shape {
-            anchors.fill: parent
-            preferredRendererType: Shape.CurveRenderer
-            transform: Scale { origin.x: 9; xScale: pacBox.facingLeft ? -1 : 1 }
-            ShapePath {
-                fillColor: host.goo ? gp.primary : "#F6F5F4"
-                strokeColor: "transparent"
-                startX: 9; startY: 9
-                PathAngleArc { centerX: 9; centerY: 9; radiusX: 9; radiusY: 9; startAngle: pacBox.mouth; sweepAngle: 360 - 2 * pacBox.mouth }
-                PathLine { x: 9; y: 9 }
-            }
-        }
-        // his eye
-        Rectangle { x: pacBox.facingLeft ? 18 - 9 - 2 : 9; y: 3.5; width: 2.6; height: 2.6; radius: 1.3; color: host.goo ? gp.inkPrimary : "#101012" }
+    }
+    MouseArea {
+        visible: wsm.special; enabled: wsm.interactive && wsm.special; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+        function at(x) { const it = own.item; return it ? Math.max(0, Math.min(wsm.count - 1, Math.floor((x - (it.pad || 0)) / it.cw))) : -1 }
+        onPositionChanged: function(m) { wsm.over = at(m.x) }
+        onExited: wsm.over = -1
+        onClicked: function(m) { host.goWs(at(m.x) + 1) }
     }
     // the wheel over the workspaces: one workspace per notch; a touchpad swipe: one workspace per swipe
     // (it sends dozens of small events: each of them went one workspace further)

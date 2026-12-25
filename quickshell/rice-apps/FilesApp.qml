@@ -73,8 +73,9 @@ Item {
     onZoomChanged: savePrefs()
     onDetailsChanged: savePrefs()
 
-    function loadPlaces() { Sys.run(["places"], function(j) { if (j) files.places = j }) }
-    Timer { interval: 15000; running: true; repeat: true; onTriggered: files.loadPlaces() }
+    // (only a change is shown: the side bar would be built again every time)
+    function loadPlaces() { Sys.run(["places"], function(j) { if (j && JSON.stringify(j) !== JSON.stringify(files.places)) files.places = j }) }
+    Timer { interval: 5000; running: true; repeat: true; onTriggered: files.loadPlaces() }
 
     // ---------------------------------------------------------------- models
     FolderListModel {
@@ -389,6 +390,15 @@ Item {
         bmT.restart()
     }
     Timer { id: bmT; interval: 400; onTriggered: files.loadPlaces() }
+    // V8.50: a disk that is plugged in but not mounted: a click in the side bar mounts it and goes there
+    function mount(d) {
+        Ui.snack("Mounting " + d.name + " ...")
+        Sys.run(["mount", d.dev], function(j) {
+            files.loadPlaces()
+            if (j && j.ok) files.go(j.path)
+            else Ui.snack("It could not be mounted" + (j && j.error ? ": " + j.error : ""))
+        })
+    }
     function unmount(p) {
         Sys.sh('d="$(findmnt -no SOURCE --target "$1")"; udisksctl unmount -b "$d" >/dev/null 2>&1 || gio mount -u "$1" >/dev/null 2>&1 || notify-send "Files" "It could not be unmounted (is something still using it?)"', [p])
         if (cur.indexOf(p) === 0) go(Theme.home)

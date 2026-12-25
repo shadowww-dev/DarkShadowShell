@@ -2,10 +2,10 @@ import Quickshell
 import Quickshell.Services.Mpris
 import QtQuick
 
-// The visualizer on the bar (Bar layout > Visualizer): a few soft bars that move with the music your speakers
+// The visualizer on the bar (Settings > Bar > Modules: Visualizer): a few soft bars that move with the music your speakers
 // play (rice-cava). It only listens while music plays; quiet, it rests as small dots.
 // vertical: for a bar on the left or right edge (the bars grow sideways from the middle).
-// V6.10 Vibe (Settings > Appearance > Vibe): style bars | liquid (one soft shape that swells from the middle, the
+// V6.10: style bars | liquid (one soft shape that swells from the middle, the
 // low notes in the middle) | dots (a row of your theme's dots that grow), size small | medium | wide.
 Item {
     id: bv
@@ -22,7 +22,7 @@ Item {
     property real thick: 22              // the room across the bar the bars may use
     property var levels: []
     // V5.01: not in Lite mode (it was off with "no blur & transparency" too, so Minimal mode with solid windows lost it)
-    readonly property bool listening: active && !Look.lite && Mpris.players.values.some(function(p) { return p.isPlaying })
+    readonly property bool listening: active && Mpris.players.values.some(function(p) { return p.isPlaying })
     implicitWidth: vertical ? thick : (sty === "liquid" ? liquidW : sty === "dots" ? count * 10 - 1 : count * 4 + (count - 1) * 2)
     implicitHeight: vertical ? (sty === "dots" ? count * 10 - 1 : count * 4 + (count - 1) * 2) : thick
 

@@ -6,6 +6,7 @@ Item {
     default property alias content: col.data
     property alias column: col
     property alias body: flick
+    property alias wheel: flickWheel
 
     Flickable {
         id: flick

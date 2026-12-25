@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rice-services: switch things on and off (Settings > Services).
+"""rice-services: switch things on and off.
 
   rice-services state                     JSON for the settings app
   rice-services set KEY on|off            wifi bluetooth sound mic airplane network dnd awake nightlight
@@ -325,7 +325,7 @@ def profile_set(name):
     if name not in ("power-saver", "balanced", "performance"):
         sys.exit("profile: power-saver|balanced|performance")
     if not pp_state()["running"]:
-        bg(["notify-send", "-a", "DarkShadow's Shell", "Power modes need power-profiles-daemon",
+        bg(["notify-send", "-a", "DarkShadowShell Reimagined", "Power modes need power-profiles-daemon",
             "Install it (Arch: power-profiles-daemon, NixOS: services.power-profiles-daemon.enable)"])
         return
     _, where = pp_bus("ActiveProfile")
@@ -335,7 +335,7 @@ def profile_set(name):
             return
     r = run(["powerprofilesctl", "set", name], 10)
     if r is None or r.returncode != 0:
-        bg(["notify-send", "-a", "DarkShadow's Shell", "Could not switch the power mode",
+        bg(["notify-send", "-a", "DarkShadowShell Reimagined", "Could not switch the power mode",
             (r.stderr.strip() if r else "") or "Is power-profiles-daemon running?"])
 
 
@@ -344,7 +344,7 @@ def confirm(question):
     if not shutil.which("zenity"):
         return True
     try:
-        r = subprocess.run(["zenity", "--question", "--title", "DarkShadow's Shell", "--text", question, "--ok-label", "Yes",
+        r = subprocess.run(["zenity", "--question", "--title", "DarkShadowShell Reimagined", "--text", question, "--ok-label", "Yes",
                             "--cancel-label", "No"], capture_output=True, timeout=60)
         return r.returncode == 0
     except Exception:

@@ -20,6 +20,26 @@ Singleton {
     }
     readonly property var screen: pick(Quickshell.screens, want)
     readonly property var widgetScreen: wantWidgets !== "" ? pick(Quickshell.screens, wantWidgets) : screen
+    // V8.50: a screen that goes away (a pulled HDMI cable, a dock, a screen that sleeps) takes the shell's windows with it
+    // and they never came back, not even when the screen did. Now the shell is built again, in place, on the screen there
+    // is; and once more when your main screen returns
+    property var home: null
+    property var homeW: null
+    property bool lost: false
+    function has(o) { const l = Quickshell.screens; for (let i = 0; i < l.length; i++) if (l[i] === o) return true; return false }
+    Component.onCompleted: { home = screen; homeW = widgetScreen }
+    Connections {
+        target: Quickshell
+        function onScreensChanged() {
+            if ((mon.home && !mon.has(mon.home)) || (mon.homeW && !mon.has(mon.homeW)) || !mon.home) mon.lost = true
+            if (mon.lost) again.restart()
+        }
+        function onReloadCompleted() { Quickshell.inhibitReloadPopup() }
+    }
+    onScreenChanged: if (screen && !lost && home && has(home)) home = screen
+    onWidgetScreenChanged: if (widgetScreen && !lost && homeW && has(homeW)) homeW = widgetScreen
+    // (a moment later: a screen often comes and goes a few times while it wakes up)
+    Timer { id: again; interval: 900; onTriggered: if (mon.lost && mon.screen && mon.screen.name !== "") { console.info("the screens changed: the shell is built again on " + mon.screen.name); Quickshell.reload(true) } }
     function pick(l, n) {
         if (!l || l.length === 0) return null
         if (n !== "") for (let i = 0; i < l.length; i++) if (l[i].name === n) return l[i]

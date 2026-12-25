@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 HOME = os.path.expanduser("~")
 DIR = HOME + "/.config/rice"
@@ -13,18 +14,22 @@ LOCKCONF = HOME + "/.config/hypr/rice-lock.conf"
 HYPRLOCK = HOME + "/.config/hypr/hyprlock.conf"
 SOURCE_LINE = "source = ~/.config/hypr/rice-lock.conf"
 
-WIDGETS = ["weather", "media", "resources", "usercard", "calendar", "visualizer", "battery", "todo", "focus", "notes",
-           "gauge", "date", "sky", "nowring", "player", "playpill", "lyrics", "storage", "trio",
-           "forecast", "music", "datepill", "wpills", "progress"]
+WIDGETS = ["media", "resources", "visualizer", "battery", "focus", "date", "sky", "player", "storage", "trio",
+           "forecast", "music", "datepill", "week", "count", "photo", "world", "net", "words"]
+# widgets that are gone since REIMAGINED, and the one that does their job now ("migrate" swaps one that was on)
+MERGED = {"weather": "sky", "wpills": "sky", "nowring": "player", "playpill": "player", "lyrics": "player"}
+FAMILY = {"sky": ("sky", "forecast"), "player": ("media", "music", "player")}
 # what the widget editor stores per widget (Settings > Desktop > Edit widgets, or SUPER+ALT+W)
-GEOM = ("x", "y", "scale", "w", "h", "opacity", "bg", "style", "flip", "color", "font", "focus", "metric", "bars", "shape", "gap", "gain", "edge")
+GEOM = ("x", "y", "scale", "w", "h", "opacity", "bg", "style", "flip", "color", "font", "focus", "bars", "shape", "gap", "gain", "edge", "words",
+        "stack", "tall", "tint", "depth", "cities", "day", "title", "photo", "every")
 # the visualizer's bars (Edit mode > Visualizer)
 VIZ = {"bars": ["16", "32", "48", "64"], "shape": ["square", "rounded", "pill"], "gap": ["thin", "normal", "wide"], "gain": ["1", "1.4", "2", "2.8"],
        "edge": ["bottom", "top", "left", "right"]}
-STYLES = {"visualizer": ["bars", "mirror", "wave", "dots", "liquid", "orb"], "clock": ["expressive", "stacked", "shape", "analog", "digital", "line", "cookie", "pixel"],
-          "gauge": ["water", "pentagon", "cookie", "flower", "clover", "hexagon", "sun", "circle"],
-          "date": ["flower", "cookie", "clover", "sun", "square", "circle"]}
-METRICS = ["cpu", "ram", "gpu", "temp", "battery"]
+STYLES = {"visualizer": ["bars", "mirror", "wave", "dots", "liquid", "orb"], "clock": ["expressive", "stacked", "shape", "analog", "pen", "bubble", "fine", "rail", "beads", "digital", "line", "cookie", "pixel"],
+          "date": ["flower", "cookie", "clover", "sun", "square", "circle"], "words": ["left", "middle"],
+          "count": ["auto", "flower", "cookie", "clover", "sun", "square", "circle"], "photo": ["auto", "flower", "cookie", "clover", "sun", "square", "circle"]}
+CITIES = ["warsaw", "london", "berlin", "paris", "kyiv", "istanbul", "dubai", "delhi", "singapore", "beijing", "seoul", "tokyo", "sydney",
+          "newyork", "chicago", "losangeles", "saopaulo"]
 # visualizer colors; clock fonts (the same ones as the lock screen clock, rice-fonts downloads them)
 COLORS = {"visualizer": ["accent", "gradient", "rainbow", "mono"]}
 FONTS = {"default": "", "bebas": "Bebas Neue", "orbitron": "Orbitron", "outfit": "Outfit",
@@ -56,7 +61,7 @@ def desktop_id(app_id):
 
 DEFAULTS = {
     "widgets": {w: {"enabled": False} for w in WIDGETS},
-    "clock": {"enabled": True, "onlyLocked": False, "placement": "draggable", "style": "expressive", "font": "outfit"},   # the only widget at first: in the middle
+    "clock": {"enabled": True, "onlyLocked": False, "placement": "draggable", "style": "pen", "font": "outfit"},   # the only widget at first: in the middle
     "dock": {"enabled": False, "position": "bottom", "background": True, "hover": True, "pinnedStartup": False,
              "media": True, "nowText": True, "pinButton": False, "appsButton": True, "tint": False, "shade": True, "appMenu": True,
              "opacity": 0.78, "blur": True, "reserve": True,
@@ -75,7 +80,7 @@ DEFAULTS = {
     "terminalOpacity": 0.6,  # see-through terminal (kitty): rice-effects writes it to kitty's config
     "widgetTheme": "google",  # how the widget cards look: Google (Material You); the other styles are gone
     "widgetAdapt": True,      # text and cards turn light or dark with the wallpaper behind each widget
-    "autoHide": True,        # widgets hide while windows are open (Settings > Desktop); on from the start
+    "fps": 30,                # how smooth the widgets move (0: as fast as the screen)
     "editing": False,
     "editTab": "",
 }
@@ -111,6 +116,23 @@ def merge(base, over):
     return out
 
 
+def migrate(c, raw):
+    """REIMAGINED: a widget that is gone and was on gives its place to the one that does its job now (on the first
+    load only: saving leaves the old ones out)"""
+    old = raw.get("widgets") if isinstance(raw.get("widgets"), dict) else {}
+    for gone, to in MERGED.items():
+        g = old.get(gone)
+        if not isinstance(g, dict) or g.get("enabled") is not True:
+            continue
+        if any(c["widgets"][m]["enabled"] is True for m in FAMILY[to]):
+            continue
+        c["widgets"][to]["enabled"] = True
+        for k in ("x", "y"):
+            v = clean_geom(to, k, g[k]) if k in g else None
+            if v is not None:
+                c["widgets"][to][k] = v
+
+
 def load():
     try:
         raw = json.load(open(CFG))
@@ -133,6 +155,7 @@ def load():
                     dst[k] = v
                 else:
                     dst.pop(k, None)
+    migrate(c, raw)
     if isinstance(raw.get("dock", {}).get("apps"), list):
         c["dock"]["apps"] = [str(a) for a in raw["dock"]["apps"]]
     return c
@@ -156,8 +179,31 @@ def clean_geom(wid, k, v):
             return v if v in COLORS.get(wid, []) else None
         if k == "font":
             return v if wid == "clock" and v in FONTS else None
-        if k == "metric":
-            return v if wid == "gauge" and v in METRICS else None
+        # V8.10: the clock's drawn digits (Digits.qml): the hours on top, height : width, their colors, behind the person
+        if k in ("stack", "depth"):
+            return v is True or str(v).lower() in ("1", "true", "on", "yes") if wid == "clock" else None
+        if k == "tall":
+            return round(max(0.9, min(3.6, float(v))), 2) if wid == "clock" else None
+        if k == "tint":
+            return v if wid == "clock" and v in ("accent", "full", "white") else None
+        if k == "words":           # the words in the Player
+            return v is True or str(v).lower() in ("1", "true", "on", "yes") if wid == "player" else None
+        # V8.20: the cities of the World clock, the day and the name of the Countdown, the picture (or folder) of the Photo
+        if k == "cities":
+            return ",".join([x for x in str(v).split(",") if x in CITIES][:4]) if wid == "world" else None
+        if k == "day":
+            if wid != "count":
+                return None
+            if str(v) == "":
+                return ""
+            time.strptime(str(v), "%Y-%m-%d")
+            return str(v)
+        if k == "title":
+            return "".join(ch for ch in str(v) if ch.isprintable())[:40] if wid == "count" else None
+        if k == "photo":
+            return "".join(ch for ch in str(v) if ch.isprintable())[:500] if wid == "photo" else None
+        if k == "every":
+            return int(max(0, min(240, float(v)))) if wid == "photo" else None
         if k == "focus":
             return int(max(5, min(120, float(v)))) if wid == "focus" else None
         if k in VIZ:
@@ -224,7 +270,7 @@ def dock_blur(c):
         text += ('hl.layer_rule({\n    name  = "rice-dock-blur",\n    match = { namespace = "rice-dock" },\n'
                  '    blur = true,\n    ignore_alpha = 0.1,\n})\n')
     # the desktop menu (right-click the desktop): frosted glass; it animates itself (no layer animation).
-    # Gaming mode and Light mode turn Hyprland's blur off altogether, so it is solid then
+    # Gaming mode turns Hyprland's blur off altogether, so it is solid then
     text += ('hl.layer_rule({\n    name  = "rice-deskmenu-blur",\n    match = { namespace = "rice-deskmenu" },\n'
              '    blur = true,\n    ignore_alpha = 0.3,\n    no_anim = true,\n})\n')
     if c.get("gamebar", {}).get("blur", True):
@@ -282,7 +328,7 @@ def ensure_shell():
 def main(a):
     if len(a) < 2:
         die("usage: desktop-set state|widget ID on|off|pos ID X Y|geom ID X Y [SCALE] [W H]|wset ID KEY VAL|"
-            "reset-widget ID|edit on|off|toggle|clock KEY VAL|dock KEY VAL|icons look|shape|theme VAL|lock KEY VAL|dock-blur|widgets-blur on|off|gamebar opacity N|blur on|off|widgets-theme shadow|google|outline|widgets-adapt on|off|xmas on|off|auto-hide on|off|reset-pos")
+            "reset-widget ID|edit on|off|toggle|clock KEY VAL|dock KEY VAL|icons look|shape|theme VAL|lock KEY VAL|dock-blur|widgets-blur on|off|gamebar opacity N|blur on|off|widgets-theme shadow|google|outline|widgets-adapt on|off|migrate|layout-put JSON|reset-pos")
     cmd = a[1]
     os.makedirs(DIR, exist_ok=True)
     lk = open(LOCK, "w")
@@ -292,6 +338,9 @@ def main(a):
         if not os.path.exists(CFG):
             save(c)
         print(json.dumps(c))
+        return
+    if cmd == "migrate":          # load() has done it
+        save(c)
         return
     if cmd == "widget":
         if len(a) < 4 or a[2] not in WIDGETS:
@@ -420,10 +469,6 @@ def main(a):
         c["fps"] = 0 if v <= 0 else max(20, min(240, v))
     elif cmd == "widgets-adapt":
         c["widgetAdapt"] = tobool(a[2] if len(a) > 2 else "on")
-    elif cmd == "xmas":
-        c["xmas"] = tobool(a[2] if len(a) > 2 else "on")
-    elif cmd == "auto-hide":
-        c["autoHide"] = tobool(a[2] if len(a) > 2 else "on")
     elif cmd == "geom":
         # geom ID X Y [SCALE] [W H]
         if len(a) < 5:
@@ -448,14 +493,36 @@ def main(a):
     elif cmd == "reset-widget":
         t = target(c, a[2] if len(a) > 2 else "")
         for k in GEOM:
-            if k not in ("style", "color", "font", "focus", "metric", "bars", "shape", "gap", "gain"):
+            if k not in ("style", "color", "font", "focus", "bars", "shape", "gap", "gain", "stack", "tint", "depth", "cities", "day", "title", "photo", "every"):
                 t.pop(k, None)
     elif cmd == "edit":
-        # edit on|off|toggle [TAB]: TAB (dock, dock-add, icons, widgets, quick, bar, visualizer) opens Edit mode on that tab
+        # edit on|off|toggle [TAB]: TAB (dock, dock-add, icons, widgets, visualizer, lock) opens Edit mode on that tab
         v = a[2] if len(a) > 2 else "toggle"
         c["editing"] = (not c.get("editing")) if v == "toggle" else tobool(v)
         tab = a[3] if len(a) > 3 else ""
-        c["editTab"] = tab if c["editing"] and tab in ("dock", "dock-add", "icons", "widgets", "quick", "bar", "visualizer") else ""
+        c["editTab"] = tab if c["editing"] and tab in ("dock", "dock-add", "icons", "widgets", "visualizer", "lock") else ""
+    elif cmd == "layout-put":
+        # layout-put JSON: all widgets as they were (undo and redo in Edit mode): {"clock": {...}, "widgets": {id: {...}}}
+        try:
+            j = json.loads(a[2] if len(a) > 2 else "")
+        except ValueError:
+            die("layout-put JSON")
+        ws = j.get("widgets") if isinstance(j.get("widgets"), dict) else {}
+        for w in WIDGETS + ["clock"]:
+            src = j.get("clock") if w == "clock" else ws.get(w)
+            src = src if isinstance(src, dict) else {}
+            dst = c["clock"] if w == "clock" else c["widgets"][w]
+            dst["enabled"] = src.get("enabled") is True
+            for k in GEOM:
+                if w == "clock" and k in ("style", "font"):
+                    if src.get(k) in CHOICES[k]:
+                        dst[k] = src[k]
+                    continue
+                v = clean_geom(w, k, src[k]) if k in src else None
+                if v is None:
+                    dst.pop(k, None)
+                else:
+                    dst[k] = v
     elif cmd == "reset-pos":
         for w in WIDGETS:
             for k in ("x", "y", "scale", "w", "h"):
@@ -475,7 +542,7 @@ def main(a):
         lock_conf(c)
     if cmd == "dock" and a[2] == "blur" or cmd in ("dock-blur", "widgets-blur") or (cmd == "gamebar" and a[2] == "blur"):
         dock_blur(c)
-    elif cmd not in ("pos", "geom", "wset", "edit", "reset-widget", "widgets-theme", "widgets-adapt", "xmas", "widgets-opacity", "widgets-fps", "dock-apps", "dock-pin", "dock-unpin", "gamebar", "icons"):
+    elif cmd not in ("layout-put", "pos", "geom", "wset", "edit", "reset-widget", "widgets-theme", "widgets-adapt", "widgets-opacity", "widgets-fps", "dock-apps", "dock-pin", "dock-unpin", "gamebar", "icons"):
         ensure_shell()
     elif cmd == "edit" and c["editing"]:
         ensure_shell()

@@ -13,7 +13,7 @@ PanelWindow {
     id: cb
     property bool open: false
     property real t: 0
-    Behavior on t { NumberAnimation { duration: cb.open ? (Look.lite ? 240 : 520) : 200; easing.type: Easing.Linear } }
+    Behavior on t { NumberAnimation { duration: cb.open ? (520) : 200; easing.type: Easing.Linear } }
     function ease(p) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 4) }
     readonly property real et: ease(t)
     onOpenChanged: {
@@ -29,7 +29,7 @@ PanelWindow {
         }
     }
 
-    NPal { id: pal; theme: "shell"; alpha: 0.9 }
+    NPal { id: pal; theme: "shell"; alpha: Look.panel; cardAlpha: Look.tiles }
     readonly property color fg: pal.fg
     readonly property color dim: pal.dim
     readonly property color acc: pal.primary
@@ -98,8 +98,12 @@ PanelWindow {
     function wipe() {
         if (!armed) { armed = true; disarm.restart(); return }
         armed = false
-        run(["wipe"]); items = []
+        run(["wipe"]); sweep = true; sweepT.interval = 330 + Math.min(8, shown.length) * 45; sweepT.restart()
     }
+
+    // V8.40: they leave one after another
+    property bool sweep: false
+    Timer { id: sweepT; onTriggered: { cb.items = []; cb.sweep = false } }
 
     // ---------- the window ----------
     visible: open || (t > 0.01 && !closeT.done)
@@ -132,7 +136,6 @@ PanelWindow {
         transformOrigin: Item.Bottom
         clip: true
         MouseArea { anchors.fill: parent }
-        Garland { z: 20; x: 30; y: 0; width: parent.width - 60; spacing: 34 }
 
         // ---- the head: your shape with the clipboard in it, the name, how many, the bin
         Item {
@@ -143,7 +146,7 @@ PanelWindow {
                 width: 44; height: 44
                 Blob { anchors.fill: parent; kind: Look.shape; color: pal.container
                     rotation: (1 - cb.et) * -90
-                    SlowSpin { turn: 360; period: 50000; running: cb.open && !Look.lite } }
+                    SlowSpin { turn: 360; period: 50000; running: cb.open } }
                 MIcon { anchors.centerIn: parent; size: 20; name: "content_paste"; glyph: String.fromCodePoint(0xF0192); color: pal.inkContainer }
             }
             Column {
@@ -221,8 +224,9 @@ PanelWindow {
         // ---- the list
         // the entries come in one after another when it opens
         property real ap: 1
-        NumberAnimation { id: appear; target: card; property: "ap"; from: 0; to: 1; duration: Look.lite ? 200 : 700 }
+        NumberAnimation { id: appear; target: card; property: "ap"; from: 0; to: 1; duration: 700 }
         ListView {
+            SmoothWheel { flick: list }
             id: list
             x: 12; y: chips.y + chips.height + 12
             width: parent.width - 24; height: parent.height - y - 12
@@ -242,8 +246,11 @@ PanelWindow {
                 readonly property real k: Math.max(0, Math.min(1, (card.ap - Math.min(index, 8) * 0.07) / 0.45))
                 width: list.width
                 height: img ? 150 : Math.min(96, Math.max(54, txt.implicitHeight + 28))
-                opacity: k
-                transform: Translate { y: (1 - row.k) * 24 }
+                property real go: 0
+                Connections { target: cb; function onSweepChanged() { if (cb.sweep && row.modelData.kind !== "pin") sweepA.start(); else { sweepA.stop(); row.go = 0 } } }
+                SequentialAnimation { id: sweepA; PauseAnimation { duration: Math.max(0, Math.min(8, Math.round((row.y - list.contentY) / 62))) * 45 } NumberAnimation { target: row; property: "go"; to: 1; duration: 300; easing.type: Easing.InCubic } }
+                opacity: k * (1 - go)
+                transform: Translate { y: (1 - row.k) * 24; x: row.go * (list.width + 30) }
                 Rectangle {
                     anchors.fill: parent
                     radius: Look.sq ? 0 : (row.sel ? 22 : 18)

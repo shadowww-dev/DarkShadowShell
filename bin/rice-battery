@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """rice-battery: battery info for the Battery widget, as JSON.
 
-  {"main": {"pct": 83, "status": "Discharging", "left": "3 h 12 min", "watts": 9.4} | null,
+  {"main": {"pct": 83, "status": "Discharging", "left": "3 h 12 min", "watts": 9.4, "health": 91, "cycles": 240} | null,
    "devices": [{"name": "G502", "kind": "mouse", "pct": 60}, ...]}
 
 main    = this computer's battery (laptops); several batteries are added up
 devices = wireless mice, keyboards, headsets, controllers (needs upower)
+  rice-battery menu [X [Y]]   open the battery menu under the bar (X: where the icon is, from the left; Y: from the top,
+                              for a bar on the side, or dock:SPACE)
 """
 import glob
 import json
 import os
 import shutil
 import subprocess
+import sys
+import time
 
 PS = "/sys/class/power_supply"
 
@@ -47,7 +51,7 @@ def main_battery():
         bats.append(d)
     if not bats:
         return None
-    full = now = power = 0.0
+    full = now = power = design = cycles = 0.0
     pcts, states = [], []
     for d in bats:
         en, ef = num(d + "/energy_now"), num(d + "/energy_full")
@@ -60,6 +64,8 @@ def main_battery():
         if en is not None and ef:
             now += en
             full += ef
+            design += num(d + "/energy_full_design") or num(d + "/charge_full_design") or 0
+        cycles = max(cycles, num(d + "/cycle_count") or 0)
         if pw:
             power += abs(pw)
         c = num(d + "/capacity")
@@ -87,7 +93,8 @@ def main_battery():
                         break
         except Exception:
             pass
-    return {"pct": max(0, min(100, pct)), "status": status, "left": left, "watts": round(power / 1e6, 1) if power else 0}
+    return {"pct": max(0, min(100, pct)), "status": status, "left": left, "watts": round(power / 1e6, 1) if power else 0,
+            "health": min(100, int(round(100 * full / design))) if design else 0, "cycles": int(cycles)}
 
 
 def devices():
@@ -125,4 +132,10 @@ def devices():
     return out[:4]
 
 
-print(json.dumps({"main": main_battery(), "devices": devices()}))
+if len(sys.argv) > 1 and sys.argv[1] == "menu":
+    cache = os.path.expanduser("~/.cache/rice")
+    os.makedirs(cache, exist_ok=True)
+    with open(cache + "/battery-open", "w") as f:
+        f.write("%.6f %s\n" % (time.time(), " ".join(sys.argv[2:4]) or "0"))
+else:
+    print(json.dumps({"main": main_battery(), "devices": devices()}))

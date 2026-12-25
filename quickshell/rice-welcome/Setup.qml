@@ -26,7 +26,7 @@ Item {
                                      "Everything else is in Settings. Search finds any setting by its name."]
     readonly property var docks: [{ k: "off", n: "No dock", d: "Just the launcher" }, { k: "floating", n: "Floating", d: "A rounded panel" },
                                   { k: "pills", n: "Pills", d: "Every app on its own tile" }]
-    readonly property var bars: [{ k: "dynamic", n: "Dynamic island" }, { k: "edge", n: "Edge" }, { k: "notch", n: "Notch" }, { k: "pills", n: "Pills" }]
+    readonly property var bars: [{ k: "flow", n: "Flow" }, { k: "dynamic", n: "Dynamic island" }, { k: "notch", n: "Notch" }, { k: "pills", n: "Pills" }]
 
     function run(cmd) {
         if (runner.running) queue.push(cmd)
@@ -269,8 +269,10 @@ Item {
                         Item {
                             anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
                             width: 300; height: 30
-                            Rectangle { // edge: a strip across
-                                visible: modelData.k === "edge"; anchors.fill: parent; anchors.topMargin: 4; anchors.bottomMargin: 4; radius: 4; color: Qt.rgba(1, 1, 1, 0.14) }
+                            Item { // flow: a strip along the edge, a card pours out of it
+                                visible: modelData.k === "flow"; anchors.fill: parent
+                                Rectangle { width: parent.width; height: 13; color: Qt.rgba(1, 1, 1, 0.16) }
+                                Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 13; width: 92; height: 16; bottomLeftRadius: 9; bottomRightRadius: 9; color: Qt.rgba(1, 1, 1, 0.16) } }
                             Rectangle { // notch: hangs from the top in the middle
                                 visible: modelData.k === "notch"; anchors.horizontalCenter: parent.horizontalCenter; y: 0; width: 120; height: 22; radius: 10; color: Qt.rgba(1, 1, 1, 0.18) }
                             Rectangle { // dynamic island: a pill in the middle

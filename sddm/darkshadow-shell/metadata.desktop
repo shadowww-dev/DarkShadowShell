@@ -1,11 +1,11 @@
 [SddmGreeterTheme]
-Name=DarkShadow's Shell
-Description=Material 3 login screen of DarkShadow's Shell: your wallpaper and its colors
+Name=DarkShadowShell Reimagined
+Description=Your wallpaper with the drawn clock behind the person in it, in the colors of the wallpaper (the shell's lock screen as a login screen)
 Author=shadowww-dev
 Copyright=(c) 2026 shadowww-dev, MIT
 License=MIT
 Type=sddm-theme
-Version=1.0
+Version=2.0
 Website=https://github.com/shadowww-dev/DarkShadowShell
 MainScript=Main.qml
 ConfigFile=theme.conf

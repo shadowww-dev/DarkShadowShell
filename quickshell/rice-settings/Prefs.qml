@@ -14,14 +14,12 @@ Singleton {
     // the window is on screen (shell.qml): what looks again every few seconds rests while Settings waits hidden
     property bool shown: true
     function setLang(v) { lang = v; save("lang", v) }
-    // the live pictures at the top of some pages (Home > Settings > Previews); off by default
-    property bool previews: false
     // how Settings moves (Settings > Motion): expressive = a little spring, standard = calm curves; speed 0.5 .. 2
+    property var win: null            // the Settings window: a page reads it from its first moment on (PageSlot.qml)
     property string motion: "expressive"
     property real motionSpeed: 1.0
     function setMotion(v) { motion = v; save("motion", v) }
     function setMotionSpeed(v) { motionSpeed = Math.max(0.5, Math.min(2, Math.round(v * 20) / 20)); save("motionSpeed", motionSpeed) }
-    function setPreviews(v) { previews = v; save("previews", v) }
     // Appearance > Fonts > Typography
     property real textScale: 1.0          // 0.85 .. 1.3
     property bool emphHeadings: false     // titles one step heavier
@@ -29,14 +27,14 @@ Singleton {
     function setTextScale(v) { textScale = Math.max(0.85, Math.min(1.3, Math.round(v * 20) / 20)); save("textScale", textScale) }
     function setEmphHeadings(v) { emphHeadings = v; save("emphHeadings", v) }
     function setRoundText(v) { roundText = v; save("roundText", v) }
-    // Appearance > Components
+    // how things look (the theme sets these)
     property bool switchIcons: true       // check / cross in the switch handle
     property real sliderThick: 1.0        // 0.6 .. 1.6 times the normal track
     property bool wavy: true              // progress shown as a wave (sliders while dragging, loaders, music)
     property int progressThick: 4         // 2 .. 8 px
     property string shape: "round"        // (older setting, kept for reading old files)
-    property real cornerScale: 1.0        // Appearance > Shapes > Corners: 0.3 .. 1.5 times the normal corners
-    property string accentShape: "verysunny"   // Appearance > Shapes: the shape of the avatar, the hero and highlights
+    property real cornerScale: 1.0        // 0.3 .. 1.5 times the normal corners
+    property string accentShape: "verysunny"   // the shape of the avatar, the hero and highlights
     property real bounce: 1.0             // Motion > Bounce: 0 = no overshoot, 2 = twice as bouncy
     function setCornerScale(v) { cornerScale = Math.max(0.3, Math.min(1.5, Math.round(v * 20) / 20)); save("cornerScale", cornerScale) }
     function setAccentShape(v) { accentShape = v; save("accentShape", v) }
@@ -78,7 +76,6 @@ Singleton {
                     const j = JSON.parse(text)
                     if (typeof j.lang === "string" && /^[a-zA-Z-]{2,6}$/.test(j.lang)) prefs.lang = j.lang
                     if (j.scroll !== undefined) prefs.scroll = Math.max(0.3, Math.min(3, Number(j.scroll)))
-                    if (j.previews !== undefined) prefs.previews = j.previews === true
                     if (j.motion === "standard" || j.motion === "expressive") prefs.motion = j.motion
                     if (j.motionSpeed !== undefined) prefs.motionSpeed = Math.max(0.5, Math.min(2, Number(j.motionSpeed)))
                     if (j.textScale !== undefined) prefs.textScale = Math.max(0.85, Math.min(1.3, Number(j.textScale)))

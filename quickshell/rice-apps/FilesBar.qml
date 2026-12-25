@@ -67,6 +67,7 @@ Item {
             return r
         }
         ListView {
+            SmoothWheel { flick: lv; horizontal: true }
             id: lv
             visible: !bar.editing
             anchors.fill: parent

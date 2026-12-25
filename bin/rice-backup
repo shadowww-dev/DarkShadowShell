@@ -142,7 +142,7 @@ def restore(path, before=True, out=True):
         with tarfile.open(path, "r:gz") as t:
             members = safe_members(t)
             # what is here now is kept first, so a restore can always be undone (a profile switch, V6.55, does not
-            # need it: rice-profile keeps the profile you leave)
+            # need it: whoever calls it kept one already)
             if before:
                 keep = save(DEFAULT_DIR, True)
                 os.replace(keep, os.path.join(DEFAULT_DIR, "before-restore-" + time.strftime("%Y-%m-%d-%H%M%S") + ".dsbackup"))

@@ -1,7 +1,7 @@
 /* ----------- 💫 https://github.com/JaKooLit 💫 -------- */
-/* swaync colors - wallust from waybar.css */
+/* swaync colors - from your wallpaper */
 
-@import '../../.config/waybar/colors.css';
+@import '../../.config/rice/colors.css';
 @import 'themes/control_center.css';
 @import 'themes/notifications.css';
 

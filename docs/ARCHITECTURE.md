@@ -8,14 +8,14 @@ everything, small programs in `bin/` that do the work and keep the settings, and
 
 | Folder | What is in it | Where it goes |
 | --- | --- | --- |
-| `quickshell/rice-desktop/` | the bar, the island, dock, widgets, launcher, menus, notifications, Infinite Desktop's view | `~/.config/quickshell/rice-desktop` |
+| `quickshell/rice-desktop/` | the bar, the island, dock, widgets, launcher, menus, notifications | `~/.config/quickshell/rice-desktop` |
 | `quickshell/rice-settings/` | the Settings app (`SUPER + U`), one `*Page.qml` per page | `~/.config/quickshell/rice-settings` |
 | `quickshell/rice-apps/` | Files, Photos, Music, Videos | `~/.config/quickshell/rice-apps` |
-| `quickshell/rice-lockscreen/`, `rice-welcome/`, `rice-scene/`, `hyprquickpaper/` | lock screen, first-run welcome, scenes, the old wallpaper picker | `~/.config/quickshell/…` |
+| `quickshell/rice-lockscreen/`, `rice-welcome/`, `hyprquickpaper/` | lock screen, first-run welcome, the old wallpaper picker | `~/.config/quickshell/…` |
 | `bin/` | about 100 scripts (bash and Python), all named `rice-*` and a few others | `~/.local/bin` |
-| `lua/` | the shell's Hyprland modules: keys, rules, Infinite Desktop, the guard | `~/.config/hypr` |
-| `config/` | configs of other programs: `hypr/hyprland.lua`, kitty, fish, btop, swaync, matugen, waybar … | `~/.config/<name>` |
-| `settings/` | default settings (`~/.config/rice/*.json`) for a fresh install | `~/.config/rice`, `~/.config/waybar` |
+| `lua/` | the shell's Hyprland modules: keys, rules, the guard | `~/.config/hypr` |
+| `config/` | configs of other programs: `hypr/hyprland.lua`, kitty, fish, btop, swaync, matugen … | `~/.config/<name>` |
+| `settings/` | default settings (`~/.config/rice/*.json`) for a fresh install | `~/.config/rice` |
 | `sddm/` | the login screen theme | `/usr/share/sddm/themes/darkshadow-shell` (via `rice-sddm`) |
 | `install/` | the installer's parts: `lib/ui.sh` (the TUI), `lib/distro.sh` (packages per distro), `gentoo.sh`, `lib/fixup.py`, `checksums.txt` | stays in the repo |
 | `community/` | the Explore themes (`index.json`, `themes/`, `previews/`, `add-theme.py`) | read from GitHub |
@@ -61,7 +61,7 @@ when it does not pass. Your own niri settings go in `~/.config/niri/user.kdl`.
 
 `shell.qml` starts everything; most parts are loaded only while they are on or open (`LazyLoader`, `LazyPanel`).
 Singletons hold what many parts share: `Look` (theme, blur, shadows, Minimal mode), `Player` (music), `Wm` (Hyprland
-or niri: workspaces, windows), `BarSvc`, `Vibe`, `Fonts`, `Icons`, `Tr` (translations from `lang/*.json`).
+or niri: workspaces, windows), `BarSvc`, `Fonts`, `Icons`, `Tr` (translations from `lang/*.json`).
 
 Two rules that kept the shell from crashing:
 - Never keep a Quickshell object (a `Toplevel`, a `DesktopEntry`) inside a JS object or array that outlives it.
@@ -81,7 +81,6 @@ Two rules that kept the shell from crashing:
 ```bash
 bash tests/security.sh && bash tests/dock.sh && bash tests/gentoo.sh && python3 tests/hotcorner.py
 bash tests/qml-syntax.sh          # needs qmllint (qt6-declarative)
-bash tests/infinite.sh            # needs lua 5.4
 shellcheck -x install.sh sync.sh install/lib/*.sh
 SHADOWS_ALLOW_ROOT=1 ./install.sh --yes --dry-run
 ```

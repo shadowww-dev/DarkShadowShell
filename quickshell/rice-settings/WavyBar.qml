@@ -1,7 +1,7 @@
 import QtQuick
 
 // A progress line in the Material 3 Expressive way: the done part is a moving wave, the rest a flat track.
-// The wave settles near 0 % and 100 % so it never wiggles past the ends. Settings > Appearance > Components.
+// The wave settles near 0 % and 100 % so it never wiggles past the ends.
 Item {
     id: wb
     property real value: 0.5            // 0 .. 1

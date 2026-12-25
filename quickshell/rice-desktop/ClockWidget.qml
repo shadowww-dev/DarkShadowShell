@@ -1,6 +1,9 @@
 import QtQuick
+import QtQuick.Effects
 
-// The clock of the desktop (V4.93: new, Material 3 Expressive). Three styles (Edit mode, the clock's style):
+// The clock of the desktop (V4.93: new, Material 3 Expressive). Its styles (Edit mode, the clock's style):
+//   pen, bubble, fine, rail, beads   V8.10: drawn digits (Digits.qml) of any height, which can stand behind the person
+//               in your wallpaper (Depth.qml)
 //   expressive  hours and minutes side by side, big and heavy, the hours in your theme's light tone, the minutes in
 //               white; the date under them
 //   stacked     the hours over the minutes, the date on a small pill
@@ -20,8 +23,20 @@ Item {
     property real fy: -1
     // the old styles map to the new ones
     readonly property string sty: ({ digital: "stacked", line: "expressive", cookie: "shape", pixel: "expressive" })[clockStyle] || clockStyle
-    readonly property int natW: sty === "shape" || sty === "analog" ? 290 : (sty === "stacked" ? 250 : 470)
-    readonly property int natH: sty === "shape" || sty === "analog" ? 290 : (sty === "stacked" ? 360 : 220)
+    readonly property bool drawn: ["pen", "bubble", "fine", "rail", "beads"].indexOf(sty) >= 0
+    // never moved: a place where the person covers only a little of it (Depth.qml)
+    readonly property var spot: wantCut ? Depth.place(natW / Math.max(1, bw), natH / Math.max(1, bh), dgt.boxes, bw, bh) : null
+    readonly property bool wantCut: drawn && behind && Depth.on
+    readonly property bool masked: wantCut && cutImg.status === Image.Ready
+    property bool stack: false
+    property real tall: 2
+    property string tint: "accent"
+    property bool behind: true                // the person in front of it
+    property real ox: 0                       // where it is on the screen, and how big (WidgetWindow)
+    property real oy: 0
+    property real osc: 1
+    readonly property int natW: drawn ? Math.ceil(dgt.implicitWidth) : sty === "shape" || sty === "analog" ? 290 : (sty === "stacked" ? 250 : 470)
+    readonly property int natH: drawn ? Math.ceil(dgt.implicitHeight) + 44 : sty === "shape" || sty === "analog" ? 290 : (sty === "stacked" ? 360 : 220)
     readonly property var fonts: ({ bebas: "Bebas Neue", orbitron: "Orbitron", outfit: "Outfit", grotesk: "Space Grotesk",
                                     unbounded: "Unbounded", shoulders: "Big Shoulders Display" })
     readonly property string fam: fonts[fontKey] !== undefined ? fonts[fontKey] : Fonts.family("number")
@@ -40,7 +55,7 @@ Item {
 
     // V4.95: once a minute, right when it turns (it woke every second, to change nothing 59 times out of 60);
     // the analog face moves its seconds dot every second, and only while you can see it
-    readonly property bool secs: sty === "analog" && !Look.lite
+    readonly property bool secs: sty === "analog"
     Timer {
         interval: ck.secs ? 1000 : Math.max(250, 60050 - ck.now.getSeconds() * 1000 - ck.now.getMilliseconds())
         running: true; repeat: true
@@ -72,6 +87,32 @@ Item {
         spacing: -px * 0.04
         Digit { ch: parent.txt.charAt(0); px: parent.px; color: parent.color }
         Digit { ch: parent.txt.charAt(1); px: parent.px; color: parent.color }
+    }
+
+    // ---- drawn digits, the date over them
+    Item {
+        anchors.fill: parent
+        visible: ck.drawn
+        Text { anchors.horizontalCenter: parent.horizontalCenter; text: ck.now.toLocaleDateString(Tr.loc, "dddd, d MMMM"); color: ck.ink
+            font.family: Fonts.main; font.pixelSize: 21; font.weight: Font.DemiBold; font.capitalization: Font.Capitalize }
+        Digits { id: dgt; y: 44; text: ck.hh + ck.mm; look: ck.sty === "pen" || !ck.drawn ? "line" : ck.sty; stack: ck.stack; tall: ck.tall; size: ck.stack ? 190 : 210
+            colA: ck.tint === "white" ? ck.ink : (ck.lightBg ? Qt.darker(ck.hand, 1.15) : ck.hand); colB: ck.tint === "full" ? colA : ck.ink
+            visible: !ck.masked; layer.enabled: ck.masked }
+        // behind the person: the digits are cut away where the person is (the same cutout as on the lock screen, laid
+        // exactly over the wallpaper), so nothing is drawn over the widgets around the clock
+        Item {
+            id: cutBox
+            y: 44; width: dgt.width; height: dgt.height
+            visible: false; clip: true; layer.enabled: ck.masked
+            Image {
+                id: cutImg
+                source: ck.wantCut ? "file://" + Depth.cut : ""
+                x: -ck.ox / ck.osc; y: -ck.oy / ck.osc - 44; width: ck.bw; height: ck.bh
+                transformOrigin: Item.TopLeft; scale: 1 / ck.osc
+                sourceSize.width: ck.bw; fillMode: Image.PreserveAspectCrop; asynchronous: true; mipmap: true
+            }
+        }
+        MultiEffect { visible: ck.masked; y: 44; width: dgt.width; height: dgt.height; source: dgt; maskEnabled: ck.masked; maskSource: cutBox; maskInverted: true; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
     }
 
     // ---- expressive
@@ -131,7 +172,7 @@ Item {
             width: 270; height: 270
             kind: "cookie"
             color: ck.pal ? ck.pal.shapeFill : "#334"
-            RotationAnimator on rotation { from: 0; to: 360; duration: 90000; loops: Animation.Infinite; running: ck.sty === "shape" && !Look.lite && !Look.sq && !Look.covered }
+            SlowSpin { period: 90000; running: ck.sty === "shape" && !Look.covered }
         }
         Column {
             anchors.centerIn: parent
@@ -187,14 +228,14 @@ Item {
                 color: ck.tone
                 x: an2.width / 2 - 7; y: an2.height / 2 - 66 + 7
                 transform: Rotation { origin.x: 7; origin.y: 59; angle: an2.hA
-                    Behavior on angle { enabled: !Look.lite; RotationAnimation { duration: 700; direction: RotationAnimation.Clockwise; easing.type: Easing.OutBack; easing.overshoot: 1.2 } } }
+                    Behavior on angle { RotationAnimation { duration: 700; direction: RotationAnimation.Clockwise; easing.type: Easing.OutBack; easing.overshoot: 1.2 } } }
             }
             Rectangle {   // minute
                 width: 9; height: 96; radius: Look.sq ? 0 : (4.5)
                 color: ck.ink
                 x: an2.width / 2 - 4.5; y: an2.height / 2 - 96 + 4.5
                 transform: Rotation { origin.x: 4.5; origin.y: 91.5; angle: an2.mA
-                    Behavior on angle { enabled: !Look.lite; RotationAnimation { duration: 700; direction: RotationAnimation.Clockwise; easing.type: Easing.OutBack; easing.overshoot: 1.2 } } }
+                    Behavior on angle { RotationAnimation { duration: 700; direction: RotationAnimation.Clockwise; easing.type: Easing.OutBack; easing.overshoot: 1.2 } } }
             }
             Rectangle {   // the middle
                 anchors.centerIn: parent

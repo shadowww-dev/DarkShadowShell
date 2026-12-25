@@ -3,8 +3,8 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// V6.11: the words of the song that plays, for everything that shows them (the music card of the bar, the Lyrics
-// widget, Vibe > Lyrics on the desktop). One lookup per song (rice-lyrics, LRCLIB), only while something shows
+// V6.11: the words of the song that plays, for everything that shows them (the music card of the bar, the Player
+// widget). One lookup per song (rice-lyrics, LRCLIB), only while something shows
 // them (LyricsUser), instead of one for each.
 // now: where the song is, in seconds, moving smoothly between the player's once-a-second answers, so a line can
 // fill word by word. cur: the line being sung (-1 before the first).

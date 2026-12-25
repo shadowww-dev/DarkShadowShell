@@ -46,6 +46,9 @@ CFG = DIR + "/hotcorner.json"
 CACHE = HOME + "/.cache/rice"
 OPEN_CMD = CACHE + "/hotcorner-open"
 AWAKE_PID = CACHE + "/awake.pid"
+# rice-sys becomes systemd-inhibit or elogind-inhibit (or plain sleep without both): V8.50, looking for "rice-sys" alone
+# said "off" the moment it was turned on
+AWAKE_CMD = ("rice-sys", "-inhibit", "infinity")
 REC_PID = CACHE + "/record.pid"
 REC_INFO = CACHE + "/record.json"
 HYPR = HOME + "/.config/hypr"
@@ -53,7 +56,7 @@ GAMING = HYPR + "/rice-gaming.lua"
 BLUR_LUA = HYPR + "/rice-hotcorner.lua"
 KEYS_LUA = HYPR + "/rice-keys.lua"
 HLUA = HYPR + "/hyprland.lua"
-WAYBAR_COLORS = HOME + "/.config/waybar/colors.css"
+ACCENT_CSS = HOME + "/.config/rice/colors.css"
 
 
 def xdg_dir(name, fallback):
@@ -150,10 +153,10 @@ def bg(cmd):
 def notify(title, body, icon="dialog-information"):
     if shutil.which("notify-send"):
         # resident: clicking it in the notification center does not remove it
-        bg(["notify-send", "-a", "DarkShadow's Shell", "-h", "boolean:resident:true", "-i", icon, title, body])
+        bg(["notify-send", "-a", "DarkShadowShell Reimagined", "-h", "boolean:resident:true", "-i", icon, title, body])
     else:
         bg(["busctl", "--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
-            "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "DarkShadow's Shell", "0", icon, title, body, "0", "0", "5000"])
+            "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "DarkShadowShell Reimagined", "0", icon, title, body, "0", "0", "5000"])
 
 
 # ---------------- settings ----------------
@@ -207,8 +210,10 @@ def alive(pidfile, want=""):
         pid = int(open(pidfile).read().strip())
         os.kill(pid, 0)
         # the process ended, the number was given to something else: never signal that
-        if want and want not in open("/proc/%d/cmdline" % pid).read():
-            return 0
+        if want:
+            cl = open("/proc/%d/cmdline" % pid).read()
+            if not any(w in cl for w in ((want,) if isinstance(want, str) else want)):
+                return 0
         return pid
     except Exception:
         return 0
@@ -216,7 +221,7 @@ def alive(pidfile, want=""):
 
 def accent():
     try:
-        m = re.search(r"@define-color\s+accent\s+(#[0-9a-fA-F]{6})", open(WAYBAR_COLORS).read())
+        m = re.search(r"@define-color\s+accent\s+(#[0-9a-fA-F]{6})", open(ACCENT_CSS).read())
         if m:
             return m.group(1)
     except Exception:
@@ -300,7 +305,7 @@ def state():
             pass
     out = {
         "schemes": schemes, "scheme": scheme,
-        "awake": bool(alive(AWAKE_PID, "rice-sys")), "recording": bool(rec), "rec_start": rec.get("start", 0),
+        "awake": bool(alive(AWAKE_PID, AWAKE_CMD)), "recording": bool(rec), "rec_start": rec.get("start", 0),
         "wifi": wifi_on(), "bluetooth": bt_on(), "dnd": dnd_on(), "gaming": gaming_on(), "mic_muted": mic_muted(),
         "recordings": recordings(), "rec_dir": REC_DIR, "walls": wl[0], "wall": wl[1], "shot_dir": SHOT_DIR, "accent": accent(), "tools": tools,
         "now": time.time(),
@@ -341,9 +346,15 @@ def apply_blur(c=None):
 
 
 def toggle_awake():
-    pid = alive(AWAKE_PID, "rice-sys")
+    pid = alive(AWAKE_PID, AWAKE_CMD)
     if pid:
-        os.kill(pid, signal.SIGTERM)
+        try:
+            os.killpg(pid, signal.SIGTERM)       # its own session: the inhibitor and the sleep under it
+        except OSError:
+            os.kill(pid, signal.SIGTERM)
+        # the ones older versions left running (they lost track of them)
+        subprocess.run(["pkill", "-u", str(os.getuid()), "-f", "inhibit .*--why=Keep Awake"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.remove(AWAKE_PID)
         notify("Keep Awake off", "Normal power management")
         return
@@ -894,7 +905,7 @@ def shot_take(mode):
 
 
 def gaming_toggle():
-    """gaming mode lives in rice-effects now (Settings > Services > Gaming mode has its options)"""
+    """gaming mode lives in rice-effects now (Settings > Gaming has its options)"""
     eff = HOME + "/.local/bin/rice-effects"
     if os.path.exists(eff):
         q([eff, "gaming", "toggle"], timeout=40)
@@ -905,7 +916,7 @@ def gaming_toggle():
 def gif_offer(f):
     """the notification after a recording, with a button that makes a GIF of it"""
     try:
-        r = subprocess.run(["notify-send", "-a", "DarkShadow's Shell", "-i", "media-record", "--action=gif=Make a GIF",
+        r = subprocess.run(["notify-send", "-a", "DarkShadowShell Reimagined", "-i", "media-record", "--action=gif=Make a GIF",
                             "--action=open=Show it", "--wait", "Recording saved", os.path.basename(f)],
                            capture_output=True, text=True, timeout=600)
     except Exception:

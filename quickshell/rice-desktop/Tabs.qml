@@ -1,0 +1,52 @@
+import QtQuick
+
+// V8.10: a row of tabs: icons, and the open one stretched into a pill with its name (the cards of the bar, Edit mode).
+Item {
+    id: ts
+    property var tabs: []                    // [[icon, name], ...]
+    property int at: 0
+    property color acc: "#9ec9bd"
+    property color ink: "#10201c"
+    property color chip: "#2a2c30"
+    property color dim: "#A9ADB2"
+    property bool moves: true
+    property real small: 46
+    property int over: -1
+    signal picked(int i)
+    height: 38
+    readonly property real big: width - (tabs.length - 1) * (small + 6)
+    // V8.40: one number moves and everything follows from it, so the pill, the names and the icons never pass through each other
+    property real ap: at
+    Behavior on ap { enabled: ts.moves; NumberAnimation { duration: 400; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+    clip: true
+    Repeater {
+        model: ts.tabs
+        delegate: Item {
+            id: tb
+            required property var modelData
+            required property int index
+            readonly property real k: Math.max(0, 1 - Math.abs(index - ts.ap))      // how much it is the open one
+            x: index * (ts.small + 6) + (ts.big - ts.small) * Math.max(0, Math.min(1, index - ts.ap))
+            width: ts.small + (ts.big - ts.small) * k; height: ts.height
+            Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : height / 2; color: ts.chip; opacity: ts.over === tb.index ? 1 : 0.7; Behavior on opacity { NumberAnimation { duration: 180 } } }
+        }
+    }
+    Rectangle { height: parent.height; radius: Look.sq ? 0 : height / 2; color: ts.acc; x: ts.ap * (ts.small + 6); width: ts.big }
+    Repeater {
+        model: ts.tabs
+        delegate: Item {
+            id: tn
+            required property var modelData
+            required property int index
+            readonly property real k: Math.max(0, 1 - Math.abs(index - ts.ap))
+            x: index * (ts.small + 6) + (ts.big - ts.small) * Math.max(0, Math.min(1, index - ts.ap))
+            width: ts.small + (ts.big - ts.small) * k; height: ts.height; clip: k > 0.02 && k < 0.98
+            Item {
+                anchors.centerIn: parent; height: parent.height; width: 19 + (8 + nm.implicitWidth) * tn.k
+                MIcon { anchors.verticalCenter: parent.verticalCenter; size: 19; name: tn.modelData[0]; glyph: ""; color: tn.k > 0.5 ? ts.ink : ts.dim }
+                Text { id: nm; x: 27; opacity: Math.max(0, tn.k * 2 - 1); visible: opacity > 0; anchors.verticalCenter: parent.verticalCenter; text: tn.modelData[1]; color: ts.ink; font.family: Fonts.main; font.pixelSize: 14; font.weight: Font.DemiBold }
+            }
+            MouseArea { id: tbm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onContainsMouseChanged: ts.over = containsMouse ? tn.index : (ts.over === tn.index ? -1 : ts.over); onClicked: { Sfx.play("click"); ts.picked(tn.index) } }
+        }
+    }
+}

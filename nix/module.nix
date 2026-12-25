@@ -3,7 +3,6 @@
 #
 #   imports = [ /path/to/shadows-shell/nix/module.nix ];      (or the flake: inputs.shadows-shell.nixosModules.default)
 #   programs.shadows-shell.user = "shadow";                   your user (login screen wallpaper follows it)
-#   programs.shadows-shell.inputGroup = false;                the default is true (Infinite Desktop: the push at the edge); false keeps it off
 #
 # Options (all optional): enable (true), user (null), niri (true), extras (true: live wallpapers, video previews),
 # sddm (false: the shell's login screen; it follows your wallpaper when user is set).
@@ -14,6 +13,25 @@ let
   # the packages that exist in this nixpkgs (older or newer ones rename or drop some)
   have = names: lib.filter (p: p != null) (map (n: lib.attrByPath (lib.splitString "." n) null pkgs) names);
   wallpaperDaemon = if pkgs ? awww then [ pkgs.awww ] else have [ "swww" ];
+  # Quickshell with Qt Multimedia next to it (the sounds, the Player, the live login wallpaper): nixpkgs builds it without.
+  # Only a small wrapper around the package, so nothing is compiled
+  qt = pkgs.qt6;
+  quickshell = pkgs.symlinkJoin {
+    name = "quickshell-darkshadow";
+    paths = [ pkgs.quickshell ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    postBuild = ''
+      for b in $out/bin/*; do
+        [ -L "$b" ] || continue
+        t="$(readlink -f "$b")"
+        rm "$b"
+        makeWrapper "$t" "$b" --inherit-argv0 \
+          --prefix NIXPKGS_QT6_QML_IMPORT_PATH : "${qt.qtmultimedia}/${qt.qtbase.qtQmlPrefix}" \
+          --prefix QML2_IMPORT_PATH : "${qt.qtmultimedia}/${qt.qtbase.qtQmlPrefix}" \
+          --prefix QT_PLUGIN_PATH : "${qt.qtmultimedia}/${qt.qtbase.qtPluginPrefix}"
+      done
+    '';
+  };
 in
 {
   options.programs.shadows-shell = {
@@ -27,16 +45,6 @@ in
       default = null;
       example = "shadow";
       description = "Your user name (the login screen follows its wallpaper and colors).";
-    };
-    inputGroup = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-      description = ''
-        Put the user in the "input" group, so Infinite Desktop can read the keyboard and the mouse directly. Hyprland
-        0.56+ moves the canvas with the pointer without it; this is for the push at the edge (SUPER + drag a window
-        against it), and for the whole mouse on 0.55. That is a real permission: every program the user runs can then
-        read every keyboard on this machine. Off by default; everything else in the shell works without it.
-      '';
     };
     niri = lib.mkOption {
       type = lib.types.bool;
@@ -59,13 +67,13 @@ in
     {
       programs.hyprland.enable = lib.mkDefault true;
 
-      environment.systemPackages = wallpaperDaemon ++ have [
-        "waybar" "swaynotificationcenter" "hyprlock" "hypridle" "hyprsunset" "hyprpolkitagent"
-        "quickshell" "matugen" "imagemagick" "kitty" "fish" "fastfetch"
+      environment.systemPackages = wallpaperDaemon ++ lib.optional (pkgs ? quickshell) quickshell ++ have [
+        "hyprlock" "hypridle" "hyprsunset" "hyprpolkitagent"
+        "matugen" "imagemagick" "kitty" "fish" "fastfetch"
         "cava" "curl" "jq" "python3" "playerctl" "brightnessctl" "pamixer" "zenity"
-        "wf-recorder" "grim" "slurp" "wl-clipboard" "libnotify" "xdg-user-dirs"
-        "pavucontrol" "gnome-calendar" "upower" "nautilus" "btop" "peaclock"
-        "papirus-icon-theme" "bibata-cursors"
+        "wf-recorder" "grim" "slurp" "wl-clipboard" "cliphist" "wtype" "libnotify" "xdg-user-dirs" "xdg-utils" "pciutils"
+        "pavucontrol" "gnome-calendar" "upower" "nautilus"
+        "papirus-icon-theme" "adwaita-icon-theme" "adw-gtk3" "bibata-cursors"
       ] ++ lib.optionals cfg.extras (have [ "ffmpeg" "mpvpaper" ]);
 
       fonts.packages = have [ "nerd-fonts.jetbrains-mono" "nerd-fonts.symbols-only" "inter" "rubik" ];
@@ -77,6 +85,9 @@ in
 
       # battery and device charge for the Battery widget
       services.upower.enable = lib.mkDefault true;
+      # USB sticks and other disks in the Files app
+      services.udisks2.enable = lib.mkDefault true;
+      services.gvfs.enable = lib.mkDefault true;
 
       # power modes in the notification center (Power saver, Balanced, Performance).
       # Turned off automatically when you use TLP or auto-cpufreq, which do the same job.
@@ -89,18 +100,13 @@ in
       security.pam.services.hyprlock = { };
     }
 
-    # Infinite Desktop reads the mouse and the keyboard (SUPER + ALT + mouse): your user in the input group
-    (lib.mkIf (cfg.inputGroup && cfg.user != null) {
-      users.users.${cfg.user}.extraGroups = [ "input" ];
-    })
-
     # the login screen: the theme is in the Nix store; its wallpaper, colors and font are in /var/lib, written by
     # rice-sddm sync (your user owns that folder; SDDM only reads it)
     (lib.mkIf cfg.sddm (let
       theme = pkgs.runCommand "darkshadow-shell-sddm-theme" { } ''
         d=$out/share/sddm/themes/darkshadow-shell
         mkdir -p $d
-        cp ${../sddm/darkshadow-shell}/*.qml ${../sddm/darkshadow-shell}/metadata.desktop ${../sddm/darkshadow-shell}/theme.conf $d/
+        cp ${../sddm/darkshadow-shell}/*.qml ${../sddm/darkshadow-shell}/*.js ${../sddm/darkshadow-shell}/metadata.desktop ${../sddm/darkshadow-shell}/theme.conf $d/
         ln -s /var/lib/darkshadow-shell-sddm/theme.conf.user $d/theme.conf.user
       '';
     in {
@@ -110,6 +116,8 @@ in
         theme = "darkshadow-shell";
       } // lib.optionalAttrs (pkgs ? kdePackages && pkgs.kdePackages ? sddm) {
         package = lib.mkDefault pkgs.kdePackages.sddm;
+        # a live (video) wallpaper on the login screen
+        extraPackages = [ pkgs.kdePackages.qtmultimedia pkgs.kdePackages.qtsvg ];
       };
       environment.systemPackages = [ theme ];
       systemd.tmpfiles.rules = lib.optional (cfg.user != null) "d /var/lib/darkshadow-shell-sddm 0755 ${cfg.user} - -";

@@ -17,7 +17,7 @@ with what you did and what happened. A screenshot or a short video helps a lot.
 - **Run the checks** before you push (CI runs them too):
   ```bash
   bash tests/security.sh && bash tests/dock.sh && bash tests/gentoo.sh && python3 tests/hotcorner.py
-  bash tests/qml-syntax.sh && bash tests/infinite.sh
+  bash tests/qml-syntax.sh && bash tests/qml-names.sh
   shellcheck -x install.sh sync.sh install/lib/*.sh
   ```
 - **Say how you tested it**: on which distro, Hyprland or niri, and what you could not test.

@@ -1,244 +1,167 @@
 import Quickshell
-import Quickshell.Io
 import QtQuick
 
-// The small cards the bar's own modules open under them (Bar layout > Music, Weather, System, Date):
-//   music     the song, its lyrics, the progress and the buttons (MusicPop.qml)
-//   weather   now, how it feels, high / low and the next hours (rice-weather json)
-//   system    CPU, RAM, disk and swap, each in a tile with the numbers; CPU and RAM with a graph of the last two
-//             minutes (V6.55), disk and swap with a bar (rice-stats)
-//   calendar  the month, this week with today, your to-do tasks (rice-todo) and how long the computer is up
-// It grows out of the bar under the module and closes with Esc, a click outside or the same module again.
+// The cards that pour out of the bar under its modules (Settings > Bar > Modules: Music, Weather, System, Date). V8.10: each
+// has a row of tabs at the top (the open one stretches into a pill with its name) and its pages slide beside each other
+// (CardLeaf.qml). V8.40: another module nearby: the card glides there and what is in it slides over; far away: it goes back into
+// the bar and pours out over there:
+//   music     the player, the whole lyrics, the volume of every app, the visualizer (CardMusic.qml)
+//   weather   today, the next days, the sun and the moon (CardWeather.qml)
+//   system    now, the last two minutes, what works the most (CardSystem.qml)
+//   calendar  the month, the holidays, the year (CardCalendar.qml)
+//   sound, bluetooth, wifi, battery, power   what were menus of their own until V8.20 (CardSound.qml ...)
+// hug (the Flow bar): the card is one piece with the bar, joined by two soft inward corners; else it floats below it.
+// It closes with Esc, a click outside or the same module again.
 Item {
-    id: bp
+    id: pop
     property var pal: null
     property string kind: ""
     property real ax: 0
     property bool down: true
     property real areaW: 1920
     property bool open: false
+    property bool hug: false
+    property color hugFill: "#141414"
     property var wx: null                       // the weather (the bar fetches it)
     property var st: ({})                       // the numbers (the bar reads them)
-    property var sink: null                     // the speakers (the music card's volume)
-    function toggle(k, x) { if (open && kind === k) { open = false; return } kind = k; ax = x; open = true; if (k === "calendar") { todoProc.running = true; upProc.running = true; now = new Date() } }
-    function close() { open = false }
+    property var sink: null                     // the speakers
+    property Item keys: null                    // takes the keyboard back after a text field (Esc closes the card)
+    function grab() { if (keys) keys.forceActiveFocus() }
+    // the tab every card was left on
+    property var tabs: ({})
+    function setTab(k, i) { const t = Object.assign({}, tabs); t[k] = i; tabs = t }
+    property var memo: ({})                     // what a card asked for the last time, so it is there at once the next time
+    readonly property var pages: ({
+        music: [["graphic_eq", Tr.t("Player")], ["lyrics", Tr.t("Lyrics")], ["tune", Tr.t("Apps")], ["equalizer", Tr.t("Sound")]],
+        system: [["speed", Tr.t("Now")], ["monitoring", Tr.t("Graphs")], ["list", Tr.t("Processes")]],
+        calendar: [["calendar_month", Tr.t("Month")], ["celebration", Tr.t("Holidays")], ["calendar_view_month", Tr.t("Year")]],
+        weather: [["partly_cloudy_day", Tr.t("Today")], ["date_range", Tr.t("Days")], ["wb_twilight", Tr.t("Sun and moon")]],
+        sound: [["volume_up", Tr.t("Volume")], ["speaker", Tr.t("Devices")], ["tune", Tr.t("Apps")]],
+        bluetooth: [["bluetooth", Tr.t("My devices")], ["bluetooth_searching", Tr.t("Nearby")]],
+        wifi: [["wifi", Tr.t("Networks")], ["monitoring", Tr.t("Details")]],
+        battery: [["battery_full", Tr.t("Battery")], ["bolt", Tr.t("Power")], ["mouse", Tr.t("Devices")]],
+        power: []
+    })
+    function cardW(k) { return k === "music" ? 420 : (k === "system" || k === "bluetooth" || k === "wifi" ? 400 : (k === "sound" ? 390 : 372)) }
 
-    // the module it grows out of: its width on the bar and the bar's height (the card starts as that pill)
+    // the two that take turns
+    property Item leaf: la
+    readonly property int glide: 420
+    property var later: null                    // [kind, x, fromW]: it folds first and opens there
+    function toggle(k, x) {
+        if (open && (later ? later[0] : kind) === k) { close(); return }
+        if (open && t > 0.25) {
+            if (Math.abs(x - ax) > areaW * 0.4) { later = [k, x, fromW]; fold.restart(); return }
+            // the next one comes in from the side it is on
+            const dir = x >= ax ? 1 : -1, was = leaf, next = leaf === la ? lb : la
+            next.kind = k; next.put(dir)
+            leaf = next; kind = k; ax = x
+            was.slide(-dir); next.slide(0)
+            return
+        }
+        start(k, x)
+    }
+    function start(k, x) {
+        const other = leaf === la ? lb : la
+        other.put(1); other.kind = ""
+        leaf.put(0); leaf.kind = k; kind = k
+        moving = false; ax = x; moving = true
+        if (open) { tAnim.stop(); t = 0; tAnim.to = 1; tAnim.duration = 480; tAnim.start() } else open = true
+    }
+    function close() { later = null; fold.stop(); open = false }
+    SequentialAnimation {
+        id: fold
+        ScriptAction { script: tAnim.stop() }
+        NumberAnimation { target: pop; property: "t"; to: 0.02; duration: 170; easing.type: Easing.InQuad }
+        ScriptAction { script: { const l = pop.later; pop.later = null; if (l && pop.open) { pop.fromW = l[2]; pop.start(l[0], l[1]) } } }
+    }
+
+    // the module it grows out of: its width on the bar and the bar's height
     property real fromW: 60
     property real barH: 38
-    // t: 0 closed .. 1 open. Like the Dynamic island: the module's pill stretches out of the bar into the card
-    // (a soft overshoot), the corners round off, and the content comes in once there is room for it
     property real t: 0
-    onOpenChanged: { tAnim.stop(); tAnim.to = open ? 1 : 0; tAnim.duration = open ? (Look.lite ? 260 : 560) : (Look.lite ? 150 : 260)
-        tAnim.easing.type = open ? Easing.OutBack : Easing.InCubic; tAnim.start() }
-    NumberAnimation { id: tAnim; target: bp; property: "t"; easing.overshoot: 0.9 }
-    // a new card while one is open (another module): the content cross-fades
-    onKindChanged: { swap.restart() }
-    property real cf: 1
-    SequentialAnimation { id: swap; NumberAnimation { target: bp; property: "cf"; to: 0; duration: 70 } NumberAnimation { target: bp; property: "cf"; to: 1; duration: 220; easing.type: Easing.OutCubic } }
+    onOpenChanged: { tAnim.stop(); tAnim.to = open ? 1 : 0; tAnim.duration = open ? 480 : 240; tAnim.start() }
+    NumberAnimation { id: tAnim; target: pop; property: "t"; easing.type: Easing.Linear }
     visible: t > 0.01
-    width: kind === "music" ? 412 : 330
-    Behavior on width { enabled: bp.t > 0.98; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-    height: (kind === "weather" ? wxCol.implicitHeight : (kind === "system" ? 228 : (kind === "music" ? musicCol.implicitHeight : calCol.implicitHeight))) + 28
-    Behavior on height { enabled: bp.t > 0.98; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-    x: Math.max(8, Math.min(areaW - width - 8, ax - width / 2))
+    // it pours: first down out of the module, then out to both sides, and it settles with a little give
+    function back(x, s) { const p = Math.max(0, Math.min(1, x)) - 1; return 1 + (s + 1) * p * p * p + s * p * p }
+    readonly property bool pours: open && !fold.running
+    readonly property real kh: pours ? back(t / 0.85, 0.9) : t * t
+    readonly property real kw: pours ? back((t - 0.1) / 0.9, 0.55) : Math.pow(t, 1.4)
+    readonly property real k1: Math.max(0, Math.min(1, t))
+
+    readonly property int pad: 16
+    readonly property int tabH: leaf.tabH
+    width: cardW(kind)
+    Behavior on width { enabled: pop.t > 0.5; NumberAnimation { duration: pop.glide; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+    height: leaf.want
+    Behavior on height { enabled: pop.t > 0.5; NumberAnimation { duration: pop.glide; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+    // near a side of the screen a card of the Flow bar goes right to it (a narrow arch was left between its corner and
+    // the bar's): that side has no corner of its own, and the screen's rounding goes on under the card
+    property bool moving: true
+    property real gx: ax                        // where it is on its way to
+    Behavior on gx { enabled: pop.moving && pop.t > 0.25; NumberAnimation { duration: pop.glide; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+    function pull(d) { return d < 46 ? 0 : (d < 92 ? (d - 46) * 2 : d) }
+    readonly property real wantX: {
+        const l = gx - width / 2, r = areaW - width - l
+        if (!hug) return Math.max(8, Math.min(areaW - width - 8, l))
+        return l <= r ? pull(l) : areaW - width - pull(r)
+    }
+    x: wantX
+    // how close the shape has come to that side while it pours out (0 .. 1)
+    readonly property real nearL: hug && t > 0.01 ? Math.max(0, 1 - Math.max(0, x + shape.x) / 24) : 0
+    readonly property real nearR: hug && t > 0.01 ? Math.max(0, 1 - Math.max(0, areaW - x - shape.x - shape.width) / 24) : 0
     readonly property color fg: pal ? pal.fg : "#ECEDEE"
     readonly property color dim: pal ? pal.dim : "#A9ADB2"
     readonly property color acc: pal ? pal.primary : "#9ec9bd"
+    readonly property color ink: pal ? pal.inkPrimary : "#10201c"
     readonly property color chip: pal ? pal.card : "#2a2c30"
-
+    readonly property color cont: pal ? pal.container : "#333333"
+    readonly property color inkCont: pal ? pal.inkContainer : "#ffffff"
     function gb(v) { return v === undefined ? "?" : (v >= 100 ? Math.round(v) : Number(v).toFixed(1)) }
-    readonly property var sys: [
-        { n: "CPU", icon: "memory", g: 0xF035B, v: st.cpu || 0, d: st.temp ? st.temp + "°C" : "" },
-        { n: "RAM", icon: "memory_alt", g: 0xF061A, v: st.ram || 0, d: gb(st.ramu) + " / " + gb(st.ramt) + " GB" },
-        { n: Tr.t("Disk"), icon: "hard_drive", g: 0xF02CA, v: st.disk || 0, d: gb(st.disku) + " / " + gb(st.diskt) + " GB" },
-        { n: "Swap", icon: "swap_horiz", g: 0xF04E1, v: st.swap || 0, d: st.swapt ? gb(st.swapu) + " / " + gb(st.swapt) + " GB" : Tr.t("Off") }
-    ]
-    property var now: new Date()
-    property var todos: []
-    property string up: ""
-    readonly property var week: {
-        const o = [], n = now, mon = new Date(n.getFullYear(), n.getMonth(), n.getDate() - ((n.getDay() + 6) % 7))
-        for (let i = 0; i < 7; i++) o.push(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i))
-        return o
-    }
 
-    // the shape: from the module's pill on the bar (k = 0) to the whole card (k = 1)
-    readonly property real k: Math.max(0, t)
-    readonly property real k1: Math.min(1, k)
-    readonly property real pillH: Math.max(24, barH - 10)
+    property real edgeAt: NaN                   // beside a side bar: it grows out of here (within the card)
+    readonly property real cx: isNaN(edgeAt) ? gx - x : edgeAt
+    readonly property real w: Math.max(20, fromW + (width - fromW) * kw)
+    readonly property real h: Math.max(0, height * kh)
     Item {
         id: shape
-        readonly property real cx: bp.ax - bp.x
-        width: bp.fromW + (bp.width - bp.fromW) * bp.k
-        height: bp.pillH + (bp.height - bp.pillH) * bp.k
-        x: cx + (bp.width / 2 - cx) * bp.k1 - width / 2
-        // it starts on the bar, over the module, and drops into place
-        readonly property real y0: bp.down ? -8 - bp.barH / 2 - bp.pillH / 2 : bp.height + 8 + bp.barH / 2 - bp.pillH / 2
-        y: bp.down ? y0 * (1 - bp.k) : y0 + (bp.height - height - y0) * bp.k
-        opacity: Math.min(1, bp.t * 3)
-        clip: true
-        Shadow { anchors.fill: bg; radius: Look.sq ? 0 : (bg.radius); on: Look.shadows && Look.shadowPanels; size: Look.shadowSize * 0.8; strength: Look.shadowStrength * bp.k1 }
-        Rectangle { id: bg; anchors.fill: parent; radius: Look.sq ? 0 : (Math.min(height / 2, 24 + (1 - bp.k1) * 30)); color: bp.pal ? bp.pal.surface : "#141414"; border.width: 1; border.color: bp.pal ? bp.pal.line : Qt.rgba(1, 1, 1, 0.06) }
-        MouseArea { anchors.fill: parent }        // clicks inside do not fall through to the desktop
-        // the content stays where it belongs while the shape opens over it
-        Item {
-            id: cont
-            x: -shape.x; y: -shape.y
-            width: bp.width; height: bp.height
-            opacity: Math.max(0, (bp.k1 - 0.45) / 0.55) * bp.cf
-            transform: Translate { y: (1 - bp.k1) * (bp.down ? -14 : 14) }
-
-    // ---------- music ----------
-    MusicPop {
-        id: musicCol
-        visible: bp.kind === "music"
-        x: 16; y: 14; width: parent.width - 32
-        bp: bp
-        sink: bp.sink
-    }
-
-    // ---------- weather ----------
-    Column {
-        id: wxCol
-        visible: bp.kind === "weather"
-        x: 14; y: 14; width: parent.width - 28; spacing: 10
-        Item {
-            width: parent.width; height: 92
-            Column {
-                x: 6; y: 2; spacing: 0
-                Row { spacing: 4
-                    MIcon { anchors.verticalCenter: parent.verticalCenter; size: 14; name: "location_on"; glyph: String.fromCodePoint(0xF034E); color: bp.acc }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: bp.wx ? bp.wx.place : Tr.t("Looking outside..."); color: bp.dim; font.family: Fonts.main; font.pixelSize: 12 } }
-                Row { spacing: 2
-                    Text { text: bp.wx ? String(bp.wx.temp) : "--"; color: bp.fg; font.family: Fonts.numbers; font.pixelSize: 46; font.weight: Font.Medium }
-                    Text { y: 8; text: "°" + (bp.wx ? bp.wx.unit : ""); color: bp.dim; font.family: Fonts.numbers; font.pixelSize: 18 } }
-                Text { text: bp.wx ? bp.wx.cond + " · " + Tr.t("Feels") + " " + bp.wx.feels + "°" : ""; color: bp.dim; font.family: Fonts.main; font.pixelSize: 11 }
-            }
-            Item {
-                width: 78; height: 78; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                Blob { anchors.fill: parent; kind: Look.shape; color: bp.pal ? bp.pal.container : "#333"
-                    SlowSpin { turn: 360; period: 46000; running: bp.open && !Look.lite } }
-                WxIcon { anchors.centerIn: parent; size: 38; cond: bp.wx ? bp.wx.cond : ""; color: bp.pal ? bp.pal.inkContainer : "white"
-                    night: { const h = new Date().getHours(); return h < 6 || h >= 19 } }
-            }
-        }
-        Row {
-            spacing: 6
-            Repeater {
-                model: [["arrow_upward", 0xF005D, bp.wx ? bp.wx.hi + "°" : "--"], ["arrow_downward", 0xF0045, bp.wx ? bp.wx.lo + "°" : "--"],
-                        ["humidity_percentage", 0xF058E, bp.wx ? bp.wx.hum + "%" : "--"], ["air", 0xF059D, bp.wx ? bp.wx.wind + (bp.wx.unit === "F" ? " mph" : " km/h") : "--"]]
-                delegate: Rectangle {
-                    width: (wxCol.width - 18) / 4; height: 30; radius: Look.sq ? 0 : (15); color: bp.chip
-                    Row { anchors.centerIn: parent; spacing: 3
-                        MIcon { anchors.verticalCenter: parent.verticalCenter; size: 13; name: modelData[0]; glyph: String.fromCodePoint(modelData[1]); color: bp.acc }
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: modelData[2]; color: bp.fg; font.family: Fonts.main; font.pixelSize: 11 } }
-                }
-            }
-        }
-        Row {
-            id: wxh
-            spacing: 6
-            readonly property var list: bp.wx && bp.wx.hours ? bp.wx.hours : []
-            Repeater {
-                model: wxh.list
-                delegate: Rectangle {
-                    width: (wxCol.width - 6 * Math.max(0, wxh.list.length - 1)) / Math.max(1, wxh.list.length); height: 66; radius: Look.sq ? 0 : (18)
-                    color: index === 0 ? bp.pal.container : bp.chip
-                    Column { anchors.centerIn: parent; spacing: 2
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: (modelData.h < 10 ? "0" : "") + modelData.h + ":00"; color: bp.dim; font.family: Fonts.main; font.pixelSize: 10 }
-                        WxIcon { anchors.horizontalCenter: parent.horizontalCenter; size: 18; cond: modelData.c; night: modelData.h < 6 || modelData.h >= 19; color: bp.acc }
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.t + "°"; color: bp.fg; font.family: Fonts.numbers; font.pixelSize: 13; font.weight: Font.DemiBold } }
-                }
-            }
-        }
-    }
-
-    // ---------- system ----------
-    Grid {
-        visible: bp.kind === "system"
-        x: 14; y: 14; width: parent.width - 28; height: 228
-        columns: 2; spacing: 8
-        Repeater {
-            model: 4          // fixed: the tiles stay, their numbers change (bp.sys rebuilt them every reading)
-            delegate: Rectangle {
-                readonly property var md: bp.sys[index]
-                width: (bp.width - 28 - 8) / 2; height: (228 - 8) / 2
-                radius: Look.sq ? 0 : (20); color: bp.chip
-                MIcon { x: 14; y: 12; size: 18; name: md.icon; glyph: String.fromCodePoint(md.g); color: bp.acc }
-                Text { anchors.right: parent.right; anchors.rightMargin: 14; y: 9; text: md.v + "%"; color: bp.fg; font.family: Fonts.numbers; font.pixelSize: 19; font.weight: Font.DemiBold }
-                Column { x: 14; y: 42; width: parent.width - 28; spacing: 1
-                    Text { text: md.n; color: bp.fg; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.DemiBold }
-                    Text { width: parent.width; elide: Text.ElideRight; text: md.d; color: bp.dim; font.family: Fonts.main; font.pixelSize: 10 } }
-                // V6.55: CPU and RAM show the last two minutes as a graph; disk and swap keep their bar
-                Sparkline {
-                    visible: index < 2
-                    x: 14; width: parent.width - 28; height: 26
-                    anchors.bottom: parent.bottom; anchors.bottomMargin: 10
-                    values: index === 0 ? Stats.hist.cpu : Stats.hist.ram
-                    color: md.v >= 90 ? "#e06c75" : bp.acc
-                }
-                Rectangle {
-                    visible: index >= 2
-                    x: 14; width: parent.width - 28; height: 6; radius: Look.sq ? 0 : (3)
-                    anchors.bottom: parent.bottom; anchors.bottomMargin: 13
-                    color: Qt.rgba(bp.acc.r, bp.acc.g, bp.acc.b, 0.2)
-                    Rectangle { width: Math.max(6, parent.width * Math.min(1, md.v / 100)); height: 6; radius: Look.sq ? 0 : (3); color: md.v >= 90 ? "#e06c75" : bp.acc
-                        Behavior on width { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } } }
-                }
-            }
-        }
-    }
-
-    // ---------- calendar ----------
-    Process { id: todoProc; command: [Quickshell.env("HOME") + "/.local/bin/rice-todo", "list"]
-        stdout: StdioCollector { onStreamFinished: { try { bp.todos = JSON.parse(text).filter(function(x) { return !x.done }) } catch (e) { bp.todos = [] } } } }
-    Process { id: upProc; command: ["cat", "/proc/uptime"]
-        stdout: StdioCollector { onStreamFinished: {
-            const s = Math.floor(parseFloat(text.split(" ")[0]) || 0), d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60
-            bp.up = (d > 0 ? d + "d " : "") + (d > 0 || h > 0 ? h + "h " : "") + m + "m" } } }
-    Column {
-        id: calCol
-        visible: bp.kind === "calendar"
-        x: 14; y: 14; width: parent.width - 28; spacing: 10
-        Text { x: 6; text: Qt.locale().standaloneMonthName(bp.now.getMonth()) + " " + bp.now.getFullYear(); color: bp.fg; font.family: Fonts.main; font.pixelSize: 18; font.weight: Font.DemiBold
-            font.capitalization: Font.Capitalize }
-        Row {
-            spacing: 4
-            Repeater {
-                model: bp.week
-                delegate: Rectangle {
-                    readonly property bool today: modelData.toDateString() === bp.now.toDateString()
-                    width: (calCol.width - 24) / 7; height: 56; radius: Look.sq ? 0 : (16)
-                    color: today ? bp.acc : "transparent"
-                    Column { anchors.centerIn: parent; spacing: 4
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.locale().dayName(modelData.getDay(), Locale.ShortFormat).slice(0, 2)
-                            color: today ? (bp.pal ? bp.pal.inkPrimary : "black") : bp.dim; font.family: Fonts.main; font.pixelSize: 11 }
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.getDate()
-                            color: today ? (bp.pal ? bp.pal.inkPrimary : "black") : bp.fg; font.family: Fonts.numbers; font.pixelSize: 16; font.weight: today ? Font.Bold : Font.Medium }
-                    }
-                }
-            }
-        }
-        // your to-do tasks (the To-do widget's list)
+        width: pop.w; height: pop.h
+        x: pop.cx + (pop.width / 2 - pop.cx) * Math.min(1, Math.max(0, pop.kw)) - width / 2
+        y: pop.down ? 0 : pop.height - height
+        opacity: pop.hug ? 1 : Math.min(1, pop.t * 5)
+        Shadow { anchors.fill: bg; radius: bg.radius; on: !pop.hug && Look.shadows && Look.shadowPanels; size: Look.shadowSize * 0.8; strength: Look.shadowStrength * pop.k1 }
         Rectangle {
-            width: parent.width; height: 62; radius: Look.sq ? 0 : (18); color: bp.chip
-            Rectangle { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 42; height: 42; radius: Look.sq ? 0 : (14); color: bp.pal ? bp.pal.container : "#333"
-                Column { anchors.centerIn: parent; spacing: -2
-                    MIcon { anchors.horizontalCenter: parent.horizontalCenter; size: 13; name: "checklist"; glyph: String.fromCodePoint(0xF0AB8); color: bp.acc }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: bp.todos.length; color: bp.fg; font.family: Fonts.numbers; font.pixelSize: 15; font.weight: Font.Bold } } }
-            Column { x: 64; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 76; spacing: 2
-                Text { width: parent.width; elide: Text.ElideRight; color: bp.fg; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.DemiBold
-                    text: bp.todos.length ? bp.todos[0].t : Tr.t("Nothing to do") }
-                Text { width: parent.width; elide: Text.ElideRight; color: bp.dim; font.family: Fonts.main; font.pixelSize: 11
-                    text: bp.todos.length > 1 ? Tr.t("and %1 more").replace("%1", bp.todos.length - 1) : Tr.t("To-do") } }
+            id: bg
+            anchors.fill: parent
+            readonly property real r: Look.sq ? 0 : Math.min(height / 2, width / 2, 28)
+            radius: r
+            topLeftRadius: pop.hug && pop.down ? 0 : r * (1 - pop.nearL); topRightRadius: pop.hug && pop.down ? 0 : r * (1 - pop.nearR)
+            bottomLeftRadius: pop.hug && !pop.down ? 0 : r * (1 - pop.nearL); bottomRightRadius: pop.hug && !pop.down ? 0 : r * (1 - pop.nearR)
+            color: pop.hug ? pop.hugFill : (pop.pal ? pop.pal.surface : "#141414")
+            border.width: pop.hug ? 0 : 1; border.color: pop.pal ? pop.pal.line : Qt.rgba(1, 1, 1, 0.06)
+            Frame { visible: Look.sq && Look.frameIn > 0 }
         }
-        Row {
-            anchors.horizontalCenter: parent.horizontalCenter; spacing: 6; visible: bp.up !== ""
-            MIcon { anchors.verticalCenter: parent.verticalCenter; size: 13; name: "schedule"; glyph: String.fromCodePoint(0xF0954); color: bp.dim }
-            Text { anchors.verticalCenter: parent.verticalCenter; text: Tr.t("Up for") + " " + bp.up; color: bp.dim; font.family: Fonts.main; font.pixelSize: 11 }
-        }
-    }
+        readonly property real er: pop.hug ? Math.min(22, pop.h * 0.5) : 0
+        Ear { r: pop.nearL * 20; fill: pop.hugFill; turn: pop.down ? 0 : 3; x: -Math.min(0, shape.x); y: pop.down ? shape.height : -r }
+        Ear { r: pop.nearR * 20; fill: pop.hugFill; turn: pop.down ? 1 : 2; x: shape.width - r - Math.max(0, shape.x + shape.width - pop.width); y: pop.down ? shape.height : -r }
+        Ear { visible: pop.hug && !Look.sq && pop.nearL < 0.01; r: shape.er; fill: pop.hugFill; turn: pop.down ? 1 : 2; x: -r; y: pop.down ? 0 : shape.height - r }
+        Ear { visible: pop.hug && !Look.sq && pop.nearR < 0.01; r: shape.er; fill: pop.hugFill; turn: pop.down ? 0 : 3; x: shape.width; y: pop.down ? 0 : shape.height - r }
+        MouseArea { anchors.fill: parent }        // clicks inside do not fall through to the desktop
+        Item {
+            anchors.fill: parent
+            clip: true
+            // the content stays where it belongs while the shape opens over it
+            Item {
+                id: content
+                x: -shape.x; y: pop.down ? 0 : shape.height - pop.height
+                width: pop.width; height: pop.height
+                // there from the start and coming down with the shape, which uncovers it (it was empty at first and faded in later)
+                opacity: Math.max(0, Math.min(1, (pop.k1 - 0.04) / 0.22))
+                transform: Translate { y: (1 - Math.min(1, pop.kh)) * pop.height * (pop.down ? -0.12 : 0.12) }
+                CardLeaf { id: la; pop: pop }
+                CardLeaf { id: lb; pop: pop; off: 1 }
+            }
         }
     }
 }

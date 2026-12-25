@@ -8,7 +8,7 @@ import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 import QtQuick
 
-// The DarkShadow bar on the LEFT or RIGHT edge (Settings > DarkShadow bar > Position). The same modules as the
+// The DarkShadow bar on the LEFT or RIGHT edge (Settings > Bar > Position). The same modules as the
 // top bar, stacked: the layout's left zone goes on top, center in the middle, right at the bottom. The clock
 // stands as hours over minutes (a click opens the island's Today card at the top of the screen, Bar.qml keeps the
 // island there), the workspaces as a column of dots, the visualizer grows sideways. The styles of the top bar
@@ -40,7 +40,7 @@ PanelWindow {
     // styles, like the top bar: flat (the whole edge), island (one pill), islands (a pill for each zone: top, middle,
     // bottom), pills (a pill for each module), dynamic (islands in the Material colors of your theme). notch has no
     // edge to grow out of standing up: islands
-    readonly property string want: bc.style === "flat" || bc.style === "island" || bc.style === "pills" ? bc.style
+    readonly property string want: bc.style === "flat" || bc.style === "pills" ? bc.style
         : (bc.style === "islands" || bc.style === "notch" ? "islands" : "dynamic")
     property string sty: "dynamic"
     readonly property bool goo: sty === "dynamic"
@@ -102,7 +102,7 @@ PanelWindow {
         }
         if (k === "theme") return [Qt.lighter(a, 1.5), a, Qt.darker(a, 1.7), a]
         if (P[k]) return P[k]
-        return kind === "moon" ? ["#ffffff", "#b9bfd8", "#8a93d8", "#cfd6ff"] : ["#fff6e4", "#ffb35c", "#a46bff", "#ff9d4d"]
+        return kind === "moon" ? ["#ffffff", "#b9bfd8", "#8a93d8", "#cfd6ff"] : ["#e9f2ff", "#8fb4ff", "#6b7dff", "#7d9dff"]
     }
     property var osIds: []
     Process {
@@ -112,7 +112,7 @@ PanelWindow {
     }
     readonly property string logoKey: {
         const k = bc.logo || "auto"
-        if (k === "apps" || k === "blackhole" || k === "moon") return k
+        if (k === "apps" || k === "atom" || k === "moon") return k
         if (k !== "auto") return logos[k] !== undefined ? k : "apps"
         for (let i = 0; i < osIds.length; i++) {
             const id = osIds[i] === "opensuse-tumbleweed" || osIds[i] === "opensuse-leap" ? "opensuse" : osIds[i]
@@ -132,7 +132,7 @@ PanelWindow {
     WlrLayershell.namespace: "rice-bar"
     // niri: blur behind every background of the bar (Hyprland: a layer rule). Only once it has slid into place
     property var pillBgs: []
-    readonly property var blurItems: flat || sty === "island" ? [panel] : (pills ? pillBgs.slice(0, 8) : [zTop.bgItem, zMid.bgItem, zBot.bgItem])
+    readonly property var blurItems: flat ? [panel] : (pills ? pillBgs.slice(0, 8) : [zTop.bgItem, zMid.bgItem, zBot.bgItem])
     NiriBlur { win: vb; items: vb.blurItems; radius: Look.sq ? 0 : (vb.flat ? 0 : vb.barW / 2); on: vb.on && vb.t > 0.98 && !moveAnim.running }
 
     // the tray, without the network and Bluetooth applets when the bar shows Wi-Fi and Bluetooth itself (niri and
@@ -229,7 +229,7 @@ PanelWindow {
             id: panel
             Frame { }      // V4.98 Minimal mode
             anchors.fill: parent
-            visible: vb.flat || vb.sty === "island"
+            visible: vb.flat
             radius: Look.sq ? 0 : (vb.flat ? 0 : vb.barW / 2)
             color: vb.bg
             border.width: vb.flat ? 0 : 1
@@ -291,16 +291,17 @@ PanelWindow {
                 color: gp.mono ? gp.container : gp.primary; scale: lm.containsMouse ? 1.06 : 1
                 Behavior on radius { NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
                 Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } } }
-            BlackHoleMark { visible: vb.logoKey === "blackhole"; anchors.centerIn: parent; size: parent.width; extras: false
-                readonly property var pl: vb.logoPal("blackhole"); hot: pl[0]; warm: pl[1]; cool: pl[2]; glowColor: pl[3]
-                running: visible && !Look.lite && (bc.logo_move === true) }
+            AtomMark { visible: vb.logoKey === "atom"; anchors.centerIn: parent; size: vb.goo ? parent.width - 12 : parent.width; extras: false
+                readonly property color ink: gp.mono ? gp.inkContainer : gp.inkPrimary
+                readonly property var pl: vb.goo && (vb.bc.logo_color || "default") === "default" ? [ink, ink, ink, ink] : vb.logoPal("atom"); hot: pl[0]; warm: pl[1]; cool: pl[2]; glowColor: pl[3]
+                running: visible && (bc.logo_move === true) }
             MoonMark { visible: vb.logoKey === "moon"; anchors.centerIn: parent; size: parent.width - 8; extras: false
                 readonly property var pl: vb.logoPal("moon"); moonTop: pl[0]; moonBottom: pl[1]; glowColor: pl[3]
-                running: visible && !Look.lite && (bc.logo_move === true) }
+                running: visible && (bc.logo_move === true) }
             MIcon { visible: vb.logoKey === "apps"; anchors.centerIn: parent; name: "apps"; glyph: String.fromCodePoint(0xF003B); size: 18
                 color: vb.goo ? (gp.mono ? gp.inkContainer : gp.inkPrimary) : vb.fg }
-            // your distro's logo (Settings > DarkShadow bar > Launcher icon: auto)
-            Text { visible: vb.logoKey !== "apps" && vb.logoKey !== "blackhole" && vb.logoKey !== "moon"; anchors.centerIn: parent; anchors.horizontalCenterOffset: 1
+            // your distro's logo (Settings > Bar > Launcher icon: auto)
+            Text { visible: vb.logoKey !== "apps" && vb.logoKey !== "atom" && vb.logoKey !== "moon"; anchors.centerIn: parent; anchors.horizontalCenterOffset: 1
                 text: vb.logos[vb.logoKey] !== undefined ? String.fromCodePoint(vb.logos[vb.logoKey]) : ""
                 font.family: Fonts.icons; font.pixelSize: 18; color: vb.goo ? (gp.mono ? gp.inkContainer : gp.inkPrimary) : vb.fg
                 scale: lm.containsMouse ? 1.12 : 1; Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } } }
@@ -401,10 +402,11 @@ PanelWindow {
             onHit: function(m) { vb.run("\"$HOME/.local/bin/rice-bluetooth\" " + vb.menuAt(bbtn)) } }
     }
     Component { id: cBatt
-        Column { visible: vb.hasBatt; spacing: 1
-            MIcon { anchors.horizontalCenter: parent.horizontalCenter; size: 17; color: !vb.charging && vb.battPct <= 15 ? "#ff6b6b" : vb.fg
-                name: vb.charging ? "battery_charging_full" : "battery_full"; glyph: String.fromCodePoint(vb.charging ? 0xF0084 : 0xF0079) }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: vb.battPct; color: vb.dim; font.family: Fonts.main; font.pixelSize: 10 }
+        Item { id: vbt; visible: vb.hasBatt; width: vbi.width; height: vbi.height + 6
+            // narrow: a ring or the plain number fits a side bar best
+            BattIcon { id: vbi; anchors.centerIn: parent; kind: vb.bc.batt_style === "number" ? "number" : (vb.bc.batt_style === "ring" ? "ring" : "pixel"); s: kind === "number" ? 14 : (kind === "ring" ? 20 : 15)
+                pct: vb.battPct; charging: vb.charging; fg: vb.fg; accent: vb.bc.batt_color === "theme" ? Look.accentHi : vb.fg; family: Fonts.main }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("click"); vb.run("\"$HOME/.local/bin/rice-battery\" menu " + vb.menuAt(vbt)) } }
         }
     }
     Component { id: cNotif
@@ -437,6 +439,6 @@ PanelWindow {
         Btn { icon: "calendar_month"; glyph: String.fromCodePoint(0xF00F0); onHit: function(m) { vb.pop("calendar") } }
     }
     Component { id: cViz
-        BarViz { vertical: true; style: Vibe.barStyle === "dots" ? "dots" : "bars"; count: Vibe.barStyle === "dots" ? 8 : 10; thick: vb.barW - 18; active: vb.on; color: vb.goo ? gp.primary : vb.fg }
+        BarViz { vertical: true; style: "bars"; count: 10; thick: vb.barW - 18; active: vb.on; color: vb.goo ? gp.primary : vb.fg }
     }
 }

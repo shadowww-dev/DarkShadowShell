@@ -6,10 +6,10 @@ import QtQuick
 // gaming tools this computer has. Gaming mode used to live in Services.
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
 
-    // ---------- rice-effects: gaming mode, light mode and the "keep" options ----------
-    property var fx: ({ lite: false, gaming: false, flat: false, opts: {} })
+    // ---------- rice-effects: gaming mode and the "keep" options ----------
+    property var fx: ({ gaming: false, flat: false, opts: {} })
     function fxOpt(k) { return !!(fx.opts && fx.opts[k] === true) }
     function fxRun(args, msg) {
         Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-effects\" \"$@\"", "_"].concat(args))
@@ -17,7 +17,6 @@ Item {
         fxRefresh.restart()
     }
     function setGaming(on) { const n = JSON.parse(JSON.stringify(fx)); n.gaming = on; fx = n; fxRun(["gaming", on ? "on" : "off"], "Gaming mode " + (on ? "on" : "off")) }
-    function setLite(on) { const n = JSON.parse(JSON.stringify(fx)); n.lite = on; fx = n; fxRun(["lite", on ? "on" : "off"], on ? "Light mode on" : "Light mode off") }
     function setOpt(k, on) { const n = JSON.parse(JSON.stringify(fx)); if (!n.opts) n.opts = {}; n.opts[k] = on; fx = n; fxRun(["set", k, on ? "on" : "off"], "Gaming mode: saved") }
     Process {
         id: fxProc
@@ -158,7 +157,7 @@ Item {
         ToggleRow { label: I18n.t("Do Not Disturb"); desc: I18n.t("No notification popups while gaming mode is on"); checked: page.fxOpt("dnd"); onToggled: function(v) { page.setOpt("dnd", v) } }
 
         // ---------- the game bar (SUPER + G): transparency & blur ----------
-        SectionTitle { text: I18n.t("Game bar: transparency & blur"); sub: I18n.t("The panel over your game (Super + G). Light mode and gaming mode make it solid.") }
+        SectionTitle { text: I18n.t("Game bar: transparency & blur"); sub: I18n.t("The panel over your game (Super + G). Gaming mode makes it solid.") }
         SliderRow {
             label: I18n.t("Opacity"); desc: I18n.t("Lower is more see-through")
             from: 0.2; to: 1; step: 0.02; decimals: 2
@@ -171,8 +170,7 @@ Item {
             onToggled: function(v) { page.ctl.dset("gamebar", "blur", v ? "on" : "off") }
         }
 
-        SectionTitle { text: I18n.t("Performance"); sub: I18n.t("For laptops and older computers, also when you are not playing.") }
-        ToggleRow { label: I18n.t("Light mode"); desc: I18n.t("The visualizer stops and widgets rest while a window covers them"); checked: page.fx.lite === true; onToggled: function(v) { page.setLite(v) } }
+        SectionTitle { visible: page.havePP; text: I18n.t("Performance"); sub: I18n.t("Also when you are not playing.") }
         SegRow {
             visible: page.havePP
             label: I18n.t("Power mode")

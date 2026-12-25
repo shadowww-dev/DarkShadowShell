@@ -22,7 +22,7 @@ NIRI = bool(os.environ.get("NIRI_SOCKET")) or (
     not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and "niri" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower())
 # what niri starts with when nothing was changed yet (the values of the shell's Hyprland config)
 NIRI_DEFAULTS = {
-    "general.gaps_in": 4, "general.gaps_out": 6, "general.border_size": 2, "decoration.rounding": 9,
+    "general.gaps_in": 5, "general.gaps_out": 10, "general.border_size": 2, "decoration.rounding": 9,
     "decoration.active_opacity": 1.0, "decoration.inactive_opacity": 1.0, "decoration.shadow.enabled": False,
     "decoration.shadow.range": 12, "decoration.blur.enabled": True, "decoration.blur.size": 8,
     "decoration.blur.passes": 3, "decoration.blur.noise": 0.0, "decoration.blur.vibrancy": 0.17,
@@ -389,13 +389,17 @@ def getopt(key, typ):
         j = json.loads(out)
     except Exception:
         return None
+    if not isinstance(j, dict):
+        return None
     v = None
-    for f in ("int", "float", "str"):
+    # V8.40: Hyprland 0.55+ answers a switch as "bool" and gaps as "css" ("5 5 5 5"). They were not read, so every switch
+    # and both gaps jumped back in Settings a moment after you set them
+    for f in ("int", "bool", "float", "str"):
         if f in j:
             v = j[f]
             break
     if v is None:
-        c = j.get("custom") or j.get("data")
+        c = j.get("css") or j.get("corners") or j.get("custom") or j.get("data")
         if c is None:
             return None
         m = re.search(r"-?\d+(?:\.\d+)?", str(c))
@@ -416,6 +420,10 @@ def cmd_state():
     opts = {}
     for k, spec in SPEC.items():
         v = getopt(k, spec[0])
+        # what you set here is what the page shows, also when Hyprland cannot say it or something else decides it now
+        # (gaming mode, Minimal mode): it comes back with them off
+        if k in s["opts"]:
+            v = s["opts"][k]
         if v is not None:
             opts[k] = v
     b = s["borders"]
@@ -474,6 +482,30 @@ def apply_border_live(s):
     b = s["borders"]
     ev("hl.config({ general = { col = { active_border = %s, inactive_border = %s } } })"
        % (json.dumps(rgba(b.get("active"))), json.dumps(rgba(b.get("inactive") or "#444444"))))
+
+
+def cmd_gaps_once():
+    """V8.40, once (rice-bar migrate's Flow bar): that bar has round corners under its ends, and a window 5 px below it sat
+    right in them. 10 px around the windows, 5 between them; a gap that is already as wide stays. Yours to change after that"""
+    mark = DIR + "/.gaps-flow"
+    if os.path.exists(mark):
+        return
+    try:
+        if json.load(open(DIR + "/bar.json")).get("style", "flow") != "flow":
+            return
+    except Exception:
+        pass
+    s = load()
+    now = s["opts"].get("general.gaps_out")
+    if now is None and not NIRI and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        now = getopt("general.gaps_out", "int")
+    if now is None or now < 10:
+        s["opts"]["general.gaps_out"] = 10
+        s["opts"]["general.gaps_in"] = 5
+        save(s)
+        if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+            ev("hl.config({ general = { gaps_in = 5, gaps_out = 10 } })")
+    write_atomic(mark, "1\n")
 
 
 def cmd_border_mode(mode):
@@ -600,7 +632,7 @@ def cmd_keycheck(fix=""):
                 ok = ev("hl.unbind(%s)" % json.dumps(x["key"]))
                 f.write("%s  took off a bind on the plain key %s (%s)%s\n" % (time.strftime("%Y-%m-%d %H:%M"), x["key"], x["does"], "" if ok else " FAILED"))
         if shutil.which("notify-send"):
-            subprocess.Popen(["notify-send", "-a", "DarkShadow's Shell", "A key could not be typed",
+            subprocess.Popen(["notify-send", "-a", "DarkShadowShell Reimagined", "A key could not be typed",
                               "Something bound the plain key %s, so it never reached your apps. It is free again "
                               "(details: ~/.cache/rice/keycheck.log)." % ", ".join(x["key"] for x in bad)])
     print(json.dumps(bad))
@@ -1272,7 +1304,7 @@ def main(a):
             "monitor-revert|monitor-layout|monitor-set|reload|reset-all|kbd-state|kbd-set|kbd-options|kbd-next")
     c, r = a[1], a[2:]
     table = {
-        "state": (0, cmd_state), "set": (2, cmd_set), "border-mode": (1, cmd_border_mode),
+        "state": (0, cmd_state), "set": (2, cmd_set), "gaps-once": (0, cmd_gaps_once), "border-mode": (1, cmd_border_mode),
         "border-color": (2, cmd_border_color), "anim-enabled": (1, cmd_anim_enabled),
         "anim-speed": (1, cmd_anim_speed), "monitor-save-all": (0, cmd_monitor_save_all), "anim-style": (1, cmd_anim_style), "binds": (0, cmd_binds), "bind-add": (2, cmd_bind_add), "bind-off": (1, cmd_bind_off), "bind-on": (1, cmd_bind_on),
         "kbd-remember": (0, cmd_kbd_remember), "regen": (0, cmd_regen),

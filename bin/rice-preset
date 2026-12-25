@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rice-preset: whole-desktop presets (Settings > Appearance > Presets), V5.04.
+"""rice-preset: whole-desktop presets (the welcome screen offers them), V5.04.
 
 A preset is the whole desktop at once: the wallpaper and its colors, corners and shapes, the bar (its style, its
 edge, its workspaces and modules), the launcher, the desktop clock, the dock, notifications, the lock screen, the
@@ -61,7 +61,7 @@ PRESETS = {
                 "stacked", ["Dynamic island", "Drawer", "Glance"]),
     "starfall": P("Starfall", "Shooting stars over a still lake: a full-width bar, a Spotlight launcher, the time stacked and soft motion",
                   "starfall-lake.jpg",
-                  T("auto", 1.25, "cookie12", True, "expressive", 0.9, "edge", 0.85, "google", "google", 24, 18, 5, 12, 1,
+                  T("auto", 1.25, "cookie12", True, "expressive", 0.9, "dynamic", 0.85, "google", "google", 24, 18, 5, 12, 1,
                     ["#0e1a26", "#8fc1d9", "#e6f1f7"]),
                   {"anim_style": "emphasized", "minimal": {"on": False, "frame": "double"}, "notify_colors": "tinted", "lock_style": "cards"},
                   {"position": "top", "autohide": False, "ws_style": "numbers", "layout": FULL},
@@ -116,7 +116,7 @@ PRESETS = {
                     "pill", ["Islands", "Dock", "Cards"]),
     "plum": P("Plum Blossom", "Red buds on a dark branch: a bar down the left edge, a side sheet launcher and a clock in your shape",
               "plum-blossom.jpg",
-              T("auto", 1.1, "clover", True, "expressive", 1.1, "edge", 0.85, "google", "glass", 20, 14, 6, 12, 2,
+              T("auto", 1.1, "clover", True, "expressive", 1.1, "dynamic", 0.85, "google", "glass", 20, 14, 6, 12, 2,
                 ["#121212", "#d9566a", "#f1eeee"]),
               {"anim_style": "expressive", "minimal": {"on": False, "frame": "double"}, "notify_colors": "tinted", "lock_style": "glance"},
               {"position": "left", "autohide": False, "ws_style": "dots", "layout": FULL},
@@ -149,7 +149,7 @@ PRESETS = {
               "shapes", ["Pills", "Pixel clock", "Floating dock"]),
     "evening": P("Evening", "A pink cloud over the roofs: one long island on the bar, a big expressive clock and soft cards",
                  "evening-sky.jpg",
-                 T("auto", 1.2, "softburst", True, "expressive", 1.0, "island", 0.7, "google", "glass", 22, 14, 5, 12, 2,
+                 T("auto", 1.2, "softburst", True, "expressive", 1.0, "floating", 0.7, "google", "glass", 22, 14, 5, 12, 2,
                    ["#1a1a33", "#f08aa0", "#f6e8f0"]),
                  {"anim_style": "emphasized", "minimal": {"on": False, "frame": "double"}, "notify_colors": "tinted", "lock_style": "cards"},
                  {"position": "top", "autohide": False, "ws_style": "dots", "layout": FULL},
@@ -216,15 +216,7 @@ PRESETS = {
 }
 # a light wallpaper: the picture of the preset draws its desktop clock dark
 PRESETS["torii"]["clock_ink"] = "#262626"
-# V7.23: Christmas, built from DarkShadow's layout: its own wallpaper, red and pine colors, falling snow
-PRESETS["christmas"] = dict(PRESETS["shadow"], name="Christmas", wallpaper="christmas-night.jpg",
-                            desc="A snowy night: a cabin, a lit tree, falling snow, red and pine colors",
-                            tags=["Snow", "Christmas"],
-                            theme=T("christmas", 1.2, "flower", True, "expressive", 0.9, "islands", 0.6, "google", "glass", 20, 14, 5, 12, 1,
-                                    ["#0f1d17", "#e0464f", "#f6efe2"]),
-                            extra={"anim_style": "glide", "minimal": {"on": False, "frame": "double"}, "notify_colors": "shell",
-                                   "lock_style": "cards", "snow": True, "xmas": True})
-ORDER = ["shadow", "christmas", "starfall", "fuji", "bluesakura", "plum", "evening", "cloudhill", "lavender", "nightsakura",
+ORDER = ["shadow", "starfall", "fuji", "bluesakura", "plum", "evening", "cloudhill", "lavender", "nightsakura",
          "street", "city", "forest", "blacksand", "manga", "torii"]
 
 
@@ -370,7 +362,8 @@ def apply(key):
     for k in ("clock", "clock_font", "input"):
         if lk.get(k):
             tool("rice-lock", "set", k, lk[k])
-    if p.get("sddm"):
+    # (since V8.40 the login screen looks like the lock screen; a theme only changes the clock of the older look)
+    if p.get("sddm") and os.path.exists(DIR + "/sddm-clock") and open(DIR + "/sddm-clock").read().strip() not in ("", "depth"):
         tool("rice-sddm", "clock", p["sddm"], t=60)
     # the look last (its colors come from the wallpaper, once): rice-theme's own code, as a theme of its own
     live(key, "Colors from the wallpaper", 5, steps)

@@ -9,7 +9,7 @@ QtObject {
     property bool light: false      // light wallpaper: dark text on a light card
 
     readonly property string theme: Look.theme
-    readonly property bool glass: Look.blur && !Look.flat
+    readonly property bool glass: Look.blur && !Look.flat && (!Look.editHost || Look.editSoft !== null)      // (nothing blurs behind the cards in Edit mode)
     readonly property color acc: Look.accent
     readonly property real hue: acc.hslHue < 0 ? 0 : acc.hslHue
     readonly property real sat: acc.hslSaturation < 0.08 ? acc.hslSaturation : Math.max(0.42, Math.min(0.9, acc.hslSaturation))

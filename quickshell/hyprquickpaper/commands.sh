@@ -10,7 +10,7 @@ case "${img,,}" in
   *.mp4|*.webm|*.mkv|*.mov|*.avi|*.m4v) exec "$HOME/.local/bin/rice-walls" set "$img" ;;
 esac
 
-mkdir -p "$HOME/.cache/rice" "$HOME/.config/waybar"
+mkdir -p "$HOME/.cache/rice" "$HOME/.config/rice"
 log="$HOME/.cache/rice/colors.log"
 : >"$log"
 say() { echo "$(date '+%H:%M:%S') $*" >>"$log"; }
@@ -89,8 +89,6 @@ else
   ws='@on_accent'
   cmd=(matugen image "$src" --source-color-index 0)
 fi
-
-printf '@define-color ws_active %s;\n' "$ws" > "$HOME/.config/waybar/ws-active.css"
 
 mat="$(command -v matugen 2>/dev/null)"
 [ -z "$mat" ] && [ -x "$HOME/.local/bin/matugen" ] && mat="$HOME/.local/bin/matugen"

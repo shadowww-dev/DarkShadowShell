@@ -57,14 +57,11 @@ all of them); it then does not copy their configs either.
 
 | `--skip=` name | What |
 | --- | --- |
-| `waybar` | Waybar: only used when you turn the DarkShadow bar off |
 | `kitty` | kitty. Keep another terminal: `rice-term` takes foot, alacritty, ghostty, wezterm, konsole or xterm |
 | `fish` | fish shell and its config |
 | `nautilus` | Nautilus: the shell has its own Files app |
 | `fastfetch` | fastfetch |
-| `btop` | btop |
 | `cava` | the audio visualizer in the bar and widgets |
-| `toys` | cmatrix and peaclock |
 | `calendar` | GNOME Calendar (the clock opens it) |
 | `pavucontrol` | the volume mixer window |
 | `mpvpaper` | live (video) wallpapers |
@@ -111,7 +108,7 @@ cp lua/*.lua ~/.config/hypr/
 
 # the rest: take only the ones you want
 for d in swaync matugen rofi; do tree config/$d ~/.config/$d; done
-# extras: kitty fish fastfetch btop waybar waybar-presets
+# extras: kitty fish fastfetch
 # for d in kitty fish; do tree config/$d ~/.config/$d; done
 
 # sounds, the app icon, the download hashes, and where this copy lives (for rice-update and rice-uninstall)
@@ -128,7 +125,7 @@ Then let the shell set itself up, in this order (these are what the installer ru
 python3 ~/.local/bin/hypr-set regen      # your Settings for Hyprland
 rice-app install                         # Files, Photos, Music and Videos in the app menu
 desktop-set state; rice-cc migrate; rice-notify apply; rice-rofi apply
-rice-bar migrate                         # the DarkShadow bar (Waybar stays off)
+rice-bar migrate                         # the bar 
 rice-effects apply --no-reload; rice-minimal apply --no-reload
 rice-fonts; font-set migrate             # downloads the fonts into ~/.local/share/fonts
 rice-look apply                          # your terminal and shell follow the wallpaper

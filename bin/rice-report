@@ -84,12 +84,11 @@ def settings():
     th = jread(DIR + "/theme.json")
     fx = jread(DIR + "/effects.json")
     rows = [
-        ("Bar", "%s, %s%s" % (bar.get("style", "?"), bar.get("position", "top"), "" if bar.get("enabled", True) is not False else " (off: Waybar)")),
+        ("Bar", "%s, %s%s" % (bar.get("style", "?"), bar.get("position", "top"), "")),
         ("Minimal mode", "on (%s)" % mn.get("frame", "double") if mn.get("on") else "off"),
         ("Notifications", "%s, theme %s" % (cc.get("engine", "swaync"), nt.get("colors", "shell"))),
         ("Lock screen", "%s%s" % (lk.get("style", "cards"), ", fingerprint" if lk.get("fingerprint") else "")),
         ("Theme", "%s, colors %s" % (th.get("theme", "darkshadow"), read(DIR + "/color-mode", "auto"))),
-        ("Light mode", "on" if fx.get("lite") else "off"),
         ("Language", read(DIR + "/lang", "") or jread(DIR + "/settings-app.json").get("lang", "system")),
     ]
     return "\n".join("- **%s**: %s" % r for r in rows)
@@ -111,7 +110,7 @@ def report():
 
 
 ## System
-- **DarkShadow's Shell**: V%s
+- **DarkShadowShell Reimagined**: V%s
 - **System**: %s, kernel %s
 - **Compositor**: %s
 - **Quickshell**: %s

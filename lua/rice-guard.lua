@@ -16,7 +16,7 @@ local function note(what, err)
   if not told then
     told = true
     pcall(function()
-      os.execute("(sleep 6; notify-send -a \"DarkShadow's Shell\" 'Some Hyprland settings were skipped' " ..
+      os.execute("(sleep 6; notify-send -a \"DarkShadowShell Reimagined\" 'Some Hyprland settings were skipped' " ..
                  "'Your Hyprland does not know them. The rest works. Details: ~/.cache/rice/hypr-errors.log') >/dev/null 2>&1 &")
     end)
   end

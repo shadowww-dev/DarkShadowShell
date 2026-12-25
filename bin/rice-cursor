@@ -6,7 +6,6 @@
   rice-cursor size SIZE             change only the size
   rice-cursor restore               apply the saved choice again (runs at login)
   rice-cursor doctor                report what is missing (themes, AUR helper) and repair it
-  rice-cursor get PACK|all          download a cursor pack into ~/.local/share/icons (see PACKS)
 
 Hyprcursor themes (Hyprland's own format: manifest.hl + .hlc files) work too. Apps that only
 know Xcursor (GTK, XWayland) then use a normal theme as fallback (Bibata if you have it).
@@ -43,17 +42,6 @@ ROLES = {
 DEFAULT = {"theme": "Bibata-Modern-Ice", "size": 24}
 ICONS = HOME + "/.local/share/icons"
 PACKS_DB = ICONS + "/.rice-cursor-packs.json"
-# cursor packs Settings > Cursors can download (and the installer does once)
-PACKS = [
-    {"id": "rose-pine", "name": "Rose Pine", "desc": "Soft, rounded Hyprcursor theme made for Hyprland",
-     "kind": "git", "url": "https://github.com/ndom91/rose-pine-hyprcursor"},
-    {"id": "catppuccin-dark", "name": "Catppuccin Mocha Dark", "desc": "Dark Catppuccin cursors",
-     "kind": "zip", "url": "https://github.com/catppuccin/cursors/releases/latest/download/catppuccin-mocha-dark-cursors.zip"},
-    {"id": "catppuccin-mauve", "name": "Catppuccin Mocha Mauve", "desc": "Catppuccin with a soft purple accent",
-     "kind": "zip", "url": "https://github.com/catppuccin/cursors/releases/latest/download/catppuccin-mocha-mauve-cursors.zip"},
-    {"id": "phinger", "name": "Phinger", "desc": "Clean, playful cursors in dark and light",
-     "kind": "tar", "url": "https://github.com/phisch/phinger-cursors/releases/latest/download/phinger-cursors-variants.tar.bz2"},
-]
 
 
 def load():
@@ -433,20 +421,11 @@ def doctor(c):
 
 
 def packs_db():
+    """what the cursor packs of older versions installed (Rose Pine, Catppuccin, Phinger): {pack: [folders]}"""
     try:
         return json.load(open(PACKS_DB))
     except Exception:
         return {}
-
-
-def theme_roots(top):
-    """folders inside a download that are cursor themes"""
-    out = []
-    for d, subs, files in os.walk(top):
-        if os.path.isdir(os.path.join(d, "cursors")) or manifest(d):
-            out.append(d)
-            subs[:] = []
-    return out
 
 
 def safe_extract(arch, kind, dst):
@@ -469,56 +448,20 @@ def safe_extract(arch, kind, dst):
                 t.extractall(dst)
 
 
-def get_pack(pid):
-    pk = next((p for p in PACKS if p["id"] == pid), None)
-    if not pk:
-        sys.exit("unknown pack: %s (packs: %s)" % (pid, ", ".join(p["id"] for p in PACKS)))
-    os.makedirs(ICONS, exist_ok=True)
-    tmp = tempfile.mkdtemp(prefix="rice-cursor-")
-    try:
-        src = os.path.join(tmp, "src")
-        os.makedirs(src)
-        if pk["kind"] == "git" and shutil.which("git"):
-            r = subprocess.run(["git", "clone", "--depth", "1", "-q", pk["url"], os.path.join(src, os.path.basename(pk["url"]))],
-                               capture_output=True, text=True, timeout=180, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
-            if r.returncode != 0:
-                raise RuntimeError(r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "git clone failed")
-            shutil.rmtree(os.path.join(src, os.path.basename(pk["url"]), ".git"), ignore_errors=True)
-        else:
-            url = pk["url"] + "/archive/refs/heads/main.zip" if pk["kind"] == "git" else pk["url"]
-            kind = "zip" if pk["kind"] in ("git", "zip") else "tar"
-            arch = os.path.join(tmp, "pack." + ("zip" if kind == "zip" else "tar"))
-            req = urllib.request.Request(url, headers={"User-Agent": "rice-cursor"})
-            with urllib.request.urlopen(req, timeout=60) as resp, open(arch, "wb") as f:
-                shutil.copyfileobj(resp, f)
-            safe_extract(arch, kind, src)
-        roots = theme_roots(src)
-        if not roots:
-            raise RuntimeError("no cursor theme found in the download")
-        names = []
-        for r in roots:
-            name = re.sub(r"-(main|master)$", "", os.path.basename(r.rstrip("/")))
-            dst = os.path.join(ICONS, name)
-            if os.path.exists(dst):
-                shutil.rmtree(dst)
-            shutil.move(r, dst)
-            shutil.rmtree(os.path.join(CACHE, name), ignore_errors=True)   # fresh previews
-            names.append(name)
-        db = packs_db()
-        db[pid] = names
-        json.dump(db, open(PACKS_DB, "w"))
-        return names
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-
-
-def packs_state():
-    db = packs_db()
-    out = []
-    for p in PACKS:
-        names = [n for n in db.get(p["id"], []) if os.path.isdir(os.path.join(ICONS, n))]
-        out.append({"id": p["id"], "name": p["name"], "desc": p["desc"], "installed": bool(names), "themes": names})
-    return out
+def drop_packs():
+    """Reimagined: the packs older versions put here by themselves go. Themes you added yourself stay"""
+    names = {n for l in packs_db().values() if isinstance(l, list) for n in l if isinstance(n, str) and n and "/" not in n and n not in (".", "..")}
+    if not names:
+        return
+    c = load()
+    if c["theme"] in names:
+        c["theme"] = DEFAULT["theme"]
+        save(c)
+        apply(c)
+    for n in names:
+        shutil.rmtree(os.path.join(ICONS, n), ignore_errors=True)
+        shutil.rmtree(os.path.join(CACHE, n), ignore_errors=True)
+    os.remove(PACKS_DB)
 
 
 def main(a):
@@ -529,22 +472,7 @@ def main(a):
         lst = []
         for t in sorted(ts.values(), key=lambda t: (not t["id"].lower().startswith("bibata"), t["name"].lower())):
             lst.append({"id": t["id"], "name": t["name"], "kind": t["kind"], "preview": previews(t)})
-        print(json.dumps({"theme": c["theme"], "size": c["size"], "themes": lst, "packs": packs_state()}))
-    elif cmd == "get" and len(a) > 2:
-        ids = [p["id"] for p in PACKS] if a[2] == "all" else [a[2]]
-        skip = "--missing" in a
-        bad = 0
-        for pid in ids:
-            if skip and any(p["id"] == pid and p["installed"] for p in packs_state()):
-                print("%s: already here" % pid)
-                continue
-            try:
-                print("%s: %s" % (pid, ", ".join(get_pack(pid))))
-            except Exception as e:
-                bad += 1
-                print("%s: could not download (%s)" % (pid, e))
-        if bad == len(ids):
-            sys.exit(1)
+        print(json.dumps({"theme": c["theme"], "size": c["size"], "themes": lst}))
     elif cmd == "set" and len(a) > 2:
         c["theme"] = a[2]
         if len(a) > 3:
@@ -555,6 +483,8 @@ def main(a):
         c["size"] = max(12, min(96, int(float(a[2]))))
         save(c)
         apply(c)
+    elif cmd == "drop-packs":
+        drop_packs()
     elif cmd == "restore":
         apply(c)
     elif cmd == "doctor":

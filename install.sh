@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# DarkShadow's Shell installer.
+# DarkShadowShell Reimagined installer.
 # Works for any user (everything uses $HOME / $USER). Arch-based distros get their packages
 # installed; NixOS gets the module to add; everything else gets a list of what to install.
 set -Euo pipefail
+USER="${USER:-$(id -un 2>/dev/null || echo user)}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RICE_VERSION="$(tr -d ' \r\n' <"$ROOT/VERSION" 2>/dev/null || true)"; RICE_VERSION="${RICE_VERSION#[vV]}"; RICE_VERSION="${RICE_VERSION:-2.02}"
@@ -18,10 +19,11 @@ HAVE_VERSION="$(tr -d ' \r\n' 2>/dev/null <"$HOME/.config/rice/version" || true)
 MATUGEN_VERSION="4.2.0"
 BIBATA_VERSION="v2.0.7"
 
+T_START=$SECONDS; HAD_INFINITE=0; [ -e "$HOME/.local/bin/rice-canvasd" ] && HAD_INFINITE=1
 ASSUME_YES=0; DRY_RUN=0; MODE=install; SKIP_PKGS=0; PULLED=0; TAKE_SETTINGS_ARG=0; WM_ARG=""; AUR_ARG=""; HELPER_ARG=""; DOCTOR=0
 usage() {
   cat <<U
-DarkShadow's Shell installer V$RICE_VERSION
+DarkShadowShell Reimagined installer V$RICE_VERSION
 
 Usage: ./install.sh [options]
   -y, --yes          install everything, no questions
@@ -35,13 +37,10 @@ Usage: ./install.sh [options]
       --doctor       check cursor theme, AUR helper and session, print a report to paste and repair the cursor
       --aur          Arch: get yay and every AUR package (without it: only when the shell needs one)
       --no-aur       Arch: never build yay; AUR packages are skipped (the cursor and fonts come from GitHub)
-      --input-group  join the input group (Infinite Desktop: the push at the edge, and before Hyprland 0.56 its
-                     whole mouse). This is the default since V7.23
-      --no-input-group  do not join it (remembered: updates leave it alone too)
       --restore      put back the files from the newest backup
       --reinstall    install everything again, over your own edits too (they are backed up first)
-      --uninstall    take DarkShadow's Shell off this computer (same as: rice-uninstall; --help shows its options)
-      --skip=a,b     leave out extras: waybar kitty fish nautilus fastfetch btop cava toys calendar pavucontrol mpvpaper
+      --uninstall    take DarkShadowShell Reimagined off this computer (same as: rice-uninstall; --help shows its options)
+      --skip=a,b     leave out extras: kitty fish nautilus fastfetch cava calendar pavucontrol mpvpaper
       --minimal      leave out all of those extras
       --all-extras   put the extras you left out before back in
   -h, --help         this help
@@ -70,8 +69,7 @@ for a in "$@"; do
     --no-aur) AUR_ARG=no ;;
     --helper=yay|--helper=paru) HELPER_ARG="${a#--helper=}" ;;
     --doctor) DOCTOR=1 ;;
-    --no-input-group) NO_INPUT=1; mkdir -p "$HOME/.config/rice" 2>/dev/null && : >"$HOME/.config/rice/no-input-group" ;;
-    --input-group) NO_INPUT=0; rm -f "$HOME/.config/rice/no-input-group" ;;
+    --input-group|--no-input-group) ;;      # older versions had these; nothing needs the group any more
     --reinstall) REINSTALL=1; export RICE_OVERWRITE=1 ;;
     --skip=*) SKIP_ARG="$SKIP_ARG ${a#--skip=}"; SKIP_SET=1 ;;
     --minimal) SKIP_ARG="$SKIP_ARG all"; SKIP_SET=1 ;;
@@ -111,7 +109,25 @@ trap cleanup EXIT
 if [ "$DRY_RUN" != 1 ] && [ "${RICE_UPDATE_LOCK:-0}" != 1 ]; then
   mkdir -p "$HOME/.cache/rice"
   exec 9>"$HOME/.cache/rice/update.lock"
-  flock -n 9 || { fail "Another update is already running. Wait for it to finish."; exit 1; }
+  if ! flock -n 9; then
+    # an older installer passed its lock on to the shell it had started, which then held it until the next login: only
+    # an installer or an update that really runs counts
+    really=0
+    for p in /proc/[0-9]*; do
+      [ "$p" = "/proc/$$" ] && continue
+      find "$p/fd" -lname "$HOME/.cache/rice/update.lock*" 2>/dev/null | grep -q . || continue
+      line="$(tr '\0' ' ' <"$p/cmdline" 2>/dev/null)"
+      case "$line" in
+        *"rice-update watch"*) ;;
+        *install.sh*|*rice-update*) really=1 ;;
+      esac
+    done
+    [ "$really" = 0 ] || { fail "Another update is already running. Wait for it to finish."; exit 1; }
+    exec 9>&-
+    rm -f "$HOME/.cache/rice/update.lock"
+    exec 9>"$HOME/.cache/rice/update.lock"
+    flock -n 9 || { fail "Another update is already running. Wait for it to finish."; exit 1; }
+  fi
 fi
 
 # ------------------------------------------------------------------ helpers
@@ -264,9 +280,10 @@ missing_cmds() {
   echo "${out[*]:-}"
 }
 # run a tool with a time limit so one stuck program can never freeze the installer
-t() { timeout "${T:-25}" "$@"; }
+# (9>&-: what is started from here must not keep the installer's lock)
+t() { timeout "${T:-25}" "$@" 9>&-; }
 # start something in the background, detached from the installer
-detach() { setsid -f "$@" >/dev/null 2>&1 </dev/null || true; }
+detach() { setsid -f "$@" >/dev/null 2>&1 </dev/null 9>&- || true; }
 # V5.06: the reboot at the end, one way after another: systemd (and with sudo when something blocks it, a program
 # holding a "do not reboot" lock or a second user logged in), elogind, then plain sudo. The terminal is there, so
 # sudo may ask for the password
@@ -284,9 +301,9 @@ reboot_now() {
 config_dirs() { local d; for d in "$ROOT"/config/*/; do [ -d "$d" ] && basename "$d"; done; }
 pretty_dir() {
   case "$1" in
-    hypr) echo "Hyprland" ;; waybar) echo "Waybar" ;; swaync) echo "Notifications (swaync)" ;;
+    hypr) echo "Hyprland" ;; swaync) echo "Notifications (swaync)" ;;
     rofi) echo "Rofi" ;; matugen) echo "Matugen colors" ;; kitty) echo "Kitty terminal" ;;
-    fastfetch) echo "Fastfetch" ;; btop) echo "btop theme (transparent)" ;; fish) echo "Fish shell" ;; waybar-presets) echo "Waybar presets" ;; *) echo "$1" ;;
+    fastfetch) echo "Fastfetch" ;; btop) echo "btop theme (transparent)" ;; fish) echo "Fish shell" ;; *) echo "$1" ;;
   esac
 }
 
@@ -666,11 +683,20 @@ step_packages() {
       printf '\n        %simports = [ %s/nix/module.nix ];%s\n\n' "$CW" "$ROOT" "$C0"
       note "or with flakes:  inputs.darkshadows-shell.url = \"github:shadowww-dev/DarkShadowShell\";"
       note "then run:  sudo nixos-rebuild switch"
-      note "Infinite Desktop (SUPER + ALT + mouse) also needs, next to the module import:  programs.shadows-shell.user = \"$USER\";"
       ;;
     *)
-      warn "$DISTRO_NAME is not supported for automatic packages."
-      note "Install these with your package manager, then run ./install.sh again:"
+      warn "$DISTRO_NAME: this script cannot install the packages here (it can on Arch, Artix, CachyOS, Fedora, Gentoo, and NixOS with the module)."
+      note "The shell needs Hyprland $HYPR_MIN_MAJOR.$HYPR_MIN_MINOR+ or niri 25.05+, and Quickshell 0.3+ built with Qt 6."
+      case " $DISTRO_ID $DISTRO_LIKE " in
+        *" ubuntu "*|*" debian "*)
+          note "Ubuntu and Debian do not have a new enough Hyprland and no Quickshell: both have to be built or come from another repository."
+          note "From apt:  sudo apt install qml6-module-qtmultimedia qt6-svg-plugins kitty fish cava grim slurp wl-clipboard cliphist wtype libnotify-bin jq curl python3 playerctl brightnessctl pamixer imagemagick ffmpeg zenity network-manager bluez pipewire wireplumber upower udisks2 pciutils" ;;
+        *" opensuse "*|*" suse "*|*" opensuse-tumbleweed "*)
+          note "Tumbleweed has Hyprland and niri (zypper); look for quickshell, awww and matugen on software.opensuse.org." ;;
+        *" void "*)
+          note "Void has niri; Hyprland and Quickshell come from community repositories." ;;
+      esac
+      note "These programs have to be there; then run ./install.sh again (it copies the shell and says what is still missing):"
       note "${NEED_CMDS[*]}"
       ;;
   esac
@@ -802,6 +828,8 @@ step_configs() {
   has_hypr && task "Keeping your keyboard layout" python3 "$ROOT/bin/hypr-set" kbd-remember
   for d in $(config_dirs); do
     if skip_conf "$d"; then note "$(pretty_dir "$d"): left out"; continue; fi
+    # these two are not installed by the shell: their look only comes when you have them
+    case "$d" in btop|swaync) command -v "$d" >/dev/null 2>&1 || continue ;; esac
     task "$(pretty_dir "$d")  ->  ~/.config/$d" copy_tree "$ROOT/config/$d" "$HOME/.config/$d"
   done
   # your Settings for Hyprland (layout, gaps, keys ...) are written again over the file the update brought
@@ -823,8 +851,8 @@ step_configs() {
 copy_lua() { local f; for f in "$ROOT"/lua/*.lua; do [ -f "$f" ] && put "$f" "$HOME/.config/hypr/$(basename "$f")"; done; return 0; }
 
 # ------------------------------------------------------------------ your saved settings
-# settings/ holds what you chose in Settings on the computer that ran ./sync.sh: the Waybar look
-# (ui.json), dashboard, widgets, notifications, lock screen, rofi, fonts, cursor, effects.
+# settings/ holds what you chose in Settings on the computer that ran ./sync.sh:
+# widgets, notifications, lock screen, rofi, fonts, cursor, effects.
 # A file is put in place when you do not have it yet, or when you did not change it since the
 # installer put it there last time. Files you changed on this computer are kept, unless you said
 # "use the saved settings" (then yours are backed up first, like every other file).
@@ -834,7 +862,6 @@ settings_dst() {
   local rel="${1#"$ROOT/settings/"}"
   case "$rel" in
     rice/*) echo "$HOME/.config/rice/${rel#rice/}" ;;
-    waybar/*) echo "$HOME/.config/waybar/${rel#waybar/}" ;;
   esac
 }
 settings_sum() { sed -e "s|@HOME@|$HOME|g" -e "s|@USER@|$USER|g" "$1" | sha256sum | cut -c1-16; }
@@ -846,7 +873,6 @@ apply_settings() { # apply_settings RES: puts the saved settings in place, write
   while IFS= read -r -d '' f; do
     rel="${f#"$ROOT/settings/"}"; dst="$(settings_dst "$f")"
     [ -n "$dst" ] || continue
-    skip_conf "${rel%%/*}" && continue      # V6.83: Waybar left out: its saved look too
     key="$SET_STATE/${rel//\//_}"
     new="$(settings_sum "$f")"
     last="$(cat "$key" 2>/dev/null || true)"
@@ -881,14 +907,61 @@ step_settings() {
     note "To take the saved ones too:  ./install.sh --update --use-saved-settings"
   fi
   if [ "${n_set:-0}" -gt 0 ] && [ "$DRY_RUN" != 1 ]; then
-    [ -f "$HOME/.config/waybar/config.jsonc" ] && task "Waybar: your look" t "$BIN/waybar-set" reapply
     [ -x "$BIN/rice-cursor" ] && task "Cursor" t "$BIN/rice-cursor" restore
   fi
   rm -f "$sf"
 }
 
+# V8.00: turned off with their own old programs while those are still here
+retire_first() {
+  [ "$DRY_RUN" = 1 ] && return 0
+  # Infinite Desktop: the windows go back to their places
+  if [ -x "$BIN/rice-infinite" ]; then T=6 t "$BIN/rice-infinite" off; pkill -f "\.local/bin/rice-canvasd" 2>/dev/null; fi
+  # the weekly virus scan
+  if [ -x "$BIN/rice-security" ]; then
+    systemctl --user disable --now rice-security-scan.timer
+    rm -f "$HOME/.config/systemd/user/rice-security-scan.service" "$HOME/.config/systemd/user/rice-security-scan.timer"
+    systemctl --user daemon-reload
+  fi
+  # Waybar, when it was the bar
+  if [ -x "$BIN/waybar-set" ]; then pkill -f "\.local/bin/waybar-autohide"; pkill -f "\.local/bin/ws-watch"; grep -q '"enabled": *false' "$HOME/.config/rice/bar.json" 2>/dev/null && { pkill -x waybar; pkill -x .waybar-wrapped; }; fi
+  return 0
+}
+# the accent color of your wallpaper has a file of its own now (it was in Waybar's folder), and matugen writes there
+accent_home() {
+  [ "$DRY_RUN" = 1 ] && return 0
+  local c="$HOME/.config/rice/colors.css" m="$HOME/.config/matugen/config.toml"
+  mkdir -p "$HOME/.config/rice"
+  if [ ! -s "$c" ]; then
+    if grep -qs '@define-color accent' "$HOME/.config/waybar/colors.css"; then cp -L "$HOME/.config/waybar/colors.css" "$c"
+    else cp "$ROOT/install/colors.css" "$c"; fi
+  fi
+  if [ -f "$m" ] && ! grep -q 'rice/colors.css' "$m"; then
+    bk_one "$m"
+    put "$ROOT/config/matugen/templates/colors.css" "$HOME/.config/matugen/templates/colors.css"
+    python3 - "$m" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+s = re.sub(r"^\[templates\.(waybar|peaclock)\]\n(?:(?!\[).*\n?)*", "", s, flags=re.M)
+s = s.rstrip("\n") + """
+
+[templates.colors]
+input_path = '~/.config/matugen/templates/colors.css'
+output_path = '~/.config/rice/colors.css'
+"""
+open(p, "w").write(s)
+PY
+    rm -f "$HOME/.config/matugen/templates/waybar.css" "$HOME/.config/matugen/templates/peaclock"
+  fi
+  [ -f "$HOME/.config/swaync/style.css" ] && sed -i 's|\.config/waybar/colors\.css|.config/rice/colors.css|' "$HOME/.config/swaync/style.css"
+  return 0
+}
+
 step_apps() {
   local d n
+  task "Turning off what is gone" retire_first
+  task "The accent color of your wallpaper" accent_home
   n="$(find "$ROOT/bin" -maxdepth 1 -type f | wc -l)"
   task "Helper scripts ($n)  ->  ~/.local/bin" copy_bins
   [ -d "$ROOT/sounds" ] && task "Notification sounds  ->  ~/.local/share/rice/sounds" copy_tree "$ROOT/sounds" "$HOME/.local/share/rice/sounds"
@@ -900,10 +973,17 @@ step_apps() {
     d="$(basename "$d")"
     case "$d" in
       rice-settings) n="Settings app" ;; rice-desktop) n="Desktop widgets and dock" ;;
-      rice-welcome) n="Welcome screen" ;; hyprquickpaper) n="Wallpaper picker" ;;
+      rice-welcome) n="Welcome screen" ;; hyprquickpaper) n="Wallpaper picker" ;; rice-lockscreen) n="Lock screen" ;;
       rice-apps) n="Files, Photos, Music and Videos (our apps)" ;; *) n="$d" ;;
     esac
+    # the running shell reloads on its own at the first changed file, so it saw half of the new version ("Config
+    # reload failed: Pill is not a type"): it stops for the moment its files are copied, then starts again
+    local was_on=0
+    if [ "$d" = rice-desktop ] && [ "$DRY_RUN" != 1 ] && [ -x "$BIN/rice-desktop" ] && "$BIN/rice-desktop" status >/dev/null 2>&1; then
+      was_on=1; T=10 t "$BIN/rice-desktop" stop
+    fi
     task "$n  ->  ~/.config/quickshell/$d" copy_tree "$ROOT/quickshell/$d" "$HOME/.config/quickshell/$d"
+    [ "$was_on" = 1 ] && T=10 t "$BIN/rice-desktop" restart
   done
   # V3.38: the dashboard is gone (the bar's island took its place); its old files leave the config too
   local old
@@ -965,9 +1045,6 @@ LUA
 # power modes (Performance / Balanced / Power saver in the island, the control center and Home): power-profiles-daemon.
 # Packages only come with a full install; this also runs on updates, so it is there for everyone. Not when TLP,
 # auto-cpufreq or tuned (Fedora's tuned-ppd gives the same thing) already manage power.
-# Infinite Desktop: the push at the edge reads the mouse and the keyboard directly (rice-canvasd), which needs the
-# input group (before Hyprland 0.56 its whole mouse does). NixOS keeps groups in its configuration: it gets the line
-# to add instead.
 # Fedora: a COPR that has no build for this (new) release yet: the one or two releases before it
 fedora_copr() {
   local c="$1" n arch k
@@ -979,28 +1056,6 @@ fedora_copr() {
   done
   return 1
 }
-ensure_input_group() {
-  [ "$DRY_RUN" = 1 ] && return 0
-  if id -nG "$USER" 2>/dev/null | tr ' ' '\n' | grep -qx input; then echo "input group: yes"; return 0; fi
-  [ -f "$HOME/.config/rice/no-input-group" ] && NO_INPUT=1
-  if [ "${NO_INPUT:-0}" = 1 ]; then
-    echo "input group: not joined (you chose --no-input-group)"
-    echo "  Infinite Desktop's push at the edge needs it: ./install.sh --input-group, or Settings > Desktop > Infinite Desktop > Allow"
-    return 0
-  fi
-  if [ "$FAMILY" = nixos ]; then
-    echo "NixOS: add \"input\" to users.users.$USER.extraGroups in /etc/nixos/configuration.nix, then sudo nixos-rebuild switch"
-    return 0
-  fi
-  getent group input >/dev/null 2>&1 || { echo "no input group on this system"; return 0; }
-  # the installer asked for your password already; when that ran out, sudo asks once more
-  if sudo ${RICE_GUI:+-n} usermod -aG input "$USER"; then
-    echo "input group: joined (log out and back in once, then the push at the edge works)"
-  else
-    echo "input group: not joined (Settings > Desktop > Infinite Desktop > Allow)"
-  fi
-}
-
 ensure_power_modes() {
   [ "$DRY_RUN" = 1 ] && return 0
   local other=0
@@ -1039,8 +1094,6 @@ wire_hypr() {
     printf '%s\n%s\n\n' "-- DarkShadow's Shell: settings this Hyprland does not know are skipped instead of stopping the config" 'pcall(require, "rice-guard")' | cat - "$lua" >"$lua.rice-new" && mv -f "$lua.rice-new" "$lua"
   fi
   if [ -f "$HOME/.config/hypr/rice-gpu.lua" ] && ! grep -q 'rice-gpu' "$lua"; then printf '\npcall(require, "rice-gpu")\n' >>"$lua"; fi
-  # Settings > Desktop > Infinite Desktop (SUPER + F)
-  if [ -f "$HOME/.config/hypr/rice-infinite.lua" ] && ! grep -q 'rice-infinite' "$lua"; then printf '\npcall(require, "rice-infinite")\n' >>"$lua"; fi
   # your own keys for the shell's actions (Settings > System > Keybinds): loaded after everything else
   if [ -f "$HOME/.config/hypr/rice-keymap.lua" ] && ! grep -q 'rice-keymap' "$lua"; then printf '\npcall(require, "rice-keymap")\n' >>"$lua"; fi
   for m in rice-settings rice-desktop rice-keys; do
@@ -1075,9 +1128,67 @@ prune_backups() {
   done <<<"$old"
   return 0
 }
+# REIMAGINED (V8.00): what is gone goes from your computer too. Your own data stays (to-do list, notes, profiles).
+reimagined_cleanup() {
+  local x
+  [ -x "$BIN/desktop-set" ] && t "$BIN/desktop-set" migrate
+  # settings nobody could reach any more: the equalizer off, Light mode off (rice-effects apply does the rest)
+  [ -x "$BIN/rice-eq" ] && grep -qvx off "$HOME/.config/rice/eq" 2>/dev/null && t "$BIN/rice-eq" off
+  grep -q '"profile": "light"' "$HOME/.config/rice/performance.json" 2>/dev/null && t "$BIN/rice-performance" set balanced
+  pkill -f "\.local/bin/rice-screentime watch" 2>/dev/null
+  # the cursor packs older versions downloaded by themselves (Rose Pine, Catppuccin, Phinger)
+  [ -x "$BIN/rice-cursor" ] && t "$BIN/rice-cursor" drop-packs
+  # the black hole logo in the terminal: the atom took its place
+  [ -x "$BIN/rice-look" ] && grep -q '"logo": *"blackhole"' "$HOME/.config/rice/look.json" 2>/dev/null && t "$BIN/rice-look" fetch logo atom
+  # the Christmas theme is gone: DarkShadow, when it was the one in use
+  if [ -x "$BIN/rice-theme" ] && "$BIN/rice-theme" list 2>/dev/null | grep -q '"current": "christmas"'; then T=60 t "$BIN/rice-theme" apply darkshadow; fi
+  # moving wallpapers: the still picture of the one that was on stays as your wallpaper
+  pkill -f "quickshell/rice-scene" 2>/dev/null
+  x="$(cat "$HOME/.cache/hyprquickpaper-current" 2>/dev/null)"
+  case "$x" in
+    "$HOME/.config/quickshell/rice-scene/"*)
+      if [ -f "$x" ]; then
+        mkdir -p "$HOME/Pictures/Wallpapers" && cp "$x" "$HOME/Pictures/Wallpapers/scene-${x##*/}" &&
+          T=60 t "$BIN/rice-walls" set "$HOME/Pictures/Wallpapers/scene-${x##*/}"
+      fi ;;
+  esac
+  rm -rf "$HOME/.config/quickshell/rice-scene"
+  rm -f "$HOME/.config/rice/scene" "$HOME/.cache/rice/slideshow-last" "$HOME/.cache/rice/cava-small.conf" "$HOME/.cache/rice/cava-small.log"
+  pkill -f "\.local/bin/rice-walls daemon" 2>/dev/null
+  # the window borders may still have a song's colors
+  [ -e "$HOME/.cache/rice/vibe-border" ] && [ -x "$BIN/border-sync" ] && t "$BIN/border-sync"
+  rm -f "$HOME/.cache/rice/lite" "$HOME/.cache/rice/vibe-border" "$HOME/.cache/rice/vibe-try" "$HOME/.config/rice/vibe.json" \
+    "$HOME/.cache/rice/update.json"
+  for x in rice-eq rice-screentime rice-account rice-profile rice-explore rice-vibe rice-todo rice-infinite rice-canvasd rice-security \
+    waybar-set waybar-preset waybar-reload waybar-autohide ws-watch ws-state peaclock-live; do rm -f "$BIN/$x"; done
+  # Infinite Desktop, the old dashboard and Waybar: their settings go too (the virus scanner's quarantine stays, it is yours)
+  rm -f "$HOME/.config/hypr/rice-infinite.lua" "$HOME/.config/hypr/rice-dashboard.lua" "$HOME/.config/rice/infinite.conf" "$HOME/.config/rice/no-input-group" "$HOME/.config/rice/.settings-applied/waybar_ui.json" \
+    "$HOME/.config/rice/dashboard.json" "$HOME/.config/rice/.dashboard.lock" "$HOME/.config/fish/conf.d/peaclock.fish" "$HOME/.cache/rice/dashboard-open" \
+    "$HOME/.config/quickshell/rice-desktop/Infinite.qml" "$HOME/.config/quickshell/rice-desktop/WallCanvas.qml"
+  rm -rf "$HOME/.cache/rice/security"
+  # the shell's Waybar folders (ui.json is ours) go into this run's backup, never away for good
+  if [ -f "$HOME/.config/waybar/ui.json" ]; then
+    for x in waybar waybar-presets; do
+      [ -d "$HOME/.config/$x" ] && mkdir -p "$BK/.config" && rm -rf "$BK/.config/$x" && mv "$HOME/.config/$x" "$BK/.config/$x"
+    done
+  fi
+  for x in Services Colors Components Shapes Account Presets Explore Vibe Profiles ScreenTime Equalizer BarStyles BarLayout Security Infinite System; do
+    rm -f "$HOME/.config/quickshell/rice-settings/${x}Page.qml"
+  done
+  for x in I18nData StarField PresetPreview PresetScene LiquidWave PassField WavyRing ShapeImage AutostartPage NcMini PanelMock PopupMock ZoneCard; do rm -f "$HOME/.config/quickshell/rice-settings/$x.qml"; done
+  for x in WeatherWidget CalendarWidget UserCard NotesWidget NowRingWidget PlayPillWidget LyricsWidget GaugeWidget \
+    ProgressWidget WeatherPillsWidget TodoWidget Vibe VibeCover VibeEdge VibeWeather VibeLyrics VibeUser VizStrip \
+    Garland Snow HugShape ScreenFrame BlackHoleMark MusicPop VolumeMenu BatteryMenu WifiMenu BluetoothMenu PowerMenu; do
+    rm -f "$HOME/.config/quickshell/rice-desktop/$x.qml"
+  done
+  rm -f "$HOME/.config/quickshell/rice-settings/MoonLogo.qml" "$HOME/.config/quickshell/rice-welcome/MoonLogo.qml"
+  for x in LockBeat CavaFeed CavaUser LiquidWave LiquidRing; do rm -f "$HOME/.config/quickshell/rice-lockscreen/$x.qml"; done
+  return 0
+}
 # V4.52 removed the hot corner panel: take its files out
 remove_old_parts() {
   [ "$DRY_RUN" = 1 ] && return 0
+  reimagined_cleanup
   # V4.92: the toolbox (SUPER + X) is gone: its program, its panels, its Settings page and its settings (the chat's
   # address and key in ai.json too). The launcher's file search and currency rates moved to rice-find
   rm -f "$HOME/.local/bin/rice-tools" "$HOME/.config/rice/tools.json" "$HOME/.config/rice/ai.json" "$HOME/.cache/rice/tools-open" \
@@ -1092,17 +1203,16 @@ remove_old_parts() {
 }
 # the quiet version of those tasks, for updates
 refresh_look() {
-  [ -f "$HOME/.config/waybar/config.jsonc" ] && t "$BIN/waybar-set" distro-icon on
   [ -x "$BIN/desktop-set" ] && t "$BIN/desktop-set" state
   [ -x "$BIN/rice-cc" ] && t "$BIN/rice-cc" migrate
   t "$BIN/rice-notify" apply
   command -v hyprlock >/dev/null 2>&1 && t "$BIN/rice-lock" apply
   t "$BIN/rice-rofi" apply
-  [ -x "$BIN/rice-bar" ] && t bash -c "\"$BIN/rice-bar\" migrate && \"$BIN/rice-bar\" start"
+  [ -x "$BIN/rice-bar" ] && t "$BIN/rice-bar" migrate
+  [ -x "$BIN/hypr-set" ] && t "$BIN/hypr-set" gaps-once      # V8.40: more room under the Flow bar, once
   t "$BIN/rice-hotcorner" apply     # takes the old hot corner blur rule out of your Hyprland config
   remove_old_parts
   [ -x "$BIN/desktop-set" ] && t "$BIN/desktop-set" dock-blur
-  [ -x "$BIN/rice-dashboard" ] && t "$BIN/rice-dashboard" blur
   return 0
 }
 step_finish() {
@@ -1115,7 +1225,6 @@ step_finish() {
   task "Window manager: $(wm_name)" remember_wm
   task "Graphics card (NVIDIA cursor)" write_gpu
   task "Loading the shell's modules in Hyprland" wire_hypr
-  task "Infinite Desktop: the push at the edge (input group)" ensure_input_group
   local fx; fx="$(mktemp)"
   task "Fitting the config to this computer" fixup "$fx"
   grep -v '^nothing to fix$' "$fx" 2>/dev/null | while IFS= read -r line; do note "$line"; done
@@ -1128,17 +1237,16 @@ step_finish() {
     # an update re-applies your settings quietly: one line instead of ten
     task "Refreshing your settings (bar, dock, blur, notifications, lock screen)" refresh_look
   else
-    [ -f "$HOME/.config/waybar/config.jsonc" ] && task "Waybar: ${DISTRO_NAME} logo" t "$BIN/waybar-set" distro-icon on
     [ -x "$BIN/desktop-set" ] && task "Desktop widgets settings" t "$BIN/desktop-set" state
     [ -x "$BIN/rice-cc" ] && task "Notifications shown by the shell (Google-style pop-ups and control center)" t "$BIN/rice-cc" migrate
     task "Notifications style and blur" t "$BIN/rice-notify" apply
     command -v hyprlock >/dev/null 2>&1 && task "Lock screen and idle timers" t "$BIN/rice-lock" apply
     task "Launcher and bar blur" t "$BIN/rice-rofi" apply
-    [ -x "$BIN/rice-bar" ] && task "DarkShadow bar (Waybar stays off)" t bash -c "\"$BIN/rice-bar\" migrate && \"$BIN/rice-bar\" start"
+    [ -x "$BIN/rice-bar" ] && task "The bar" t "$BIN/rice-bar" migrate
+    [ -x "$BIN/hypr-set" ] && t "$BIN/hypr-set" gaps-once
     task "Remove the old hot corner rule" t "$BIN/rice-hotcorner" apply
     remove_old_parts
     [ -x "$BIN/desktop-set" ] && task "Dock and widget blur" t "$BIN/desktop-set" dock-blur
-    [ -x "$BIN/rice-dashboard" ] && task "Panel blur" t "$BIN/rice-dashboard" blur
   fi
   task "Theme colors for the wallpaper picker" patch_colors
   # last: it must stay the last module Hyprland loads
@@ -1147,12 +1255,6 @@ step_finish() {
   [ -x "$BIN/rice-fonts" ] && T=400 task "Fonts: Google Sans Flex & Code, Material Symbols, Nerd Font icons (skips what you have)" t "$BIN/rice-fonts"
   [ -x "$BIN/font-set" ] && task "Google Sans Flex as the interface font" t "$BIN/font-set" migrate
   [ -x "$BIN/rice-look" ] && task "Look & Feel: your shell, terminal and fastfetch" t "$BIN/rice-look" apply
-  if [ -x "$BIN/rice-cursor" ]; then
-    local cf; cf="$(mktemp)"
-    T=240 task "Cursor packs: Rose Pine (Hyprcursor), Catppuccin, Phinger" cursor_packs "$cf"
-    grep -v 'already here' "$cf" 2>/dev/null | while IFS= read -r line; do note "$line"; done
-    rm -f "$cf"
-  fi
   # niri: its config from your settings (after the cursor, blur and gaming mode above, which it reads)
   if has_niri || grep -qs "generated by rice-niri" "$HOME/.config/niri/config.kdl"; then
     if command -v niri >/dev/null 2>&1 || [ "$DRY_RUN" = 1 ]; then
@@ -1176,7 +1278,7 @@ step_finish() {
       "$BIN/rice-sddm" install || warn "The login screen was not put in (Settings > Desktop > Idle & Lockscreen can do it later)"
     fi
   fi
-  # Settings > Security > Shell files: the files are watched from here on (after every install and update)
+  offer_depth
   if [ "$IN_HYPR" = 1 ] && [ "$DRY_RUN" != 1 ]; then
     task "Reloading Hyprland" t hyprctl reload
     task "Restarting the bar and the desktop widgets" restart_shell
@@ -1191,13 +1293,23 @@ step_finish() {
     note "From a text console:  rice-session Hyprland   (or: rice-session niri --session)"
   fi
 }
-restart_shell() {
-  if [ -x "$BIN/rice-bar" ] && "$BIN/rice-bar" enabled 2>/dev/null; then
-    "$BIN/rice-bar" start
+# V8.10: the depth of the lock screen (rice-depth: two small models and onnxruntime, about 300 MB). Only when you say yes
+# here (or in Settings); it downloads in the background, so the install does not wait for it
+offer_depth() {
+  [ "$DRY_RUN" = 1 ] || [ "$ASSUME_YES" = 1 ] || [ ! -t 0 ] || [ ! -x "$BIN/rice-depth" ] && return 0
+  "$BIN/rice-depth" state 2>/dev/null | grep -q '"ready": true' && return 0
+  [ -e "$HOME/.config/rice/no-depth" ] && return 0
+  if confirm "Depth for the lock screen: the clock behind the person in your wallpaper? (300 MB, in the background)"; then
+    mkdir -p "$HOME/.cache/rice"
+    setsid -f "$BIN/rice-depth" setup >"$HOME/.cache/rice/depth-setup.log" 2>&1 9>&- </dev/null || true
+    note "Depth is downloading. The lock screen has it once it is there (its log: ~/.cache/rice/depth-setup.log)."
   else
-    pkill -x waybar 2>/dev/null; pkill -x .waybar-wrapped 2>/dev/null; sleep 0.3
-    command -v waybar >/dev/null 2>&1 && detach waybar
+    mkdir -p "$HOME/.config/rice"; : > "$HOME/.config/rice/no-depth"
+    note "No depth. You can get it any time: Settings > Desktop > Idle & Lockscreen."
   fi
+  return 0
+}
+restart_shell() {
   [ -x "$BIN/rice-desktop" ] && T=10 t "$BIN/rice-desktop" restart
   return 0
 }
@@ -1228,7 +1340,7 @@ do_restore() {
 # ------------------------------------------------------------------ main
 banner
 title "Your system"
-kv "User" "$USER  ($HOME)"
+kv "You" "$USER  ($HOME)"
 kv "System" "$DISTRO_NAME"
 flavor_notes
 if [ "$IN_HYPR" = 1 ]; then kv "Session" "Hyprland is running (changes apply right away)"
@@ -1349,7 +1461,7 @@ wm_packages
 # V6.83: the extras you left out: --skip= / --minimal now, or what you chose before (~/.config/rice/skip)
 SKIP_FILE="$HOME/.config/rice/skip"
 case "$SKIP_SET" in
-  0) SKIP_NOW="$(tr '\n' ' ' <"$SKIP_FILE" 2>/dev/null)" ;;
+  0) SKIP_NOW=""; [ -f "$SKIP_FILE" ] && SKIP_NOW="$(tr '\n' ' ' <"$SKIP_FILE")" ;;
   2) SKIP_NOW="" ;;
   *) SKIP_NOW=""
      for x in ${SKIP_ARG//,/ }; do
@@ -1415,18 +1527,33 @@ n=$((n + 1)); if [ "$MODE" = update ]; then step "$n" "Finishing" "Refreshing an
 
 # ------------------------------------------------------------------ summary
 miss="$(missing_cmds)"
-printf '\n'
-hr
-if [ "$DRY_RUN" = 1 ]; then
-  printf '  %s%sDry run finished.%s Nothing was changed.\n' "$CB" "$CW" "$C0"
-else
-  if [ "$MODE" = update ] && ver_newer "$RICE_VERSION" "${HAVE_VERSION:-2.01}"; then
-    printf '  %s%sDarkShadow'"'"'s Shell updated to V%s%s  (was V%s)\n' "$CB" "$CW" "$RICE_VERSION" "$C0" "${HAVE_VERSION:-2.01}"
-  elif [ "$MODE" = update ]; then printf '  %s%sDarkShadow'"'"'s Shell V%s%s  newest version, refreshed\n' "$CB" "$CW" "$RICE_VERSION" "$C0"
-  else printf '  %s%sDarkShadow'"'"'s Shell V%s is installed.%s\n' "$CB" "$CW" "$RICE_VERSION" "$C0"; fi
-fi
-hr
+took=$((SECONDS - T_START)); took_s="$((took % 60))s"; [ "$took" -ge 60 ] && took_s="$((took / 60)) min $took_s"
+if [ "$DRY_RUN" = 1 ]; then card "Dry run finished" "Nothing was changed."
+elif [ "$MODE" = update ] && ver_newer "$RICE_VERSION" "${HAVE_VERSION:-2.01}"; then card "Updated to V$RICE_VERSION" "was V${HAVE_VERSION:-2.01}  ·  $took_s"
+elif [ "$MODE" = update ]; then card "V$RICE_VERSION, refreshed" "this is the newest version  ·  $took_s"
+else card "V$RICE_VERSION is installed" "in $took_s"; fi
 if [ -n "$miss" ]; then warn "Still missing: $miss"; else ok "All needed programs are installed"; fi
+# packages older versions brought: never taken away by itself, you may use them
+old_there=()
+for x in "${OLD_PKGS[@]}"; do
+  case "$FAMILY" in
+    arch) pacman -Qq "$x" >/dev/null 2>&1 && old_there+=("$x") ;;
+    fedora) rpm -q "$x" >/dev/null 2>&1 && old_there+=("$x") ;;
+    gentoo) compgen -G "/var/db/pkg/$x-[0-9]*" >/dev/null && old_there+=("$x") ;;
+  esac
+done
+if [ "${#old_there[@]}" -gt 0 ] && [ "$DRY_RUN" != 1 ]; then
+  info "The shell does not use these any more: ${old_there[*]}"
+  case "$FAMILY" in
+    arch) note "If you do not either:  sudo pacman -Rns ${old_there[*]}" ;;
+    fedora) note "If you do not either:  sudo dnf remove ${old_there[*]}" ;;
+    gentoo) note "If you do not either:  sudo emerge --ask --depclean ${old_there[*]}" ;;
+  esac
+fi
+if [ "$HAD_INFINITE" = 1 ] && id -nG "$USER" 2>/dev/null | tr ' ' '\n' | grep -qx input; then
+  info "Infinite Desktop is gone, and it was the only part that needed the input group"
+  note "To leave the group:  sudo gpasswd -d $USER input"
+fi
 if [ -s "$KEPTF" ] && [ "$DRY_RUN" != 1 ]; then
   warn "You changed these files, so they were kept as they are (the new versions are next to them, .rice-update):"
   sed 's/^/        ~\//' "$KEPTF" | head -20
@@ -1435,7 +1562,7 @@ fi
 if [ -f "$HOME/.cache/rice/gpu-env-fixed" ] && [ "$DRY_RUN" != 1 ]; then
   warn "Log out and back in once: videos in Brave, Chrome and Discord (and GIFs) play again after that."
   note "An older version set NVIDIA video variables that broke them; they are gone now."
-  command -v notify-send >/dev/null 2>&1 && notify-send -a "DarkShadow's Shell" "Log out and back in once" "Videos and GIFs in Brave, Chrome and Discord play again after that."
+  command -v notify-send >/dev/null 2>&1 && notify-send -a "DarkShadowShell Reimagined" "Log out and back in once" "Videos and GIFs in Brave, Chrome and Discord play again after that."
   rm -f "$HOME/.cache/rice/gpu-env-fixed"
 fi
 old_hypr="$(hypr_too_old)"

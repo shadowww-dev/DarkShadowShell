@@ -61,7 +61,7 @@ PanelWindow {
         Qt.callLater(function() {
             const ok = base.save(ed.file)
             if (ok) {
-                Quickshell.execDetached(["bash", "-c", "wl-copy --type image/png < \"$1\"; notify-send -a \"DarkShadow's Shell\" -i \"$1\" \"$2\" \"$3\"", "_", ed.file,
+                Quickshell.execDetached(["bash", "-c", "wl-copy --type image/png < \"$1\"; notify-send -a \"DarkShadowShell Reimagined\" -i \"$1\" \"$2\" \"$3\"", "_", ed.file,
                                          Tr.t("Screenshot saved"), Tr.t("Your changes are in it, and it is on the clipboard")])
                 Sfx.play("select")
                 ed.close()

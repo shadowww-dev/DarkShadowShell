@@ -4,7 +4,7 @@ import QtQuick
 
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var cs: ({ theme: "", size: 24, themes: [] })
     property string pick: ""          // theme shown in the preview (hovered or current)
 
@@ -21,25 +21,6 @@ Item {
         page.ctl.status = I18n.t("Cursor: ") + id.replace(/-/g, " ")
     }
 
-    // cursor packs from GitHub (rice-cursor get)
-    property string getting: ""
-    function getPack(id) {
-        getting = id
-        getProc.command = ["bash", "-c", "\"$HOME/.local/bin/rice-cursor\" get \"$1\" 2>&1", "_", id]
-        getProc.running = true
-        page.ctl.status = I18n.t("Downloading cursors...")
-    }
-    Process {
-        id: getProc
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const l = text.trim().split("\n").pop()
-                page.ctl.status = l.indexOf("could not") >= 0 ? l : I18n.t("Installed: ") + l.replace(/^[^:]*: /, "")
-                page.getting = ""
-                stateProc.running = true
-            }
-        }
-    }
     Process {
         id: stateProc
         command: ["bash", "-c", "\"$HOME/.local/bin/rice-cursor\" state"]
@@ -49,61 +30,6 @@ Item {
 
     PageScroll {
         anchors.fill: parent
-
-        // ---------- preview ----------
-        Rectangle {
-            visible: Prefs.previews
-            width: parent.width
-            height: 210
-            radius: M3.sq ? 0 : (M3.rL)
-            clip: true
-            border.width: 0
-            border.color: M3.outlineVariant
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: M3.stageTop }
-                GradientStop { position: 1; color: M3.stageBottom }
-            }
-            T {
-                x: 22; y: 18
-                text: I18n.t("Preview")
-                font.pixelSize: 12
-                color: M3.inkDim
-            }
-            T {
-                x: 22; y: 36
-                text: page.current ? page.current.name : I18n.t("No cursor themes found")
-                font.pixelSize: 20
-                font.bold: true
-            }
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 26
-                spacing: 34
-                Repeater {
-                    model: [{ r: "default", n: "Normal" }, { r: "pointer", n: "Link" }, { r: "text", n: "Text" },
-                            { r: "wait", n: "Busy" }, { r: "grab", n: "Move" }]
-                    delegate: Column {
-                        spacing: 10
-                        Item {
-                            width: 64; height: 64
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            Rectangle { anchors.fill: parent; radius: M3.sq ? 0 : (16); color: Qt.rgba(1, 1, 1, 0.05) }
-                            Image {
-                                anchors.centerIn: parent
-                                width: Math.min(56, page.cs.size * 1.4); height: width
-                                source: page.img(page.current, modelData.r)
-                                fillMode: Image.PreserveAspectFit
-                                smooth: true
-                                cache: false
-                            }
-                        }
-                        T { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.n; font.pixelSize: 11; color: M3.inkDim }
-                    }
-                }
-            }
-        }
 
         SectionTitle { text: I18n.t("Size") }
         SliderRow {
@@ -175,42 +101,6 @@ Item {
                         onExited: if (page.pick === modelData.id) page.pick = ""
                         onClicked: page.apply(modelData.id)
                     }
-                }
-            }
-        }
-        SectionTitle { text: I18n.t("Get more cursors"); sub: I18n.t("Downloaded from GitHub into ~/.local/share/icons. Hyprcursor themes are drawn by Hyprland itself (sharp at any size); apps use Bibata meanwhile.") }
-        Repeater {
-            model: page.cs.packs || []
-            delegate: Rectangle {
-                width: parent ? parent.width : 400
-                height: 64
-                radius: M3.sq ? 0 : (14)
-                color: M3.surfaceC
-                border.width: 1
-                border.color: M3.outlineVariant
-                Column {
-                    x: 18; anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - 18 - 170
-                    spacing: 3
-                    T { text: modelData.name; font.pixelSize: 14; font.bold: true; width: parent.width; elide: Text.ElideRight }
-                    T { kind: "reading"; text: modelData.installed ? modelData.themes.join(", ") : modelData.desc; font.pixelSize: 11; color: M3.inkDim; width: parent.width; elide: Text.ElideRight }
-                }
-                // installed: a quiet mark (V5.02: an Update button sat on every installed pack)
-                Btn {
-                    visible: !modelData.installed
-                    anchors.right: parent.right; anchors.rightMargin: 14
-                    anchors.verticalCenter: parent.verticalCenter
-                    primary: page.getting === ""
-                    text: page.getting === modelData.id ? I18n.t("Downloading...") : I18n.t("Install")
-                    onClicked: if (page.getting === "") page.getPack(modelData.id)
-                }
-                Row {
-                    visible: modelData.installed
-                    anchors.right: parent.right; anchors.rightMargin: 20
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
-                    Icon { anchors.verticalCenter: parent.verticalCenter; name: "check_circle"; glyph: ""; size: 16; color: M3.primary }
-                    T { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("Installed"); font.pixelSize: 13; font.weight: Font.Medium; color: M3.primary }
                 }
             }
         }

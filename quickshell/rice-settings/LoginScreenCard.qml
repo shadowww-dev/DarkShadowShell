@@ -69,8 +69,8 @@ Column {
             T {
                 kind: "title"; font.pixelSize: 18; font.weight: Font.Medium; width: parent.width; wrapMode: Text.WordWrap
                 text: card.st.nixos && !card.st.installed ? I18n.t("NixOS: add it in configuration.nix")
-                    : card.st.in_use ? (card.usingSddm ? I18n.t("In use") : I18n.t("Ready: SDDM is not the one that starts"))
                     : card.st.installed && card.st.outdated ? I18n.t("A newer login screen came with the update")
+                    : card.st.in_use ? (card.usingSddm ? I18n.t("In use") : I18n.t("Ready: SDDM is not the one that starts"))
                     : card.st.installed ? I18n.t("Installed, but SDDM uses another theme")
                     : I18n.t("Not installed")
             }
@@ -79,6 +79,7 @@ Column {
                 text: card.st.nixos && !card.st.installed ? I18n.t("Add programs.shadows-shell.sddm = true; to configuration.nix and rebuild. It follows your wallpaper after that.")
                     : !card.st.sddm ? I18n.t("SDDM is not installed. Install it first: ") + card.st.pkg
                     : card.st.in_use && !card.usingSddm ? I18n.t("Your computer starts ") + (card.st.dm || I18n.t("another login screen")) + I18n.t(". Make SDDM the one that starts to see it.")
+                    : card.st.outdated ? I18n.t("Your wallpaper with the big clock behind the person in it, like your lock screen. One password and it is there.")
                     : card.st.in_use ? I18n.t("It follows your wallpaper and colors by itself. Press a key on it to sign in.")
                     : (card.st.theme ? I18n.t("SDDM now uses: ") + card.st.theme + ". " : "") + I18n.t("Asks for your password once (the theme goes into /usr/share/sddm/themes).")
             }
@@ -118,17 +119,17 @@ Column {
     }
 
     // the clock on it (rice-sddm clock STYLE): a little picture of each
-    property string clock: "stacked"
+    property string clock: "depth"
     Process { running: true; command: ["bash", "-c", "\"$HOME/.local/bin/rice-sddm\" clock 2>/dev/null"]
         stdout: StdioCollector { onStreamFinished: { const v = text.trim(); if (v !== "") card.clock = v } } }
     SettingRow {
-        label: I18n.t("Clock on the login screen")
-        desc: I18n.t("Classic, stacked, in the middle, a pill or two shapes. It changes the next time the login screen shows")
+        label: I18n.t("Look of the login screen")
+        desc: I18n.t("Depth is your lock screen, with its clock and your wallpaper. The others are the look before it. It changes the next time the login screen shows")
     }
     Flow {
         width: parent.width; spacing: 10
         Repeater {
-            model: [{ v: "classic", n: "Classic" }, { v: "stacked", n: "Stacked" }, { v: "center", n: "Center" }, { v: "pill", n: "Pill" }, { v: "shapes", n: "Shapes" }]
+            model: [{ v: "depth", n: "Depth" }, { v: "classic", n: "Classic" }, { v: "stacked", n: "Stacked" }, { v: "center", n: "Center" }, { v: "pill", n: "Pill" }, { v: "shapes", n: "Shapes" }]
             delegate: Rectangle {
                 id: ck
                 required property var modelData
@@ -142,6 +143,11 @@ Column {
                     x: 10; y: 10; width: parent.width - 20; height: 66; radius: M3.sq ? 0 : (10); clip: true
                     gradient: Gradient { GradientStop { position: 0; color: M3.alpha(M3.primary, 0.35) } GradientStop { position: 1; color: M3.surfaceLowest } }
                     readonly property string hm: Qt.formatTime(new Date(), "HH:mm")
+                    // the drawn clock, half behind a hill
+                    Item { visible: ck.modelData.v === "depth"; anchors.fill: parent
+                        Digits { anchors.horizontalCenter: parent.horizontalCenter; y: 12; live: false; points: 26; text: Qt.formatTime(new Date(), "HHmm"); look: "line"; size: 34; tall: 1.8; colA: M3.primary; colB: M3.ink }
+                        Rectangle { width: 90; height: 90; radius: 45; x: 52; y: 34; color: M3.surfaceLowest }
+                        Rectangle { width: 70; height: 70; radius: 35; x: -14; y: 46; color: M3.surfaceLowest } }
                     T { visible: ck.modelData.v === "classic"; x: 8; anchors.bottom: parent.bottom; anchors.bottomMargin: 6; text: parent.hm; font.pixelSize: 22; font.weight: Font.DemiBold; color: M3.ink }
                     Column { visible: ck.modelData.v === "stacked"; x: 10; anchors.verticalCenter: parent.verticalCenter; spacing: -8
                         T { text: Qt.formatTime(new Date(), "HH"); font.pixelSize: 22; font.weight: Font.Black; color: M3.ink }

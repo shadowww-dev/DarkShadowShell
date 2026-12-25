@@ -30,3 +30,7 @@ fc7287273e66929776e2ba54f144fe699080bec29f61bf649d70d871468aeade  Outfit-Variabl
 1b3a7437ba2af80e465e773ed60c5036d1ba6ace492d89046dbcf18fb31e4e88  Rubik-Variable.ttf
 acad6de1fc93436f5c0f1f4137751ef04f1aea3063e7036535970ffcfbd79f72  SpaceGrotesk-Variable.ttf
 323b511be380c8d474ef030686b71aedde501f8d9cd46da558b7c40454372c3f  Unbounded-Variable.ttf
+
+# depth (bin/rice-depth): the models of github.com/danielgatis/rembg, release v0.0.0; the same sums are in the script
+f15622d853e8260172812b657053460e20806f04b9e05147d49af7bed31a6e99  isnet-anime.onnx
+75da6c8d2f8096ec743d071951be73b4a8bc7b3e51d9a6625d63644f90ffeedb  silueta.onnx

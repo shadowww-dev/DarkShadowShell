@@ -243,11 +243,13 @@ def hypr_disp(lua, *legacy):
 
 
 def hypr_move(addr, ws, follow):
-    """move one window to a workspace (Lua Hyprland moves the focused window: focus it first)"""
+    """move one window to a workspace. V8.50: the window is named in the move itself. Before, it was focused first and
+    the focused window moved: a window that cannot be focused (a Steam message, a splash) left the focus where it was,
+    and the window you were in went to the other workspace"""
     sel = ws if ws.isdigit() else "name:" + ws
-    if hypr_disp('hl.dsp.focus({ window = "address:%s" })' % addr):
-        if hypr_disp('hl.dsp.window.move({ workspace = "%s", follow = %s })' % (sel, "true" if follow else "false")):
-            return True
+    if hypr_disp('hl.dsp.window.move({ workspace = "%s", follow = %s, window = "address:%s" })'
+                 % (sel, "true" if follow else "false", addr)):
+        return True
     return hypr_disp("", "movetoworkspace" if follow else "movetoworkspacesilent", "%s,address:%s" % (sel, addr))
 
 

@@ -28,7 +28,7 @@ SWCSS = SW + "/style.css"
 HYPR = HOME + "/.config/hypr"
 LUA = HYPR + "/rice-notify.lua"
 HLUA = HYPR + "/hyprland.lua"
-WAYBAR_COLORS = HOME + "/.config/waybar/colors.css"
+ACCENT_CSS = HOME + "/.config/rice/colors.css"
 BEGIN, END = "/* rice-notify */", "/* end-rice-notify */"
 
 DEFAULTS = {
@@ -128,7 +128,7 @@ def save(c):
 
 def accent():
     try:
-        s = open(WAYBAR_COLORS).read()
+        s = open(ACCENT_CSS).read()
         a = re.search(r"@define-color\s+accent\s+#([0-9a-fA-F]{6})", s)
         o = re.search(r"@define-color\s+on_accent\s+#([0-9a-fA-F]{6})", s)
         return "#" + (a.group(1) if a else "d4d4d4"), "#" + (o.group(1) if o else "0d0d0d")
@@ -805,7 +805,7 @@ def strong(text):
 
 
 def flat():
-    """rice-effects: blur and transparency are off right now (Lite, or gaming mode)"""
+    """rice-effects: blur and transparency are off right now (gaming mode)"""
     return os.path.exists(os.path.expanduser("~/.cache/rice/flat"))
 
 
@@ -1005,8 +1005,8 @@ def apply(c, reload_hypr=False):
 def test():
     # plain D-Bus call, works without notify-send
     quiet(["busctl", "--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
-           "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "DarkShadow's Shell", "0",
-           (HOME + "/.face") if os.path.exists(HOME + "/.face") else "dialog-information", "Hello from DarkShadow's Shell",
+           "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "DarkShadowShell Reimagined", "0",
+           (HOME + "/.face") if os.path.exists(HOME + "/.face") else "dialog-information", "Hello from DarkShadowShell Reimagined",
            "This is how your notifications look. Change them in Settings > Notifications.", "0", "0", "6000"])
 
 

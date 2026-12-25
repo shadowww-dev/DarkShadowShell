@@ -2,8 +2,8 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// What is new (V5.03): the first time Settings opens after an update, a Material 3 dialog lists what changed in the
-// version you now have (the CHANGELOG, rice-update whatsnew). Update Center > What's new shows it again.
+// What is new (V5.03): a Material 3 dialog lists what changed in the version you now have (the CHANGELOG, rice-update
+// whatsnew). Since V8.30 only for a version without a walk of its own (NewVersion.qml).
 Item {
     id: wn
     anchors.fill: parent
@@ -16,17 +16,14 @@ Item {
 
     Process {
         id: infoP
-        property bool auto: true
         command: ["bash", "-c", "\"$HOME/.local/bin/rice-update\" whatsnew 2>/dev/null"]
-        running: true
         stdout: StdioCollector { onStreamFinished: {
             try { wn.info = JSON.parse(text) } catch (e) { return }
-            if (infoP.auto ? wn.info.show === true : (wn.info.items || []).length > 0) wn.open = true
-            infoP.auto = false
+            if ((wn.info.items || []).length > 0) wn.open = true
         } }
     }
     // Update Center: show it again
-    function showNow() { infoP.auto = false; infoP.running = true }
+    function showNow() { infoP.running = true }
     function close() {
         open = false
         Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-update\" whatsnew-seen"])
@@ -75,6 +72,7 @@ Item {
             contentHeight: col.height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            WheelScroll { flick: list }
             Column {
                 id: col
                 width: list.width

@@ -66,6 +66,7 @@ Item {
         }
         // the entries scroll when the menu is taller than the room it has (header 52, line, Close app 44)
         Flickable {
+            SmoothWheel { flick: fl }
             id: fl
             width: parent.width
             height: Math.min(ecol.implicitHeight, Math.max(120, tmu.maxH - 16 - 52 - 44 - 9 - 3 * col.spacing))

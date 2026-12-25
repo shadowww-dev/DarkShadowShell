@@ -6,7 +6,7 @@ import QtQuick
 // week, and the language you prefer (rice-region).
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var rg: ({ clock: "24", units: "c", week: "mon", lang: "en" })
     Process {
         id: st
@@ -65,7 +65,7 @@ Item {
                 x: 24; anchors.verticalCenter: parent.verticalCenter
                 width: 110; height: 110
                 Blob { anchors.fill: parent; kind: Prefs.accentShape; color: M3.alpha(M3.primary, 0.3)
-                    RotationAnimator on rotation { from: 0; to: 360; duration: 30000; loops: Animation.Infinite; running: page.visible } }
+                    RotationAnimation on rotation { from: -90; to: 0; duration: 1500; easing.type: Easing.OutCubic; running: page.visible } }
                 Icon { anchors.centerIn: parent; name: "language"; glyph: ""; size: 40; color: M3.inkPrimaryC }
             }
             Column {

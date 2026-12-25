@@ -7,7 +7,7 @@ import QtQuick
 // a loop, in your shape and with wavy progress.
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var qb: ({})
     function v(k, d) { return qb[k] !== undefined ? qb[k] : d }
     function setv(key, value) {
@@ -134,14 +134,14 @@ Item {
                             T { anchors.centerIn: parent; text: index + 1; font.pixelSize: 8; color: index === 9 ? M3.inkPrimary : M3.ink } } } } }
             }
             T { anchors.left: parent.left; anchors.leftMargin: 18; anchors.bottom: parent.bottom; anchors.bottomMargin: 12
-                text: page.onBar ? I18n.t("On your bar") : I18n.t("Not on your bar yet: add Island in Bar layout"); font.pixelSize: 11; color: M3.inkDim }
+                text: page.onBar ? I18n.t("On your bar") : I18n.t("Not on your bar yet: add Island in Bar > Modules"); font.pixelSize: 11; color: M3.inkDim }
         }
         Row {
             spacing: 8
             Btn { primary: true; sym: "calendar_today"; text: I18n.t("Open Today"); onClicked: page.open("today") }
             Btn { sym: "memory"; text: I18n.t("System"); onClicked: page.open("system") }
             Btn { sym: "info"; text: I18n.t("About"); onClicked: page.open("about") }
-            Btn { visible: !page.onBar; sym: "view_column"; text: I18n.t("Bar layout"); onClicked: page.ctl.page = 3 }
+            Btn { visible: !page.onBar; sym: "view_column"; text: I18n.t("Bar"); onClicked: page.ctl.page = 2 }
         }
 
         // ---------- at rest ----------

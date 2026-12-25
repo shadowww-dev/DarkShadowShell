@@ -10,7 +10,7 @@ PanelWindow {
     screen: Mon.screen
     property bool open: false
     property real k: 0
-    Trigger { name: "theme-wave"; fresh: true; onFired: function(l) { if (!Look.lite) { tw.open = true; waveA.restart() } } }
+    Trigger { name: "theme-wave"; fresh: true; onFired: function(l) { tw.open = true; waveA.restart() } }
     SequentialAnimation {
         id: waveA
         NumberAnimation { target: tw; property: "k"; from: 0; to: 1; duration: 1100; easing.type: Easing.OutCubic }

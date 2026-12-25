@@ -33,7 +33,7 @@ Singleton {
     // without palette.json (matugen never ran): the accent of the bar's colors, like Settings
     property string seed: "#a8c7fa"
     FileView {
-        path: t.home + "/.config/waybar/colors.css"
+        path: t.home + "/.config/rice/colors.css"
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
@@ -95,7 +95,7 @@ Singleton {
         onLoaded: { try { t.fontPick = JSON.parse(text()).main || "" } catch (e) { } }
     }
 
-    // shapes (Settings > Appearance > Shapes scales every corner)
+    // shapes (the theme scales every corner)
     property real cornerScale: 1
     readonly property int rXS: Math.round(6 * cornerScale)
     readonly property int rS: Math.round(10 * cornerScale)

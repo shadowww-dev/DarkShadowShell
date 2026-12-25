@@ -53,6 +53,7 @@ Item {
     }
 
     Flickable {
+        SmoothWheel { flick: fl }
         id: fl
         anchors.fill: parent
         contentHeight: col.height + 32

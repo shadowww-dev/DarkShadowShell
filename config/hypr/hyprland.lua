@@ -57,12 +57,10 @@ local menu        = "$HOME/.local/bin/rice-launch"   -- the launcher (SUPER + R,
 -- Or execute your favorite apps at launch like this:
 --
 hl.on("hyprland.start", function ()
-    hl.exec_cmd("$HOME/.local/bin/rice-bar start")
    hl.exec_cmd("$HOME/.local/bin/rice-walls awww")
    hl.exec_cmd("$HOME/.local/bin/rice-notifyd")
    hl.exec_cmd("hypridle")
    hl.exec_cmd("$HOME/.local/bin/border-sync")
-   hl.exec_cmd("$HOME/.local/bin/ws-watch")
  end)
 
 
@@ -112,8 +110,8 @@ end)
 -- Refer to https://wiki.hypr.land/Configuring/Basics/Variables/
 hl.config({
     general = {
-        gaps_in  = 7,
-        gaps_out = 5,
+        gaps_in  = 5,
+        gaps_out = 10,
 
         border_size = 0,
 
@@ -436,13 +434,6 @@ hl.layer_rule({
     ignore_alpha = 0.1,
 })
 
-hl.layer_rule({
-    name  = "waybar-blur",
-    match = { namespace = "waybar" },
-    blur = true,
-    ignore_alpha = 0.1,
-})
-
 hl.window_rule({
     name  = "rice-settings",
     match = { title = "^Rice Settings$" },
@@ -460,11 +451,8 @@ hl.window_rule({
 
 hl.bind("SUPER + U", hl.dsp.exec_cmd("$HOME/.local/bin/rice-settings"))
 
-hl.layer_rule({
-    name  = "waybar-slide",
-    match = { namespace = "waybar" },
-    animation = "slide top",
-})
+-- blur for tooltips and menus (popups); before your own settings, so "Blur popups" in Settings counts
+pcall(hl.config, { decoration = { blur = { popups = true, popups_ignorealpha = 0.2 } } })
 
 for _, m in ipairs({ "hyprland-gui", "rice-settings", "rice-dock", "rice-notify", "rice-rofi", "rice-desktop" }) do
     pcall(require, m)
@@ -481,15 +469,7 @@ hl.window_rule({
 })
 
 
--- rice-tooltip-blur: blur for waybar tooltips (popups)
-pcall(hl.config, { decoration = { blur = { popups = true, popups_ignorealpha = 0.2 } } })
-
 pcall(require, "rice-keys")
-
--- Infinite Desktop (SUPER + F)
-pcall(require, "rice-infinite")
-
-pcall(require, "rice-dashboard")
 
 -- must stay last: gaming mode and "no blur & transparency" override
 pcall(require, "rice-gaming")

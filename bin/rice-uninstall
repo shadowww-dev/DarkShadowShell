@@ -103,7 +103,7 @@ prune_empty() { local d; [ "$DRY" = 1 ] && return 0; for d in "$@"; do [ -d "$d"
 stop_shell() {
   [ "$DRY" = 1 ] && { dim "would stop the bar, widgets, Settings and the shell's helpers"; return 0; }
   local me=$$ p cmd
-  for p in $(pgrep -u "$(id -u)" -f "quickshell/(rice-|hyprquickpaper)|$HOME/.local/bin/(rice-|ws-watch|waybar-autohide|peaclock-live)" 2>/dev/null); do
+  for p in $(pgrep -u "$(id -u)" -f "quickshell/(rice-|hyprquickpaper)|$HOME/.local/bin/rice-" 2>/dev/null); do
     [ "$p" = "$me" ] || [ "$p" = "$PPID" ] || [ "$p" = "$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -d ' ')" ] && continue
     # this uninstall and the terminal it runs in (Settings opens it with the command in its own line) stay
     cmd="$(tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null)"
@@ -111,7 +111,6 @@ stop_shell() {
     kill "$p" 2>/dev/null
   done
   pkill -u "$(id -u)" -x mpvpaper 2>/dev/null
-  pkill -u "$(id -u)" -x waybar 2>/dev/null
   return 0
 }
 
@@ -150,7 +149,6 @@ main() {
     # what the shell made there besides (caches, generated colors): the folder goes, unless you had it before
     [ -n "$FB" ] && [ -d "$FB/.config/quickshell/$d" ] || take "$HOME/.config/quickshell/$d"; done
   for d in "$ROOT"/config/*/; do d="$(basename "$d")"; undo_tree "$ROOT/config/$d" "$HOME/.config/$d"; done
-  [ -d "$ROOT/settings/waybar" ] && undo_tree "$ROOT/settings/waybar" "$HOME/.config/waybar"
   for f in "$ROOT"/lua/*.lua; do [ -f "$f" ] && undo_file "$HOME/.config/hypr/$(basename "$f")" "$f"; done
   # written by the shell itself (your Settings for Hyprland, the GPU file, your own user.lua goes along: it is in the folder)
   for f in "$HOME"/.config/hypr/rice-*.lua "$HOME/.config/hypr/user.lua"; do [ -e "$f" ] && undo_file "$f"; done
@@ -178,8 +176,8 @@ main() {
   # the rest the shell keeps: app data, caches, and (unless --keep-settings) your Settings
   take "$HOME/.local/share/rice"; take "$HOME/.cache/rice"; take "$HOME/.cache/hyprquickpaper-current"
   if [ "$KEEP" = 1 ]; then dim "Settings kept (.config/rice)"; else take "$HOME/.config/rice"; fi
-  prune_empty "$HOME/.config/quickshell" "$HOME/.config/hypr" "$HOME/.config/waybar" "$HOME/.config/swaync" "$HOME/.config/kitty" \
-              "$HOME/.config/matugen" "$HOME/.config/rofi" "$HOME/.config/fastfetch" "$HOME/.config/btop" "$HOME/.config/fish" "$HOME/.config/waybar-presets"
+  prune_empty "$HOME/.config/quickshell" "$HOME/.config/hypr" "$HOME/.config/swaync" "$HOME/.config/kitty" \
+              "$HOME/.config/matugen" "$HOME/.config/rofi" "$HOME/.config/fastfetch" "$HOME/.config/btop" "$HOME/.config/fish"
   ok "Settings, caches and app data taken away"
 
   # outside your home: the login screen theme and the no-systemd login sessions (one password prompt)
@@ -212,7 +210,7 @@ main() {
   printf '\n'
   if [ "$DRY" = 1 ]; then say "${B}Dry run:${Z} nothing was changed."
   else
-    say "${B}DarkShadow's Shell is off this computer.${Z}"
+    say "${B}DarkShadowShell Reimagined is off this computer.${Z}"
     say "Log out now: the window manager still runs with the old keys until then."
     [ -d "$OUT" ] && say "What was taken away: ${OUT/#"$HOME"/"~"}   (delete it when you are sure:  rm -r ${OUT/#"$HOME"/"~"})"
     [ "$PKGS" = 1 ] || dim "The programs (Hyprland, Quickshell ...) stay. To remove them too: rice-uninstall --packages, or see docs/MANUAL.md"
@@ -248,7 +246,7 @@ remove_packages() {
       say "  sudo emerge --deselect gui-apps/quickshell gui-apps/awww media-sound/cava ...   then   sudo emerge -a --depclean"
       say "  and the files in /etc/portage/package.*/ named *darkshadow*" ;;
     nixos) say "NixOS: take the shell's module out of your configuration and run sudo nixos-rebuild switch" ;;
-    *) say "Remove these with your package manager if nothing else uses them: Hyprland, Quickshell, awww, matugen, swaync, cava, mpvpaper" ;;
+    *) say "Remove these with your package manager if nothing else uses them: Hyprland, Quickshell, awww, matugen, cava, mpvpaper" ;;
   esac
 }
 

@@ -6,9 +6,10 @@
                             compare your version with the newest one on GitHub
   rice-update watch [on|off|state]  background: checks after login and once a day, shows a notification; off: no checks
                             (how often: every_minutes in ~/.config/rice/update.json, 60 - 10080)
-  rice-update notify        show the "Update is Available!" notification now (to try it)
-  rice-update gui           update in the background for Settings > Update Center (no terminal): the steps go to
-                            ~/.cache/rice/update-live.log, the state to ~/.cache/rice/update-live.json
+  rice-update notify        show the "A new Reimagined version is available" notification now (to try it)
+  rice-update gui [--ok]    update in the background for Settings > Update Center (no terminal): the steps go to
+                            ~/.cache/rice/update-live.log, the state to ~/.cache/rice/update-live.json. When the update
+                            changes the installer or the scripts it runs, the state is "ask" first; --ok: you said yes
   rice-update whatsnew [VERSION]   JSON: what is new in this version (or VERSION), from the CHANGELOG
                             ("show": true the first time Settings opens after an update)
   rice-update whatsnew-seen        Settings showed it: not again for this version
@@ -35,7 +36,7 @@ FIRST_WAIT = 45            # seconds after login
 UPDATE_CFG = DIR + "/update.json"
 DEFAULTS = {"watch": True, "every_minutes": 1440}   # one ask a day: enough for updates, a smaller trail at GitHub
 TICK = 30                  # a check from the About tab of the dashboard is noticed within this many seconds
-APP = "DarkShadow's Shell"
+APP = "DarkShadowShell Reimagined"
 ICON = HOME + "/.local/share/rice/icon.png"
 
 
@@ -70,8 +71,8 @@ def repo():
     return r if os.path.exists(r + "/install.sh") else None
 
 
-ZIP_MSG = ("This copy of the shell was downloaded as a ZIP (from a GitHub release), not with git, so it cannot get new "
-           "versions. Run rice-update in a terminal: it turns it into a git copy and updates.")
+ZIP_MSG = ("This copy of the shell was downloaded as a package, not with git. The update gets a git copy first "
+           "(~/shadows-shell), so updates work from then on. Your settings stay.")
 
 
 def is_zip(r):
@@ -79,8 +80,19 @@ def is_zip(r):
     return bool(r) and not os.path.isdir(r + "/.git")
 
 
-def make_git(r):
+def private_copy():
+    """this copy is newer than the public one (a package you got directly): updating would put the OLD version back"""
+    try:
+        c = subprocess.run(["curl", "-fsSL", "--max-time", "15", RAW], capture_output=True, text=True, timeout=20)
+        return c.returncode == 0 and bool(clean(c.stdout)) and key(installed()) > key(clean(c.stdout))
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def make_git(r, log=None):
     """clone the project next to the ZIP copy and put the clone in its place (the ZIP copy is kept, renamed)"""
+    def print(t):                          # to the terminal, or to the Update Center's log
+        (log or sys.stdout).write(("      " if log else "") + t + "\n")
     if not shutil.which("git"):
         print("git is not installed. Install it (sudo pacman -S git, sudo apt install git ...) and run rice-update again.")
         return None
@@ -215,6 +227,10 @@ def latest(offline=False):
             if c.returncode == 0 and clean(c.stdout):
                 found.append(clean(c.stdout))
                 err = ""
+                if key(found[-1]) > key(installed()):      # what the new one brings
+                    c = subprocess.run(["curl", "-fsSL", "--max-time", "15", RAW.replace("VERSION", "CHANGELOG.md")],
+                                       capture_output=True, text=True, timeout=20)
+                    latest.log = c.stdout if c.returncode == 0 else ""
         except Exception as e:
             err = err or str(e)
     if r:
@@ -231,6 +247,14 @@ def latest(offline=False):
     return (max(found, key=key) if found else ""), err
 
 
+def local_log():
+    """the CHANGELOG that was installed (the one on GitHub does not know a private version)"""
+    try:
+        return open(HOME + "/.local/share/rice/CHANGELOG.md").read()
+    except OSError:
+        return ""
+
+
 def check(offline=False):
     have = installed()
     new, err = latest(offline)
@@ -238,11 +262,12 @@ def check(offline=False):
     ahead = getattr(latest, "ahead", 0)
     out = {"installed": have, "latest": new or have, "update": newer or ahead > 0,
            "changes": ahead, "commit": getattr(latest, "sha", ""),
-           "news": news(getattr(latest, "log", ""), new or have)[:4],
+           "news": (news(getattr(latest, "log", ""), new or have) or news(local_log(), new or have))[:8],
            "checked": int(time.time()), "error": err if not new else ""}
-    if is_zip(repo()):
-        out["update"] = True
-        out["error"] = ZIP_MSG
+    # a copy without git cannot pull: said only when GitHub really has something newer (a newer copy than the public
+    # one, like a REIMAGINED package, was offered the older version as an "update")
+    # (since V8.30 the update gets a git copy by itself, after asking)
+    out["package"] = is_zip(repo()) or repo() is None
     os.makedirs(CACHE, exist_ok=True)
     try:
         json.dump(out, open(STATE, "w"))
@@ -276,23 +301,24 @@ def terminal_update():
 
 
 def installer_changes(r):
-    """does the newest version change the installer (install.sh, install/lib)? Then the update must be asked about in a
-    terminal. Checked here, before the installer runs: an installer from before V4.56 got this wrong from Settings and
-    opened terminals without end"""
+    """the files of the installer (install.sh, install/lib) and the scripts it runs that the newest version changes. An
+    update that changes them runs new code with your files, so you are asked first (in the Update Center since V8.30; it
+    was a terminal)"""
     q = dict(cwd=r, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
              env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never"))
     try:
         fix_remote(r)
         if not origin_ok(r):
-            return False
+            return []
         if subprocess.call(["git", "-c", "credential.helper=", "fetch", "--quiet", "origin"], timeout=60, **q) != 0:
-            return False
+            return []
         up = subprocess.run(["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], cwd=r,
                             capture_output=True, text=True).stdout.strip() or "origin/main"
-        return subprocess.call(["git", "diff", "--quiet", "HEAD", up, "--", "install.sh", "install/lib",
-                                "install/patches", "bin"], timeout=30, **q) == 1
+        d = subprocess.run(["git", "diff", "--name-only", "HEAD", up, "--", "install.sh", "install/lib",
+                            "install/patches", "bin"], cwd=r, capture_output=True, text=True, timeout=30)
+        return d.stdout.split() if d.returncode == 0 else []
     except Exception:
-        return False
+        return []
 
 
 def open_center():
@@ -364,17 +390,14 @@ def gui(args):
     if st.get("state") == "running" and ours(st.get("pid"), st.get("started")):
         print("already updating")
         return 0
+    yes = "--ok" in args
+    args = [x for x in args if x != "--ok"]
     r = repo()
-    if not r:
-        open(LIVE_LOG, "w").write("    \u2718 Could not find your copy of the repo (~/shadows-shell). Clone it again:\n"
-                                  "      git clone https://github.com/shadowww-dev/DarkShadowShell ~/shadows-shell\n")
-        put_live(state="failed", code=1, started=int(time.time()), ended=int(time.time()), pid=0)
-        return 1
-    if is_zip(r):
-        open(LIVE_LOG, "w").write("    \u2718 " + ZIP_MSG + "\n")
-        put_live(state="failed", code=1, started=int(time.time()), ended=int(time.time()), pid=0)
-        terminal_update()
-        return 1
+    package = not r or is_zip(r)          # a package (or its folder is gone): nothing to pull from
+    if package and private_copy():
+        open(LIVE_LOG, "w").write("    \u2714 You have V%s, newer than the one on GitHub: nothing to update\n" % installed())
+        put_live(state="done", code=0, started=int(time.time()), ended=int(time.time()), pid=0, was=installed(), now=installed())
+        return 0
     if os.fork() != 0:
         return 0
     os.setsid()
@@ -382,34 +405,74 @@ def gui(args):
         os._exit(0)
     log = open(LIVE_LOG, "w", buffering=1)
     t0 = int(time.time())
-    if installer_changes(r):
-        log.write("    \u2139 This update changes the installer, so it is asked about in a terminal: one opened now.\n"
-                  "      Answer y there (it may ask for your password). Nothing was changed yet.\n")
-        put_live(state="failed", code=1, started=t0, ended=int(time.time()), pid=0, was=installed())
-        terminal_update()
-        os._exit(0)
     put_live(state="running", code=-1, started=t0, ended=0, pid=os.getpid(), was=installed())
+    if not yes:
+        files = [] if package else installer_changes(r)
+        if package or files:
+            put_live(state="ask", code=0, started=t0, ended=int(time.time()), pid=0, was=installed(),
+                     why="package" if package else "installer", files=files[:40], count=len(files))
+            os._exit(0)
     env = dict(os.environ, RICE_GUI="1", RICE_UPDATE_LOCK="1", NO_COLOR="1", GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
     env.pop("SUDO_ASKPASS", None)
+    if yes:
+        env["RICE_TRUST_UPDATE"] = "1"     # asked and answered in the Update Center
     want = ["--update", "--yes"] + (args if args else ["--no-packages"])
+    code = 1
     try:
+        if package:
+            log.write("    \u25b6 Getting the project from GitHub\n")
+            r = make_git(r, log)
+            if not r:
+                put_live(state="failed", code=1, started=t0, ended=int(time.time()), pid=0, was=installed())
+                os._exit(0)
+            log.write("    \u2714 Getting the project from GitHub\n")
+            want.insert(1, "--pulled")      # it is the newest already
         code = subprocess.call(["./install.sh"] + want, cwd=r, env=env, stdin=subprocess.DEVNULL,
                                stdout=log, stderr=subprocess.STDOUT)
     except Exception as e:
         log.write("    \u2718 %s\n" % e)
-        code = 1
     try:
         check(offline=True)
     except Exception:
         pass
     put_live(state="done" if code == 0 else "failed", code=code, started=t0, ended=int(time.time()), pid=0,
              was=live().get("was", ""), now=installed())
+    if code == 0:
+        after_update(live().get("was", ""))
     os._exit(0)
+
+
+def after_update(was):
+    """done: Settings says so and closes. A small pop-up says which version you have now; a click opens the Update Center
+    (V8.50: nothing opens by itself, and Settings starts as always)"""
+    time.sleep(4)
+    rs = HOME + "/.local/bin/rice-settings"
+    if os.access(rs, os.X_OK):
+        subprocess.call([rs, "park"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if not shutil.which("notify-send") or was == installed():
+        return
+    try:
+        p = subprocess.run(["notify-send", "-a", APP, "-i", ICON if os.path.exists(ICON) else "system-software-update", "-t", "15000",
+                            "-c", "system.update", "-A", "default=See what is new", "-A", "see=See what is new", "--wait",
+                            "DarkShadowShell Reimagined V%s" % installed(), "The update is done."],
+                           capture_output=True, text=True, timeout=600)
+        if p.stdout.strip() in ("default", "see") and os.access(rs, os.X_OK):
+            subprocess.Popen([rs, "35"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+
+
+def old_shell(v):
+    """a version from before Reimagined (8.00)"""
+    try:
+        return 0 < int(v.split(".")[0]) < 8
+    except ValueError:
+        return False
 
 
 def body(st):
     v = st["latest"]
-    head = "<b>Update V%s</b>" % v
+    head = "<b>V%s</b>" % v
     if st.get("installed") and st["installed"] != v:
         head += "  ·  you have V%s" % st["installed"]
     elif st.get("changes"):
@@ -429,7 +492,7 @@ def notify(st):
         r = subprocess.run(["notify-send", "-a", APP, "-i", icon, "-u", "normal", "-t", "20000",
                             "-c", "system.update",
                             "-A", "default=Update now", "-A", "update=Update now", "-A", "later=Later",
-                            "--wait", "Update is Available!", body(st)],
+                            "--wait", "A new Reimagined version is available", body(st)],
                            capture_output=True, text=True, timeout=6 * 3600)
         if r.stdout.strip() in ("default", "update"):
             open_center()
@@ -508,6 +571,9 @@ def run(args):
         print("  git clone https://github.com/shadowww-dev/DarkShadowShell ~/shadows-shell")
         input("Press Enter to close")
         sys.exit(1)
+    if is_zip(r) and private_copy():
+        print("You have V%s, newer than the one on GitHub: nothing to update." % installed())
+        return
     if is_zip(r):
         print(ZIP_MSG.replace(" Run rice-update in a terminal: it turns", " This turns"))
         try:
@@ -584,7 +650,9 @@ def whatsnew(ver=None):
         except OSError:
             pass
     print(json.dumps({"version": ver, "title": title, "items": items[:16], "more": max(0, len(items) - 16),
-                      "show": bool(items) and not first and seen != ver and ver == inst}))
+                      # V8.50: the welcome opens by itself once, for someone who comes from the shell before Reimagined. After
+                      # every other update Settings just opens (Update Center > What's new has it whenever you want)
+                      "show": bool(items) and not first and (not seen or old_shell(seen)) and ver == inst}))
 
 
 def main(a):

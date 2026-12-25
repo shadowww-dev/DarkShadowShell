@@ -278,6 +278,7 @@ Item {
 
         // the timeline
         ListView {
+            SmoothWheel { flick: grid }
             id: grid
             anchors.top: head.bottom
             anchors.left: parent.left; anchors.leftMargin: 16
@@ -331,6 +332,7 @@ Item {
 
         // the albums
         GridView {
+            SmoothWheel { flick: albumGrid }
             id: albumGrid
             anchors.top: head.bottom
             anchors.left: parent.left; anchors.leftMargin: 16

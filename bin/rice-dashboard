@@ -1,25 +1,16 @@
 #!/usr/bin/env python3
-"""rice-dashboard: what is left of the dashboard (V3.38: it is gone, the bar's island took its place).
-  The open and wallpaper commands go to the island, the control center and the wallpaper picker.
+"""rice-dashboard: the keys and buttons that open the island, the control center and the wallpaper picker, and the
+numbers the island's System tab and the lock screen show (the dashboard itself is long gone).
 
-  rice-dashboard config                 settings as JSON (with bar position and theme accent)
-  rice-dashboard set KEY VALUE          change a setting
-  rice-dashboard tabs a,b,c             tabs and their order (dashboard control tasks wallpaper performance about)
-  rice-dashboard open [TAB] [--edit]    open it (toggle when it is already open on that tab); --edit: edit mode
-                                        V3.34: without the classic dashboard (the default) it opens the bar's
-                                        island instead: today (calendar, weather) or system; control: the
+  rice-dashboard open [TAB]             the bar's island: today (calendar, weather), performance, about; control: the
                                         control center; wallpaper: the wallpaper picker
   rice-dashboard island [today|system|about]  open the island's card (toggle)
-  rice-dashboard layout TAB JSON        cards of a tab: [{"id": "cpu", "w": 5, "h": 1}, ...]
-  rice-dashboard reset-layout TAB       back to the default cards
-  rice-dashboard blur                   write the blur rule for Hyprland (rice-dashboard.lua)
-  rice-dashboard wallpaper              SUPER + W: Wallpaper tab, or the old picker when the dashboard is off
+  rice-dashboard wallpaper              SUPER + W: the wallpaper picker
   rice-dashboard stats                  performance numbers, one JSON line every 1.5 s
   rice-dashboard about                  system information as JSON
   rice-dashboard walls                  all wallpapers (with thumbnails) as JSON
   rice-dashboard wall PATH              set a wallpaper (colors follow)
 """
-import fcntl
 import glob
 import json
 import os
@@ -32,132 +23,11 @@ import time
 
 HOME = os.path.expanduser("~")
 DIR = HOME + "/.config/rice"
-CFG = DIR + "/dashboard.json"
 CACHE = HOME + "/.cache/rice"
-OPEN = CACHE + "/dashboard-open"
 BIN = HOME + "/.local/bin"
-THUMBS = HOME + "/.cache/quickshell/thumbs"
-MY_THUMBS = CACHE + "/thumbs"
-WALL_CURRENT = HOME + "/.cache/hyprquickpaper-current"
-WAYBAR = HOME + "/.config/waybar"
-
-TABS = ["dashboard", "control", "tasks", "wallpaper", "performance", "about"]
-OLD_TABS = ["dashboard", "wallpaper", "performance", "about"]   # the tabs before Control and Tasks came
-TABS_V = 3
-# cards of the new Dashboard tab: when the config is from before them, a saved layout without any of them is dropped (once)
-HOME_NEW = ("hero", "quick", "now", "week", "pulse", "tasks")
-DEFAULTS = {
-    "enabled": True, "position": "bottom", "hover": False, "edge": True, "wallpaper_key": True, "style": "shadow",
-    "width": 1000, "scale": 1.0, "delay": 150, "trigger": 320, "close_on_leave": True, "speed": 1.0,
-    "tabs": list(TABS), "default_tab": "dashboard", "blur": True, "opacity": 0.9, "animation": "slide",
-    "hotspot": "bar", "attach": True, "layouts": {}, "classic": False,
-}
-INTS = {"width": (760, 1500), "delay": (0, 900), "trigger": (80, 900)}
-FLOATS = {"scale": (0.75, 1.4), "speed": (0.5, 2.0), "opacity": (0.35, 1.0)}
-CHOICES = {"position": ["bottom", "top", "left", "right"], "style": ["shadow", "graphite", "aurora", "frost"], "default_tab": TABS,
-           "animation": ["slide", "fade", "none"], "hotspot": ["bar", "edge"]}
-OLD_STYLES = {"darkshadow": "shadow", "end4": "frost", "caelestia": "aurora"}
-BOOLS = ("enabled", "hover", "edge", "wallpaper_key", "close_on_leave", "blur", "attach", "classic")
-HYPR = HOME + "/.config/hypr"
-
 
 def clamp(v, lo, hi):
     return max(lo, min(hi, v))
-
-
-def load():
-    c = json.loads(json.dumps(DEFAULTS))
-    try:
-        raw = json.load(open(CFG))
-    except Exception:
-        raw = {}
-    for k, d in DEFAULTS.items():
-        v = raw.get(k, d)
-        if k == "style":
-            v = OLD_STYLES.get(v, v)
-        if k == "animation" and v == "morph":
-            v = "slide"
-        try:
-            if k == "layouts":
-                c[k] = clean_layouts(v, raw.get("tabs_v") != TABS_V)
-            elif k in BOOLS:
-                c[k] = v is True
-            elif k in CHOICES:
-                c[k] = v if v in CHOICES[k] else d
-            elif k in INTS:
-                c[k] = int(clamp(float(v), *INTS[k]))
-            elif k in FLOATS:
-                c[k] = round(clamp(float(v), *FLOATS[k]), 2)
-            elif k == "tabs":
-                t = [x for x in v if x in TABS] if isinstance(v, list) else d
-                c[k] = t or list(TABS)
-        except Exception:
-            c[k] = d
-    # a config from before Control and Tasks: switch the new tabs on once (after that your choice stays)
-    if raw.get("tabs") == OLD_TABS and raw.get("tabs_v") != TABS_V:
-        c["tabs"] = list(TABS)
-    c["tabs_v"] = TABS_V
-    return c
-
-
-def clean_layouts(v, migrate=False):
-    out = {}
-    if not isinstance(v, dict):
-        return out
-    for tab, lst in v.items():
-        # a tab, or the layout of the tall panel at the side edges ("dashboard-side")
-        if (tab not in TABS and not (tab.endswith("-side") and tab[:-5] in TABS)) or not isinstance(lst, list):
-            continue
-        if migrate and tab in ("dashboard", "dashboard-side") and not any(isinstance(i, dict) and i.get("id") in HOME_NEW for i in lst):
-            continue
-        # V3.21: the Control tab got a Settings card; an older saved Control layout goes back to the default once
-        if migrate and tab in ("control", "control-side") and not any(isinstance(i, dict) and i.get("id") == "settings" for i in lst):
-            continue
-        items = []
-        for it in lst:
-            try:
-                o = {"id": str(it["id"])[:40], "w": int(clamp(int(it["w"]), 1, 12)), "h": int(clamp(int(it["h"]), 1, 8))}
-                if "x" in it and "y" in it:   # a place on the grid (edit mode); without one the card is packed
-                    o["x"] = int(clamp(int(it["x"]), 0, 11))
-                    o["y"] = int(clamp(int(it["y"]), 0, 7))
-                items.append(o)
-            except Exception:
-                pass
-        out[tab] = items[:24]
-    return out
-
-
-def write_blur(c):
-    """blur behind the dashboard is a Hyprland layer rule in rice-dashboard.lua (Settings > Dashboard > Blur)"""
-    lua, main = HYPR + "/rice-dashboard.lua", HYPR + "/hyprland.lua"
-    text = "-- generated by rice-dashboard (Settings > Dashboard)\n"
-    if c["blur"]:
-        text += ('pcall(hl.layer_rule, { name = "rice-dashboard-blur", match = { namespace = "rice-dashboard" },'
-                 ' blur = true, ignore_alpha = 0.2 })\n')
-    os.makedirs(HYPR, exist_ok=True)
-    old = read(lua)
-    open(lua, "w").write(text)
-    try:
-        s = open(main).read()
-        if 'require("rice-dashboard")' not in s:
-            if not os.path.exists(main + ".bak-dashboard"):
-                open(main + ".bak-dashboard", "w").write(s)
-            open(main, "w").write(s.rstrip("\n") + '\nrequire("rice-dashboard")\n')
-            old = None
-    except FileNotFoundError:
-        return
-    if old != text.strip() and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
-        try:
-            subprocess.run([os.path.expanduser("~/.local/bin/rice-wm"), "reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
-        except Exception:
-            pass
-
-
-def save(c):
-    os.makedirs(DIR, exist_ok=True)
-    tmp = CFG + ".tmp"
-    json.dump(c, open(tmp, "w"), indent=2)
-    os.replace(tmp, CFG)
 
 
 def read(p, d=""):
@@ -177,64 +47,12 @@ def sh(cmd, timeout=4):
         return ""
 
 
-def accent():
-    m = re.search(r"@define-color\s+accent\s+(#[0-9a-fA-F]{6})", read(WAYBAR + "/colors.css"))
-    return m.group(1) if m else "#9ec9bd"
-
-
-def bar():
-    """where Waybar is and how tall, so the dashboard opens just under (or over) it"""
-    pos, h = "top", 34
-    try:
-        s = read(WAYBAR + "/config.jsonc")
-        s = re.sub(r"^\s*//.*$", "", s, flags=re.M)
-        c = json.loads(s)
-        pos = c.get("position", "top")
-        h = int(c.get("height", 34) or 34)
-    except Exception:
-        pass
-    pad, extra, auto = 4, 0, False
-    try:
-        u = json.load(open(WAYBAR + "/ui.json"))
-        if u.get("height") is not None:
-            pad = int(u["height"])
-        extra = {"floating": 12, "islands": 8, "island": 12}.get(u.get("style"), 0)
-        auto = u.get("autohide") is True
-    except Exception:
-        pass
-    # its color, so a dashboard that grows out of it can match
-    rgb, alpha = [13, 13, 13], 0.9
-    m = re.search(r"window#waybar\s*\{[^}]*?background:\s*rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)", read(WAYBAR + "/style.css"), re.S)
-    if m:
-        rgb = [int(x) for x in m.groups()]
-    try:
-        alpha = float(json.load(open(WAYBAR + "/ui.json")).get("alpha", 0.9))
-    except Exception:
-        pass
-    return {"position": pos if pos in ("top", "bottom") else "top", "height": h + 2 * pad + extra, "autohide": auto,
-            "rgb": rgb, "alpha": round(alpha, 2)}
-
-
 def ensure_shell():
     try:
         subprocess.Popen([BIN + "/rice-desktop", "ensure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
     except Exception:
         pass
-
-
-def bar_on():
-    """the DarkShadow bar (the island lives in it) is on"""
-    try:
-        return json.load(open(DIR + "/bar.json")).get("enabled", True) is not False
-    except Exception:
-        return True
-
-
-def classic(c=None):
-    """V3.38: the dashboard is gone (the bar's island took its place); this script keeps its data for the island,
-    the wallpaper picker and Settings (stats, about, walls, wall) and sends the old keys where things live now"""
-    return False
 
 
 def island(tab, toggle=True):
@@ -254,22 +72,6 @@ def walls_picker():
         pass
     os.makedirs(CACHE, exist_ok=True)
     open(CACHE + "/walls-open", "w").write("%f toggle\n" % time.time())
-    ensure_shell()
-
-
-def open_tab(tab, toggle=True, edit=False):
-    if not classic():
-        # the dashboard's parts live elsewhere now
-        if tab == "control":
-            subprocess.Popen([BIN + "/rice-cc", "open"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        elif tab == "wallpaper":
-            walls_picker()
-        else:
-            island("system" if tab == "performance" else ("about" if tab == "about" else "today"), toggle)
-        return
-    os.makedirs(CACHE, exist_ok=True)
-    tab = tab if tab in TABS else ""
-    open(OPEN, "w").write("%f %s %s %s\n" % (time.time(), tab or "-", "toggle" if toggle else "open", "edit" if edit else "-"))
     ensure_shell()
 
 
@@ -525,13 +327,6 @@ def about():
 
 
 # ---------------- wallpapers ----------------
-def wall_dir():
-    for d in (os.environ.get("WALLPAPER_DIR", ""), HOME + "/Pictures/Wallpapers", HOME + "/Wallpapers", HOME + "/Pictures"):
-        if d and os.path.isdir(d):
-            return d
-    return ""
-
-
 def walls():
     # all your folders (yours, Waypaper's), live wallpapers and the thumbnails: rice-walls
     os.execv(BIN + "/rice-walls", [BIN + "/rice-walls", "list"])
@@ -539,86 +334,17 @@ def walls():
 
 def main(a):
     cmd = a[1] if len(a) > 1 else ""
-    if cmd == "config":
-        c = load()
-        c["bar"] = bar()
-        # until you pick your own, the dashboard is as see-through as the bar
-        try:
-            if "opacity" not in json.load(open(CFG)):
-                c["opacity"] = round(clamp(c["bar"]["alpha"], 0.55, 1.0), 2)
-        except Exception:
-            c["opacity"] = round(clamp(c["bar"]["alpha"], 0.55, 1.0), 2)
-        c["accent"] = accent()
-        # the classic dashboard only runs when it is chosen (or the bar is Waybar)
-        if not classic(c):
-            c["enabled"] = False
-        # rice-effects: no blur and no transparency (Lite or gaming mode); gaming mode also keeps the
-        # bottom edge free (unless Settings > Services > Gaming mode says otherwise)
-        try:
-            eff = json.load(open(DIR + "/effects.json"))
-        except Exception:
-            eff = {}
-        if os.path.exists(HOME + "/.cache/rice/flat"):
-            c["opacity"] = 1.0
-            c["blur"] = False
-            c["flat"] = True
-        if os.path.exists(DIR + "/gaming-on") and eff.get("edge") is not True:
-            c["edge"] = False
-        print(json.dumps(c))
-    elif cmd == "set" and len(a) > 3:
-        os.makedirs(DIR, exist_ok=True)
-        lk = open(DIR + "/.dashboard.lock", "w")
-        fcntl.flock(lk, fcntl.LOCK_EX)
-        c = load()
-        k, v = a[2], a[3]
-        if k not in DEFAULTS or k in ("tabs", "layouts"):
-            sys.exit("unknown key: " + k)
-        if k in BOOLS:
-            c[k] = v.lower() in ("1", "true", "on", "yes")
-        elif k in CHOICES:
-            if v not in CHOICES[k]:
-                sys.exit("%s: %s" % (k, "|".join(CHOICES[k])))
-            c[k] = v
-        elif k in INTS:
-            c[k] = int(clamp(float(v), *INTS[k]))
-        else:
-            c[k] = round(clamp(float(v), *FLOATS[k]), 2)
-        save(c)
-        if k == "blur":
-            write_blur(c)
-        ensure_shell()
-    elif cmd == "blur":
-        write_blur(load())
-    elif cmd == "layout" and len(a) > 3:
-        c = load()
-        try:
-            lay = clean_layouts({a[2]: json.loads(a[3])})
-        except ValueError:
-            sys.exit("layout: bad JSON")
-        c["layouts"].update(lay)
-        save(c)
-    elif cmd == "reset-layout" and len(a) > 2:
-        c = load()
-        c["layouts"].pop(a[2], None)
-        save(c)
-    elif cmd == "tabs" and len(a) > 2:
-        c = load()
-        t = [x for x in a[2].split(",") if x in TABS]
-        c["tabs"] = list(dict.fromkeys(t)) or list(TABS)
-        if c["default_tab"] not in c["tabs"]:
-            c["default_tab"] = c["tabs"][0]
-        save(c)
-    elif cmd == "open":
+    if cmd == "open":
         args = [x for x in a[2:] if not x.startswith("--")]
-        open_tab(args[0] if args else "", toggle="--no-toggle" not in a and "--edit" not in a, edit="--edit" in a)
-    elif cmd == "wallpaper":
-        c = load()
-        if not classic(c):
+        tab = args[0] if args else ""
+        if tab == "control":
+            subprocess.Popen([BIN + "/rice-cc", "open"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        elif tab == "wallpaper":
             walls_picker()
-        elif c["enabled"] and c["wallpaper_key"] and "wallpaper" in c["tabs"]:
-            open_tab("wallpaper")
         else:
-            os.execv(BIN + "/rice-wallpaper", [BIN + "/rice-wallpaper"])
+            island({"performance": "system", "about": "about"}.get(tab, "today"), toggle="--no-toggle" not in a)
+    elif cmd == "wallpaper":
+        walls_picker()
     elif cmd == "island":
         island(a[2] if len(a) > 2 else "today")
     elif cmd == "stats":

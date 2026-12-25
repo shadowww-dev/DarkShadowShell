@@ -1,41 +1,33 @@
 #!/usr/bin/env python3
-"""rice-walls: your wallpapers - the folders they come from, live (video) wallpapers and the slideshow.
+"""rice-walls: your wallpapers - the folders they come from, and live (video) wallpapers.
 
   rice-walls list                 every wallpaper of your folders (JSON: dirs, current, walls)
-  rice-walls state                folders, slideshow and live wallpaper settings (JSON, for Settings)
+  rice-walls state                folders and live wallpaper settings (JSON, for Settings)
   rice-walls set FILE             a picture or a video (live wallpaper) as your wallpaper, with its colors
   rice-walls folder add|remove DIR
   rice-walls waypaper on|off      Waypaper's folder in the list (on by default when Waypaper is set up)
   rice-walls waypaper-hook on|off Waypaper also changes the colors when you pick a wallpaper there
-  rice-walls slideshow on|off     a new wallpaper every few minutes
-  rice-walls slideshow minutes N  how often (1 - 1440)
-  rice-walls slideshow order shuffle|name
-  rice-walls slideshow folder DIR only this folder ("" = all of them)
-  rice-walls next                 the next wallpaper of the slideshow now
+  rice-walls next                 another picture from your folders now (the desktop menu)
   rice-walls live sound on|off    live wallpapers with or without their sound
-  rice-walls scene NAME|off       V5.07: a moving wallpaper drawn by the shell (aurora|starfall|orbit|mesh), no video
   rice-walls transition STYLE      ripple|wave|wipe|portal|fade|slide|pixel|random|none: how a new one comes in
   rice-walls transition speed X   0.4 (fast) .. 2.5 (slow)
   rice-walls awww-args            the awww options for that (commands.sh uses them)
   rice-walls login-random on|off  a different wallpaper from your folders at every login (on by default, V5.06)
-  rice-walls start                at login: a wallpaper when there is none yet, the live wallpaper again,
-                                  and the slideshow when it is on
-  rice-walls manage on|off        off: the shell sets no wallpaper at all (no awww, no live wallpaper, no
-                                  slideshow), for your own wallpaper tool
+  rice-walls start                at login: a wallpaper when there is none yet, the live wallpaper again
+  rice-walls manage on|off        off: the shell sets no wallpaper at all (no awww, no live
+                                  wallpaper), for your own wallpaper tool
   rice-walls picker on|off        the wallpaper picker (SUPER + W) on or off
   rice-walls awww                 starts awww-daemon at login (only when the shell sets the wallpaper)
 Settings > Home > Wallpaper uses it, and so do the wallpaper pickers. Settings: ~/.config/rice/wallpapers.json.
 """
 import configparser
 import fcntl
-import glob
 import hashlib
 import json
 import os
 import random
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import time
@@ -49,19 +41,13 @@ MY_THUMBS = CACHE + "/thumbs"
 LIVE_DIR = CACHE + "/live"
 CURRENT = HOME + "/.cache/hyprquickpaper-current"      # always a picture (for a live wallpaper: one frame of it)
 LIVE = CACHE + "/live-wallpaper"                         # the video, while a live wallpaper is on
-LAST = CACHE + "/slideshow-last"
-SCENE = DIR + "/scene"                                   # the moving wallpaper (V5.07), while one is on
-SCENE_APP = HOME + "/.config/quickshell/rice-scene"
-SCENES = ("aurora", "starfall", "orbit", "mesh")
 APPLY = HOME + "/.config/quickshell/hyprquickpaper/commands.sh"
 WAYPAPER = HOME + "/.config/waypaper/config.ini"
 RUN = os.environ.get("XDG_RUNTIME_DIR") or HOME + "/.cache/rice"
-PID = RUN + "/rice-walls.pid"
 
 PICS = ("jpg", "jpeg", "png", "webp", "gif", "bmp", "jxl", "avif")
 VIDEOS = ("mp4", "webm", "mkv", "mov", "avi", "m4v")
 DEFAULTS = {"folders": [], "waypaper": True, "waypaper_post": "", "manage": True, "picker": True,
-            "slideshow": {"on": False, "minutes": 30, "order": "shuffle", "folder": ""},
             "live": {"sound": False},
             # V5.06: a different wallpaper (and its colors) every time you log in
             "login_random": True,
@@ -130,24 +116,44 @@ def pics_root():
     return xdg_pictures().rstrip("/")
 
 
+# folders that hold wallpapers, by their name (in a few languages), and the ones that never do
+WALL_NAMES = re.compile(r"wall|backgr|tapet|fondo|hintergr|fonds|обо", re.I)
+NOT_WALLS = re.compile(r"^(screen ?shots?|screen ?captures?|zrzuty.*|bildschirmfoto.*|captures?.*|recordings?|camera|dcim|\..*)$", re.I)
+# the ones the shell brings
+OURS = set("""aurora black-beach christmas-aurora christmas-cozy christmas-night christmas-red city-night cloud-hill dark-forest
+dawn-ridge evening-sky fuji-dusk grey-waves manga-mono mono-peaks night-peaks plum-blossom purple-tree sakura-blue sakura-night
+space-aurora space-black-hole-blue space-black-hole space-eclipse space-galaxy space-nebula space-planet starfall-lake
+teal-street torii-mono""".split())
+
+
 def candidate_dirs():
-    pics = xdg_pictures()
+    """your wallpaper folders: ~/Pictures/Wallpapers, ~/Wallpapers, and every folder in ~/Pictures with such a name"""
+    pics = pics_root()
+    tries = [os.environ.get("WALLPAPER_DIR", ""), HOME + "/Pictures/Wallpapers", HOME + "/Wallpapers", pics + "/Wallpapers"]
+    if pics != HOME:
+        try:
+            tries += sorted(pics + "/" + n for n in os.listdir(pics) if WALL_NAMES.search(n) and n[0] != ".")
+        except OSError:
+            pass
     out = []
-    for d in (os.environ.get("WALLPAPER_DIR", ""), HOME + "/Pictures/Wallpapers", HOME + "/Wallpapers", pics + "/Wallpapers", pics):
+    for d in tries:
         d = d.rstrip("/") if d else ""
-        if d and os.path.isdir(d) and d not in out:
+        if d and os.path.isdir(d) and os.path.realpath(d) not in [os.path.realpath(x) for x in out]:
             out.append(d)
     return out
 
 
 def default_dir():
-    """V7.21: the folder with the most pictures, not just the first that exists: a theme or the installer that starts
-    ~/Pictures/Wallpapers with one picture must not hide the folder your wallpapers are really in"""
+    """The wallpaper folder with the most pictures of your own. V8.50: ~/Pictures itself only when there is no such folder
+    (or only our pictures are in it), and then just the pictures lying in it, not its folders: your photos and
+    screenshots are no wallpapers, and a thousand of them made Settings slow"""
     best, n = "", -1
     for d in candidate_dirs():
-        k = len(files_of(d))
+        k = sum(1 for f in files_of(d) if os.path.splitext(os.path.basename(f))[0] not in OURS)
         if k > n:
             best, n = d, k
+    if n <= 0 and pics_root() != HOME and files_of(pics_root()):
+        return pics_root()
     return best
 
 
@@ -182,10 +188,24 @@ def is_video(f):
 
 
 def files_of(d):
-    out = []
-    for ext in PICS + VIDEOS:
-        for e in (ext, ext.upper()):
-            out += glob.glob(glob.escape(d) + "/*." + e) + glob.glob(glob.escape(d) + "/*/*." + e)
+    """the pictures and videos in a folder and in the folders in it (screenshots and hidden folders stay out)"""
+    ok, out = set(PICS + VIDEOS), []
+
+    def scan(p, deep):
+        try:
+            es = list(os.scandir(p))
+        except OSError:
+            return
+        for e in es:
+            try:
+                if e.is_dir():
+                    if deep and not NOT_WALLS.match(e.name):
+                        scan(e.path, False)
+                elif e.name[0] != "." and e.name.rsplit(".", 1)[-1].lower() in ok and "." in e.name and e.is_file():
+                    out.append(e.path)
+            except OSError:
+                pass
+    scan(d, os.path.realpath(d) != os.path.realpath(pics_root()))
     return out
 
 
@@ -295,6 +315,7 @@ def cmd_list():
     files = all_files(c)
     cur = live_now() or read(CURRENT)
     os.makedirs(MY_THUMBS, exist_ok=True)
+    magick = shutil.which("magick") or shutil.which("convert")
     need, out = [], []
     for f in files:
         vid = is_video(f)
@@ -302,12 +323,16 @@ def cmd_list():
         if vid or not os.path.isfile(t):
             t = MY_THUMBS + "/" + key(f) + ".jpg"
             if not os.path.isfile(t):
-                need.append((f, t))
-                t = "" if vid else f
+                # never the full picture while its preview is made: a thousand of them took 4 GB of memory. (Only one
+                # that no preview can be made of is shown as it is)
+                if os.path.isfile(t + ".none") or not (vid or magick):
+                    t = "" if vid else f
+                else:
+                    need.append((f, t))
+                    t = ""
         src = next((why for d, why in ds if f.startswith(d + "/")), "default")
         out.append({"path": f, "thumb": t, "name": os.path.splitext(os.path.basename(f))[0], "live": vid, "from": src})
     # small previews for the grid, made in the background (ImageMagick, ffmpeg for videos)
-    magick = shutil.which("magick") or shutil.which("convert")
     if need:
         os.makedirs(CACHE, exist_ok=True)
         lk = open(CACHE + "/thumbs.lock", "w")
@@ -325,6 +350,8 @@ def cmd_list():
                                            stderr=subprocess.DEVNULL, timeout=30)
                     except Exception:
                         pass
+                    if not os.path.isfile(t):
+                        open(t + ".none", "w").close()
                 os._exit(0)
         except OSError:
             pass
@@ -370,60 +397,6 @@ def start_live(v, c=None):
     subprocess.Popen([mpv, "-p", "-o", opts, "ALL", v], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      stdin=subprocess.DEVNULL, start_new_session=True)
     return True
-
-
-def scene_now():
-    n = read(SCENE).strip() if os.path.isfile(SCENE) else ""
-    return n if n in SCENES else ""
-
-
-def stop_scene(forget=True):
-    subprocess.run(["pkill", "-f", "quickshell/rice-scene"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if forget and os.path.exists(SCENE):
-        os.remove(SCENE)
-
-
-def run_scene():
-    if subprocess.run(["pgrep", "-f", "quickshell/rice-scene"], stdout=subprocess.DEVNULL).returncode == 0:
-        return True
-    qs = shutil.which("qs") or shutil.which("quickshell")
-    if not qs or not os.path.isfile(SCENE_APP + "/shell.qml"):
-        return False
-    subprocess.Popen([qs, "-n", "-p", SCENE_APP], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     stdin=subprocess.DEVNULL, start_new_session=True)
-    return True
-
-
-def scene_still(name):
-    """the picture under a moving wallpaper (its colors, the lock screen, the blur)"""
-    if name == "starfall":
-        for d in (pictures_dir() + "/Wallpapers", HOME + "/Pictures/Wallpapers"):
-            if os.path.isfile(d + "/starfall-lake.jpg"):
-                return d + "/starfall-lake.jpg"
-    f = SCENE_APP + "/" + name + ".jpg"
-    return f if os.path.isfile(f) else ""
-
-
-def cmd_scene(name):
-    if not managed():
-        off_note()
-        sys.exit("rice-walls: wallpapers are off (rice-walls manage on)")
-    if name == "off":
-        stop_scene()
-        return
-    if name not in SCENES:
-        sys.exit("rice-walls scene: " + "|".join(SCENES) + "|off")
-    if os.path.exists(LIVE):
-        os.remove(LIVE)
-    stop_live()
-    os.makedirs(DIR, exist_ok=True)
-    open(SCENE, "w").write(name)          # a scene that runs already follows this file
-    still = scene_still(name)
-    if still:
-        apply_picture(still, True)
-    if not run_scene():
-        notify("Moving wallpapers need Quickshell", "The qs command was not found.")
-        sys.exit("rice-walls: qs not found")
 
 
 def pictures_dir():
@@ -475,7 +448,6 @@ def cmd_set(f):
     if not os.path.isfile(f):
         sys.exit("rice-walls: not a file: " + f)
     os.makedirs(CACHE, exist_ok=True)
-    stop_scene()
     if is_video(f):
         if not shutil.which("mpvpaper"):
             notify("Live wallpapers need mpvpaper", "Install the mpvpaper package, then pick the video again.")
@@ -498,20 +470,13 @@ def cmd_set(f):
             os.remove(LIVE)
         stop_live()
         apply_picture(f)
-    open(LAST, "w").write(str(int(time.time())))
 
 
 def pick_next(c):
-    s = c["slideshow"]
-    fs = [f for f in all_files(c, s.get("folder") or "") if not is_video(f)]
-    if not fs:
-        return ""
     cur = read(CURRENT)
-    if s.get("order") == "name":
-        i = fs.index(cur) + 1 if cur in fs else 0
-        return fs[i % len(fs)]
+    fs = [f for f in all_files(c) if not is_video(f)]
     left = [f for f in fs if f != cur] or fs
-    return random.choice(left)
+    return random.choice(left) if left else ""
 
 
 def cmd_next():
@@ -522,62 +487,6 @@ def cmd_next():
         cmd_set(f)
     else:
         sys.exit("rice-walls: no pictures in your wallpaper folders")
-
-
-def daemon():
-    """the slideshow: one at a time, it stops when the slideshow is turned off"""
-    try:
-        old = int(read(PID, "0"))
-        if old and old != os.getpid() and os.path.exists("/proc/%d" % old) and "rice-walls" in read("/proc/%d/cmdline" % old):
-            return
-    except ValueError:
-        pass
-    os.makedirs(os.path.dirname(PID), exist_ok=True)
-    open(PID, "w").write(str(os.getpid()))
-    signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
-    try:
-        while True:
-            c = load()
-            if not c["slideshow"].get("on") or not managed(c):
-                return
-            if live_now() or scene_now():  # a live wallpaper or a scene stays until you pick another one
-                time.sleep(30)
-                continue
-            mins = max(1, min(1440, int(c["slideshow"].get("minutes") or 30)))
-            try:
-                last = int(read(LAST, "0"))
-            except ValueError:
-                last = 0
-            if time.time() - last >= mins * 60:
-                f = pick_next(c)
-                if f:
-                    try:
-                        cmd_set(f)
-                    except Exception:
-                        pass
-                else:
-                    open(LAST, "w").write(str(int(time.time())))
-            time.sleep(15)
-    finally:
-        if read(PID) == str(os.getpid()):
-            try:
-                os.remove(PID)
-            except OSError:
-                pass
-
-
-def spawn_daemon():
-    subprocess.Popen([os.path.abspath(sys.argv[0]), "daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     stdin=subprocess.DEVNULL, start_new_session=True)
-
-
-def stop_daemon():
-    try:
-        p = int(read(PID, "0"))
-        if p and "rice-walls" in read("/proc/%d/cmdline" % p):
-            os.kill(p, signal.SIGTERM)
-    except (ValueError, OSError):
-        pass
 
 
 def shown_picture():
@@ -637,17 +546,15 @@ def manage(on):
             time.sleep(0.6)
         cmd_start()
     else:
-        # everything the shell put on the desktop goes: the slideshow, the live wallpaper, a scene and awww
-        stop_daemon()
+        # everything the shell put on the desktop goes: the live wallpaper and awww
         stop_live()
-        stop_scene()
         subprocess.run(["pkill", "-x", "awww-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         subprocess.run(["pkill", "-x", "swww-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def login_random(c):
-    """at login: a different picture from your folders (not a live wallpaper, not while the slideshow runs)"""
-    if c.get("login_random") is False or live_now() or c["slideshow"].get("on"):
+    """at login: a different picture from your folders (not over a live wallpaper)"""
+    if c.get("login_random") is False or live_now():
         return False
     # once a session: "rice-desktop start" may run again later in it (the runtime folder is new at every login)
     mark = RUN + "/rice-walls-login"
@@ -672,12 +579,6 @@ def cmd_start(login=False):
     c = load()
     if not managed(c):
         return
-    if scene_now():
-        # a moving wallpaper stays the same at every login (no random picture over it)
-        run_scene()
-        if c["slideshow"].get("on"):
-            spawn_daemon()
-        return
     if not (login and login_random(c)):
         ensure_wallpaper()
     v = live_now()
@@ -685,8 +586,6 @@ def cmd_start(login=False):
     # V6.80: a live wallpaper started by an older version (with mpv's scripts, so it showed as a player) starts again
     if v and (not running.strip() or "load-scripts=no" not in running):
         start_live(v, c)
-    if c["slideshow"].get("on"):
-        spawn_daemon()
 
 
 def waypaper_hook(on):
@@ -731,14 +630,13 @@ def state():
     if os.path.isfile(WAYPAPER):
         hook = "rice-walls" in open(WAYPAPER).read()
     print(json.dumps({"dirs": [{"path": d, "from": w} for d, w in dirs(c)], "folders": c["folders"],
+                      "still": read(CURRENT), "current": live_now() or read(CURRENT),
                       "waypaper": c["waypaper"], "waypaper_found": bool(waypaper_dirs()), "waypaper_hook": hook,
-                      "slideshow": c["slideshow"], "live": dict(c["live"], now=live_now()),
-                      "scene": scene_now(), "scenes": list(SCENES),
+                      "live": dict(c["live"], now=live_now()),
                       "manage": managed(c), "picker": c.get("picker") is not False,
                       "transition": c.get("transition") or {}, "login_random": c.get("login_random") is not False,
                       "have": {t: shutil.which(t) is not None for t in ("mpvpaper", "ffmpeg", "matugen", "awww")}
-                      | {"magick": bool(shutil.which("magick") or shutil.which("convert"))},
-                      "running": os.path.exists(PID)}))
+                      | {"magick": bool(shutil.which("magick") or shutil.which("convert"))}}))
 
 
 def main(a):
@@ -758,8 +656,6 @@ def main(a):
                 os.remove(LIVE)
             env = dict(os.environ, RICE_COLORS_ONLY="1")
             subprocess.run(["bash", APPLY, p], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    elif cmd == "scene" and arg:
-        cmd_scene(arg)
     elif cmd == "next":
         cmd_next()
     elif cmd == "start":
@@ -780,8 +676,6 @@ def main(a):
             for t in ("awww-daemon", "swww-daemon"):
                 if shutil.which(t):
                     os.execvp(t, [t])
-    elif cmd == "daemon":
-        daemon()
     elif cmd == "folder" and arg in ("add", "remove") and len(a) > 3:
         c = load()
         d = os.path.expanduser(a[3]).rstrip("/")
@@ -798,29 +692,6 @@ def main(a):
         save(c)
     elif cmd == "waypaper-hook" and arg in ("on", "off"):
         waypaper_hook(arg == "on")
-    elif cmd == "slideshow" and arg:
-        c = load()
-        s = c["slideshow"]
-        v = a[3] if len(a) > 3 else ""
-        if arg in ("on", "off"):
-            s["on"] = arg == "on"
-            save(c)
-            stop_daemon()
-            if s["on"]:
-                os.makedirs(CACHE, exist_ok=True)
-                open(LAST, "w").write(str(int(time.time())))
-                spawn_daemon()
-        elif arg == "minutes" and v.isdigit():
-            s["minutes"] = max(1, min(1440, int(v)))
-            save(c)
-        elif arg == "order" and v in ("shuffle", "name"):
-            s["order"] = v
-            save(c)
-        elif arg == "folder":
-            s["folder"] = os.path.expanduser(v).rstrip("/") if v else ""
-            save(c)
-        else:
-            sys.exit(__doc__)
     elif cmd == "awww-args":
         print("\n".join(awww_args()))
     elif cmd == "transition" and arg:

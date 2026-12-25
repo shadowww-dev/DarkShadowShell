@@ -21,7 +21,7 @@ PanelWindow {
     property string query: ""
     readonly property var cfg: d && d.cfg ? d.cfg : ({ live: true, count: 10, empty: true })
 
-    NPal { id: pal; theme: "shell"; alpha: 0.86 }
+    NPal { id: pal; theme: "shell"; alpha: Look.panel; cardAlpha: Look.tiles }
 
     // ---------- coming and going ----------
     property real t: 0

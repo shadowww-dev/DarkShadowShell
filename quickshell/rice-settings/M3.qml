@@ -23,7 +23,7 @@ Singleton {
     // the accent of your theme (matugen writes it with every new wallpaper): read again whenever it changes, so
     // Settings takes the new colors while it is open (it kept the old ones, e.g. green on a black wallpaper)
     FileView {
-        path: Quickshell.env("HOME") + "/.config/waybar/colors.css"
+        path: Quickshell.env("HOME") + "/.config/rice/colors.css"
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
@@ -59,7 +59,7 @@ Singleton {
     readonly property color outline: "#8C8F92"
     readonly property color outlineVariant: "#3B3E42"
     readonly property color error: "#FFB4AB"
-    // more roles for Appearance > Colors
+    // more roles for tonal surfaces
     readonly property color secondary: mix(primary, "#c8c8c8", 0.45)
     readonly property color tertiaryContainer: mix(tertiary, "#151718", 0.68)
     readonly property color inkTertiaryC: mix(tertiary, "#ffffff", 0.6)

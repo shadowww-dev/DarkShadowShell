@@ -1,9 +1,8 @@
 [config]
 
-[templates.waybar]
-input_path = '~/.config/matugen/templates/waybar.css'
-output_path = '~/.config/waybar/colors.css'
-post_hook = 'setsid -f $HOME/.local/bin/waybar-reload'
+[templates.colors]
+input_path = '~/.config/matugen/templates/colors.css'
+output_path = '~/.config/rice/colors.css'
 
 [templates.kitty]
 input_path = '~/.config/matugen/templates/kitty.conf'
@@ -19,11 +18,6 @@ post_hook = 'pkill -SIGUSR2 cava || true'
 input_path = '~/.config/matugen/templates/btop.theme'
 output_path = '~/.config/btop/themes/matugen.theme'
 post_hook = 'pkill -SIGUSR2 btop || true'
-
-[templates.peaclock]
-input_path = '~/.config/matugen/templates/peaclock'
-output_path = '~/.config/peaclock/config'
-post_hook = 'pkill -USR1 -x peaclock || true'
 
 [templates.hyprborder]
 input_path = '~/.config/matugen/templates/border-colors.txt'

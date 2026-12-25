@@ -2,15 +2,17 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Pipewire
+import Quickshell.Services.UPower
 import QtQuick
 
 // The control center (the bell on the bar, SUPER + N): slides in from the right.
-// Control: brightness, volume and microphone, Wi-Fi and Bluetooth, quick switches, the music and your notifications.
-// Overview: the time, a calendar, the weather and how busy the computer is.
+// V8.10: your tiles on top (CcGrid.qml: the pencil lets you move, stretch, add and remove them), your notifications below.
+// (The calendar, the weather and the system are cards of the bar now.)
 // It reads anything only while it is open.
 PanelWindow {
     screen: Mon.screen
     id: cc
+    readonly property var panelRoot: cc       // (for the grid, whose own property has the same name)
     property var nf: null                      // Notifs.qml
     // V5.03: the notifications in groups (one per app, the app with the newest first); the groups you opened
     property var openGroups: ({})
@@ -26,24 +28,21 @@ PanelWindow {
         return out
     }
     property bool open: false
-    property string tab: "control"
+    property bool edit: false
+    onEditChanged: if (edit) fl.contentY = 0
     property real t: 0
     // t runs evenly in time; every part eases on its own (quick start, long soft landing, like Material 3's
     // emphasized-decelerate), so the panel opens in one smooth wave and closes with a quick, accelerating fade
     // Light mode (slower computers): a quicker opening (fewer frames to draw)
-    Behavior on t { NumberAnimation { duration: cc.open ? (Look.lite ? 280 : 720) : (Look.lite ? 160 : 260); easing.type: Easing.Linear } }
+    Behavior on t { NumberAnimation { duration: cc.open ? (720) : (260); easing.type: Easing.Linear } }
     function ease(p) { return 1 - Math.pow(1 - p, 4) }
     readonly property real et: ease(t)
     // each part of the panel comes in a little after the one above it (i = its place, from the top)
     function stg(i) { return ease(Math.max(0, Math.min(1, (cc.t - i * 0.035) / 0.615))) }   // i up to 11
-    // Control <-> Overview: Material 3 shared axis (the old one slides out and fades, the new one comes in)
-    property real tabT: 0
-    onTabChanged: { fl.contentY = 0; tabAnim.to = tab === "overview" ? 1 : 0; tabAnim.restart() }
-    NumberAnimation { id: tabAnim; target: cc; property: "tabT"; duration: 520; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph }
-    onOpenChanged: { t = open ? 1 : 0; if (open) refresh() }
+    onOpenChanged: { t = open ? 1 : 0; if (open) refresh(); else edit = false }
 
     // ---------- colors: Settings > Notifications > Theme and Transparency ----------
-    NPal { id: pal; theme: cc.nf ? cc.nf.theme : "shell"; alpha: cc.nf ? Math.min(1, cc.nf.ccAlpha + 0.08) : 0.9 }
+    NPal { id: pal; theme: cc.nf ? cc.nf.theme : "shell"; alpha: cc.nf ? Math.min(1, cc.nf.ccAlpha + 0.04) : 0.9; cardAlpha: Look.tiles }
     readonly property color primary: pal.primary
     readonly property color inkPrimary: pal.inkPrimary
     readonly property color container: pal.container
@@ -60,11 +59,20 @@ PanelWindow {
     property string btDev: ""
     property int bright: -1
     property bool recording: false
+    // V8.40: Clear all: the cards leave one after another, then the list is empty and "All caught up" pops in
+    property bool sweep: false
+    function clearAll() {
+        if (sweep || !nf) return
+        sweep = true; sweepT.interval = 330 + Math.min(7, Math.max(0, groups.length - 1)) * 60; sweepT.restart()
+    }
+    Timer { id: sweepT; onTriggered: { cc.nf.clearAll(); cc.sweep = false } }
     property real recStart: 0
     property var now: new Date()
-    // one rice-stats for the whole shell (Stats.qml)
-    readonly property var st: Stats.st
-    StatsHold { on: cc.open && cc.tab === "overview" }
+    readonly property var batt: UPower.displayDevice
+    readonly property bool hasBatt: !!batt && batt.isPresent && batt.isLaptopBattery
+    readonly property int battPct: batt ? Math.round(batt.percentage * 100) : 0
+    readonly property bool charging: !!batt && (batt.state === UPowerDeviceState.Charging || batt.state === UPowerDeviceState.FullyCharged)
+    readonly property var wx: BarSvc.wx
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var source: Pipewire.defaultAudioSource
     PwObjectTracker { objects: [cc.sink, cc.source] }
@@ -120,10 +128,19 @@ PanelWindow {
         again.restart()
     }
 
+    function shotSoon() { shotT.restart() }
+    Timer { id: shotT; interval: 450; onTriggered: cc.bin(["rice-hotcorner", "shot", "region"]) }
+    function nextProfile() {
+        const p = sv.profile || "", next = p === "power-saver" ? "balanced" : (p === "balanced" ? "performance" : "power-saver")
+        const n = Object.assign({}, sv); n.profile = next; sv = n
+        bin(["rice-services", "profile", next]); again.restart()
+    }
+
     Trigger {
         name: "cc-open"; fresh: true
         onFired: function(o) {
             const w = o.split(" ")[1] || "toggle"
+            if (w === "edit") { cc.open = true; cc.edit = true; return }
             cc.open = w === "open" ? true : (w === "close" ? false : !cc.open)
         }
     }
@@ -140,91 +157,10 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "rice-cc"
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    MouseArea { anchors.fill: parent; onClicked: cc.open = false }
-    Item { focus: cc.open; Keys.onEscapePressed: cc.open = false }
-
-    // ---------- pieces ----------
-    // a long slider with its icon inside (brightness, volume, microphone)
-    component Line: Item {
-        id: ln
-        property string icon: ""
-        property string glyph: ""
-        property real v: 0
-        property bool off: false
-        signal moved(real v)
-        signal iconClicked()
-        height: 46
-        Rectangle {
-            anchors.fill: parent; radius: Look.sq ? 0 : (23); color: cc.card
-            clip: true
-            Rectangle { width: Math.max(46, parent.width * ln.v); height: parent.height; radius: Look.sq ? 0 : (23); color: ln.off ? cc.cardHi : cc.primary
-                Behavior on width { enabled: !lm.pressed; NumberAnimation { duration: 160 } } }
-        }
-        MouseArea {
-            id: lm; anchors.fill: parent; anchors.leftMargin: 46; cursorShape: Qt.PointingHandCursor
-            function at(x) { return Math.max(0, Math.min(1, (x + 46) / ln.width)) }
-            onPressed: function(m) { ln.moved(at(m.x)) }
-            onPositionChanged: function(m) { if (pressed) ln.moved(at(m.x)) }
-            onWheel: function(e) { ln.moved(Math.max(0, Math.min(1, ln.v + Look.notches(e) * 0.05))) }
-        }
-        Item {
-            width: 46; height: 46
-            MIcon { anchors.centerIn: parent; size: 19; name: ln.icon; glyph: ln.glyph; color: ln.off ? cc.dim : cc.inkPrimary }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("click"); ln.iconClicked() } }
-        }
-    }
-    // a quick switch: icon over a short name, the shape closes in when it is on
-    component Tile: Rectangle {
-        id: tl
-        property string icon: ""
-        property string glyph: ""
-        property string label: ""
-        property bool on: false
-        signal clicked()
-        height: 70
-        radius: Look.sq ? 0 : (tm.pressed ? 14 : (on ? 22 : 35))
-        color: on ? cc.primary : (tm.containsMouse ? cc.cardHi : cc.card)
-        scale: tm.pressed ? 0.95 : 1
-        Behavior on radius { NumberAnimation { duration: 280; easing.type: Easing.OutBack; easing.overshoot: 1.8 } }
-        Behavior on color { ColorAnimation { duration: 160 } }
-        Behavior on scale { NumberAnimation { duration: 120 } }
-        Column {
-            anchors.centerIn: parent
-            spacing: 4
-            MIcon { anchors.horizontalCenter: parent.horizontalCenter; size: 20; name: tl.icon; glyph: tl.glyph; filled: tl.on; color: tl.on ? cc.inkPrimary : cc.fg }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; width: tl.width - 10; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
-                text: tl.label; color: tl.on ? cc.inkPrimary : cc.fg; font.family: Fonts.main; font.pixelSize: 11; font.weight: Font.Medium }
-        }
-        MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play(tl.on ? "switch-off" : "switch-on"); tl.clicked() } }
-    }
-    // a wide switch with a name and a line under it (Wi-Fi, Bluetooth); the arrow opens its menu
-    component Wide: Rectangle {
-        id: wd
-        property string icon: ""
-        property string glyph: ""
-        property string label: ""
-        property string sub: ""
-        property bool on: false
-        signal clicked()
-        signal more()
-        height: 64
-        radius: Look.sq ? 0 : (wm.pressed ? 16 : 24)
-        color: on ? cc.primary : (wm.containsMouse ? cc.cardHi : cc.card)
-        Behavior on color { ColorAnimation { duration: 160 } }
-        Behavior on radius { NumberAnimation { duration: 200 } }
-        MIcon { x: 18; anchors.verticalCenter: parent.verticalCenter; size: 21; name: wd.icon; glyph: wd.glyph; filled: wd.on; color: wd.on ? cc.inkPrimary : cc.fg }
-        Column {
-            x: 52; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 52 - 40
-            Text { width: parent.width; elide: Text.ElideRight; text: wd.label; color: wd.on ? cc.inkPrimary : cc.fg; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.DemiBold }
-            Text { width: parent.width; elide: Text.ElideRight; text: wd.sub; color: wd.on ? Qt.darker(cc.inkPrimary, 0.7) : cc.dim; font.family: Fonts.main; font.pixelSize: 11; visible: text !== "" }
-        }
-        MouseArea { id: wm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play(wd.on ? "switch-off" : "switch-on"); wd.clicked() } }
-        Item {
-            anchors.right: parent.right; width: 40; height: parent.height
-            MIcon { anchors.centerIn: parent; size: 18; name: "chevron_right"; glyph: ""; color: wd.on ? cc.inkPrimary : cc.dim }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("click"); wd.more() } }
-        }
-    }
+    MouseArea { anchors.fill: parent; onClicked: if (cc.edit) cc.edit = false; else cc.open = false }
+    // the rest of the screen steps back while you edit
+    Rectangle { anchors.fill: parent; color: "black"; opacity: cc.edit ? 0.45 : 0; visible: opacity > 0; Behavior on opacity { NumberAnimation { duration: 320 } } }
+    Item { focus: cc.open; Keys.onEscapePressed: if (cc.edit) cc.edit = false; else cc.open = false }
 
     // ---------- the panel ----------
     Shadow { x: panel.x; y: panel.y; width: panel.width; height: panel.height; radius: Look.sq ? 0 : (panel.radius); opacity: panel.opacity; scale: panel.scale; transformOrigin: Item.TopRight
@@ -243,213 +179,58 @@ PanelWindow {
         opacity: Math.min(1, cc.et * 1.5)
         clip: true
         MouseArea { anchors.fill: parent }
-        Garland { z: 20; x: 34; y: 0; width: parent.width - 68; spacing: 34 }
 
-        // header: close, the two tabs, Settings
+        // header: you, and three buttons (edit, Settings, power)
         Item {
             id: head
-            x: 16; y: 14; width: parent.width - 32; height: 44
+            x: 16; y: 16; width: parent.width - 32; height: 46
             opacity: cc.stg(0); transform: Translate { y: (1 - cc.stg(0)) * -10 }
-            Rectangle {
-                width: 40; height: 40; radius: Look.sq ? 0 : (20); anchors.verticalCenter: parent.verticalCenter
-                color: xm.containsMouse ? cc.cardHi : "transparent"
-                MIcon { anchors.centerIn: parent; size: 20; name: "close"; glyph: ""; color: cc.fg }
-                MouseArea { id: xm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cc.open = false }
+            ShapeImage { id: me; width: 46; height: 46; kind: Look.shape; source: "file://" + Quickshell.env("HOME") + "/.face"; empty: cc.container; fallbackIcon: "person"; fallbackColor: cc.inkContainer }
+            Column {
+                x: 58; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 58 - btns.width - 10
+                Text { width: parent.width; elide: Text.ElideRight; color: cc.fg; font.family: Fonts.main; font.pixelSize: 17; font.weight: Font.DemiBold
+                    text: { if (cc.edit) return Tr.t("Your tiles"); const n = Quickshell.env("USER") || ""; return n.charAt(0).toUpperCase() + n.slice(1) } }
+                Text { width: parent.width; elide: Text.ElideRight; color: cc.dim; font.family: Fonts.main; font.pixelSize: 12
+                    text: cc.edit ? Tr.t("Drag them, pull a corner") : Tr.day(cc.now.getDay()) + ", " + cc.now.getDate() + " " + Tr.month(cc.now.getMonth(), true) }
             }
-            Item {
-                id: tabs
-                property real w0: 0
-                property real w1: 0
-                anchors.centerIn: parent
-                width: tabRow.width; height: 40
-                // the selected pill slides and stretches to the tab you pick
-                Rectangle {
-                    x: cc.tab === "control" ? 0 : tabs.w0 + 4
-                    width: cc.tab === "control" ? tabs.w0 : tabs.w1
-                    height: 40; radius: Look.sq ? 0 : (20); color: cc.primary
-                    Behavior on x { NumberAnimation { duration: 480; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
-                    Behavior on width { NumberAnimation { duration: 480; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
-                }
-                Row {
-                    id: tabRow
-                    spacing: 4
-                    Repeater {
-                        model: [{ k: "control", n: "Control", i: "tune", g: "\uf1de" }, { k: "overview", n: "Overview", i: "dashboard", g: "\uf009" }]
-                        delegate: Item {
-                            readonly property bool on: cc.tab === modelData.k
-                            width: tr.implicitWidth + 30; height: 40
-                            onWidthChanged: if (index === 0) tabs.w0 = width; else tabs.w1 = width
-                            Component.onCompleted: if (index === 0) tabs.w0 = width; else tabs.w1 = width
-                            Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (20); color: Qt.rgba(1, 1, 1, tbm.containsMouse && !parent.on ? 0.06 : 0) }
-                            Row { id: tr; anchors.centerIn: parent; spacing: 6
-                                MIcon { size: 17; name: modelData.i; glyph: modelData.g; filled: parent.parent.on; color: parent.parent.on ? cc.inkPrimary : cc.fg; anchors.verticalCenter: parent.verticalCenter
-                                    Behavior on color { ColorAnimation { duration: 300 } } }
-                                Text { text: modelData.n; color: parent.parent.on ? cc.inkPrimary : cc.fg; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter
-                                    Behavior on color { ColorAnimation { duration: 300 } } } }
-                            MouseArea { id: tbm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("page-next"); cc.tab = modelData.k } }
-                        }
+            Row {
+                id: btns
+                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 6
+                Repeater {
+                    model: [["edit", 0], ["settings", 1], ["power_settings_new", 2]]
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property bool on: modelData[1] === 0 && cc.edit
+                        width: on ? 62 : 42; height: 42; radius: Look.sq ? 0 : (hm.pressed ? 12 : (on ? 15 : 21)); color: on ? cc.primary : (hm.containsMouse ? cc.cardHi : cc.card)
+                        Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutBack } }
+                        Behavior on radius { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+                        Behavior on color { ColorAnimation { duration: 160 } }
+                        MIcon { anchors.centerIn: parent; size: 19; name: parent.on ? "check" : modelData[0]; glyph: ""; color: parent.on ? cc.inkPrimary : cc.fg }
+                        MouseArea { id: hm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: { Sfx.play("click"); if (modelData[1] === 0) { cc.edit = !cc.edit; return } cc.open = false
+                                if (modelData[1] === 1) cc.bin(["rice-settings", "10"]); else cc.bin(["rice-power", String(Math.round(cc.width - 200))]) } }
                     }
                 }
-            }
-            Rectangle {
-                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                width: 40; height: 40; radius: Look.sq ? 0 : (20); color: gm.containsMouse ? cc.cardHi : cc.card
-                MIcon { anchors.centerIn: parent; size: 18; name: "settings"; glyph: ""; color: cc.fg }
-                MouseArea { id: gm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onClicked: { cc.open = false; cc.bin(["rice-settings", "10"]) } }
             }
         }
 
         Flickable {
+            SmoothWheel { flick: fl }
             id: fl
-            x: 16; y: head.y + head.height + 12
-            width: parent.width - 32; height: parent.height - y - 16
-            contentHeight: cc.tabT < 0.5 ? ctl.implicitHeight : ov.implicitHeight
+            x: 6; y: head.y + head.height + 6
+            width: parent.width - 12; height: parent.height - y - 16
+            contentHeight: ctl.implicitHeight + 8
+            interactive: !cc.edit
             boundsBehavior: Flickable.StopAtBounds
-            clip: true
+            clip: !cc.edit
 
-            // ================= Control =================
             Column {
                 id: ctl
-                visible: cc.tabT < 0.999
-                opacity: Math.max(0, 1 - cc.tabT * 2.4)
-                transform: Translate { x: -cc.tabT * 56 }
-                width: fl.width
+                x: 10; width: fl.width - 20
+                topPadding: 8
                 spacing: 10
 
-                Line {
-                    visible: cc.bright >= 0
-                    width: parent.width
-                    opacity: cc.stg(1); transform: Translate { y: (1 - cc.stg(1)) * 22 }
-                    icon: "brightness_6"; glyph: "󰃟"
-                    v: cc.bright / 100
-                    onMoved: function(x) { const p = Math.max(1, Math.round(x * 100)); cc.bright = p; cc.sh("brightnessctl -q set " + p + "%") }
-                }
-                Row {
-                    width: parent.width
-                    spacing: 8
-                    opacity: cc.stg(2); transform: Translate { y: (1 - cc.stg(2)) * 22 }
-                    Line {
-                        width: (parent.width - 8) * 0.62
-                        readonly property bool mt: cc.sink && cc.sink.audio ? cc.sink.audio.muted : false
-                        icon: mt ? "volume_off" : "volume_up"; glyph: "󰕾"; off: mt
-                        v: Vol.of(cc.sink)
-                        onMoved: function(x) { Vol.set(cc.sink, x) }
-                        onIconClicked: if (cc.sink && cc.sink.audio) cc.sink.audio.muted = !cc.sink.audio.muted
-                    }
-                    Line {
-                        width: (parent.width - 8) * 0.38
-                        readonly property bool mt: cc.source && cc.source.audio ? cc.source.audio.muted : false
-                        icon: mt ? "mic_off" : "mic"; glyph: "󰍬"; off: mt
-                        v: cc.source && cc.source.audio ? cc.source.audio.volume : 0
-                        onMoved: function(x) { if (cc.source && cc.source.audio) { cc.source.audio.muted = false; cc.source.audio.volume = x } }
-                        onIconClicked: cc.bin(["rice-volume", "mic"])
-                    }
-                }
-                Row {
-                    width: parent.width
-                    spacing: 8
-                    opacity: cc.stg(3); transform: Translate { y: (1 - cc.stg(3)) * 22 }
-                    Wide { width: (parent.width - 8) / 2; icon: "wifi"; glyph: ""; on: cc.sv.wifi === true
-                        label: cc.sv.wifi === true ? (cc.ssid !== "" ? cc.ssid : Tr.t("Wi-Fi")) : Tr.t("Wi-Fi"); sub: cc.sv.wifi === true ? (cc.ssid !== "" ? Tr.t("Connected") : Tr.t("On")) : Tr.t("Off")
-                        onClicked: cc.flip("wifi"); onMore: { cc.open = false; cc.bin(["rice-wifi", String(Math.round(cc.width - 300))]) } }
-                    Wide { width: (parent.width - 8) / 2; icon: "bluetooth"; glyph: ""; on: cc.sv.bluetooth === true
-                        label: cc.btDev !== "" ? cc.btDev : Tr.t("Bluetooth"); sub: cc.sv.bluetooth === true ? (cc.btDev !== "" ? Tr.t("Connected") : Tr.t("On")) : Tr.t("Off")
-                        onClicked: cc.flip("bluetooth"); onMore: { cc.open = false; cc.bin(["rice-bluetooth", String(Math.round(cc.width - 300))]) } }
-                }
-                Grid {
-                    width: parent.width
-                    columns: 4
-                    spacing: 8
-                    opacity: cc.stg(4); transform: Translate { y: (1 - cc.stg(4)) * 22 }
-                    readonly property real tw: (width - 3 * 8) / 4
-                    Tile { width: parent.tw; icon: "do_not_disturb_on"; glyph: ""; label: Tr.t("Do Not Disturb"); on: cc.nf && cc.nf.shellMode ? cc.nf.dnd : cc.sv.dnd === true; onClicked: cc.flip("dnd") }
-                    Tile { width: parent.tw; icon: "nightlight"; glyph: ""; label: Tr.t("Night light"); on: cc.sv.nightlight === true; onClicked: cc.flip("nightlight") }
-                    Tile { width: parent.tw; icon: "coffee"; glyph: ""; label: Tr.t("Keep awake"); on: cc.sv.awake === true; onClicked: cc.flip("awake") }
-                    Tile { width: parent.tw; icon: "airplanemode_active"; glyph: ""; label: Tr.t("Airplane"); on: cc.sv.airplane === true; onClicked: cc.flip("airplane") }
-                    Tile { width: parent.tw; icon: "screenshot_region"; glyph: ""; label: Tr.t("Screenshot"); onClicked: { cc.open = false; shotT.restart() } }
-                    Tile { width: parent.tw; icon: cc.recording ? "stop_circle" : "radio_button_checked"; glyph: ""; label: cc.recording ? cc.recTime : Tr.t("Record"); on: cc.recording
-                        onClicked: { cc.bin(["rice-hotcorner", "record", cc.recording ? "stop" : "full"]); if (cc.recording) cc.recording = false; else cc.open = false } }
-                    Tile { width: parent.tw
-                        readonly property string p: cc.sv.profile || ""
-                        visible: !!(cc.sv.have && cc.sv.have.powerprofilesctl === true)
-                        icon: p === "performance" ? "bolt" : (p === "power-saver" ? "eco" : "balance"); glyph: ""
-                        label: p === "performance" ? Tr.t("High") : (p === "power-saver" ? Tr.t("Low") : Tr.t("Medium")); on: p === "performance"
-                        onClicked: {
-                            const next = p === "power-saver" ? "balanced" : (p === "balanced" ? "performance" : "power-saver")
-                            const n = Object.assign({}, cc.sv); n.profile = next; cc.sv = n
-                            cc.bin(["rice-services", "profile", next]); again.restart()
-                        } }
-                    Tile { width: parent.tw; icon: "terminal"; glyph: ""; label: Tr.t("Terminal"); onClicked: { cc.open = false; cc.sh("kitty >/dev/null 2>&1 &") } }
-                }
-                Timer { id: shotT; interval: 450; onTriggered: cc.bin(["rice-hotcorner", "shot", "region"]) }
-
-                // ---- the music: the cover as a cookie in a wavy ring, a wavy seek line, five buttons
-                Rectangle {
-                    width: parent.width; height: 176; radius: Look.sq ? 0 : (28); color: cc.card
-                    visible: Player.has
-                    opacity: cc.stg(5); transform: Translate { y: (1 - cc.stg(5)) * 22 }
-                    // the one Player ticks while this card is out
-                    Instantiator { model: cc.open && cc.tab === "control" ? 1 : 0
-                                   delegate: QtObject { Component.onCompleted: Player.hold(); Component.onDestruction: Player.release() } }
-                    Item {
-                        id: art
-                        x: 12; anchors.verticalCenter: parent.verticalCenter
-                        width: 152; height: 152
-                        WavyArc {
-                            anchors.fill: parent
-                            value: Player.frac
-                            moving: Player.playing && cc.open
-                            color: cc.primary
-                            track: pal.track
-                        }
-                        ShapeImage { anchors.centerIn: parent; width: 118; height: 118; kind: "cookie"; source: Player.art; empty: cc.cardHi
-                            SlowSpin { turn: 360; period: 24000; running: cc.open && Player.playing && !Look.lite } }
-                    }
-                    Column {
-                        x: art.x + art.width + 12; anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - x - 14
-                        spacing: 4
-                        Text { width: parent.width; elide: Text.ElideRight; text: Player.title; color: cc.fg; font.family: Fonts.main; font.pixelSize: 15; font.weight: Font.DemiBold }
-                        Text { width: parent.width; elide: Text.ElideRight; text: Player.artist; color: cc.dim; font.family: Fonts.main; font.pixelSize: 12; visible: text !== "" }
-                        WavyLine {
-                            width: parent.width; height: 22
-                            value: Player.frac
-                            moving: Player.playing && cc.open
-                            seekable: true
-                            color: cc.primary
-                            track: pal.track
-                            onMoved: function(v) { Player.seekTo(v) }
-                        }
-                        Text { text: Player.clock(Player.pos) + "  /  " + Player.clock(Player.length); color: cc.dim; font.family: Fonts.numbers; font.pixelSize: 11; visible: Player.length > 0 }
-                        Row {
-                            spacing: 4
-                            topPadding: 2
-                            Repeater {
-                                model: [{ i: "skip_previous", g: "\uf048", a: "prev" }, { i: "fast_rewind", g: "\uf04a", a: "back" },
-                                        { i: "play", g: "", a: "toggle" },
-                                        { i: "fast_forward", g: "\uf04e", a: "fwd" }, { i: "skip_next", g: "\uf051", a: "next" }]
-                                delegate: Rectangle {
-                                    readonly property bool big: modelData.a === "toggle"
-                                    width: big ? 54 : 34; height: 38; radius: Look.sq ? 0 : (pm.pressed ? 12 : 19)
-                                    color: big ? cc.primary : (pm.containsMouse ? cc.cardHi : Qt.rgba(1, 1, 1, 0.06))
-                                    Behavior on radius { NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
-                                    MIcon { anchors.centerIn: parent; size: parent.big ? 21 : 16; filled: true
-                                        name: parent.big ? (Player.playing ? "pause" : "play_arrow") : modelData.i
-                                        glyph: parent.big ? (Player.playing ? "\uf04c" : "\uf04b") : modelData.g
-                                        color: parent.big ? cc.inkPrimary : cc.fg }
-                                    MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            if (modelData.a === "toggle") Player.toggle()
-                                            else if (modelData.a === "next") Player.next()
-                                            else if (modelData.a === "prev") Player.prev()
-                                            else Player.seekBy(modelData.a === "back" ? -10 : 10)
-                                        } }
-                                }
-                            }
-                        }
-                    }
-                }
+                CcGrid { id: grid; width: parent.width; cc: panelRoot; edit: cc.edit }
 
                 // ---- notifications
                 Item {
@@ -464,17 +245,19 @@ PanelWindow {
                     Rectangle {
                         visible: cc.nf && cc.nf.shellMode && cc.nf.count > 0
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        width: ca.implicitWidth + 26; height: 32; radius: Look.sq ? 0 : (16); color: cam.containsMouse ? cc.cardHi : cc.card
+                        width: ca.implicitWidth + 26; height: 32; radius: Look.sq ? 0 : (cam.pressed ? 10 : 16); scale: cc.sweep ? 0.9 : 1; opacity: cc.sweep ? 0 : 1
+                        Behavior on scale { NumberAnimation { duration: 260 } } Behavior on opacity { NumberAnimation { duration: 260 } } Behavior on radius { NumberAnimation { duration: 160 } }
+                        color: cam.containsMouse ? cc.cardHi : cc.card
                         Row { id: ca; anchors.centerIn: parent; spacing: 5
                             MIcon { size: 15; name: "clear_all"; glyph: ""; color: cc.fg; anchors.verticalCenter: parent.verticalCenter }
                             Text { text: Tr.t("Clear all"); color: cc.fg; font.family: Fonts.main; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter } }
-                        MouseArea { id: cam; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("remove"); cc.nf.clearAll() } }
+                        MouseArea { id: cam; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("remove"); cc.clearAll() } }
                     }
                 }
                 // V5.03: one group per app, newest first. A group of more than one shows its newest card on a stack
                 // (the others peek out under it) and a header: how many, Show all, and an X that clears the group.
                 Repeater {
-                    model: cc.groups
+                    model: cc.edit ? [] : cc.groups
                     delegate: Column {
                         id: grp
                         required property var modelData
@@ -483,7 +266,18 @@ PanelWindow {
                         readonly property bool opened: cc.openGroups[modelData.app] === true
                         width: ctl.width
                         spacing: 6
-                        opacity: cc.stg(7 + Math.min(index, 4)); transform: Translate { y: (1 - cc.stg(7 + Math.min(index, 4))) * 26 }
+                        opacity: cc.stg(7 + Math.min(index, 4)) * (1 - go)
+                        transform: Translate { y: (1 - cc.stg(7 + Math.min(index, 4))) * 26; x: grp.go * (grp.width + 40) }
+                        // on its way out: to the side, and (its own X) what is under it closes up
+                        property real go: 0
+                        property real fold: 1
+                        height: fold < 1 ? Math.max(0.01, implicitHeight * fold) : implicitHeight
+                        Connections { target: cc; function onSweepChanged() { if (cc.sweep) sweepA.start() } }
+                        SequentialAnimation { id: sweepA; PauseAnimation { duration: Math.min(7, grp.index) * 60 } NumberAnimation { target: grp; property: "go"; to: 1; duration: 320; easing.type: Easing.InCubic } }
+                        SequentialAnimation { id: goneA
+                            NumberAnimation { target: grp; property: "go"; to: 1; duration: 260; easing.type: Easing.InCubic }
+                            NumberAnimation { target: grp; property: "fold"; to: 0; duration: 220; easing.type: Easing.OutCubic }
+                            ScriptAction { script: { const l = grp.modelData.items.slice(); for (const n of l) cc.nf.dismiss(n) } } }
                         Item {
                             visible: grp.many
                             width: parent.width; height: 32
@@ -516,13 +310,25 @@ PanelWindow {
                                     color: gxm.containsMouse ? cc.cardHi : cc.card
                                     MIcon { anchors.centerIn: parent; size: 16; name: "close"; glyph: ""; color: cc.fg }
                                     MouseArea { id: gxm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: { Sfx.play("remove"); const l = grp.modelData.items.slice(); for (const n of l) cc.nf.dismiss(n) } }
+                                        onClicked: { Sfx.play("remove"); goneA.start() } }
                                 }
                             }
                         }
                         Repeater {
                             model: grp.many && !grp.opened ? [grp.modelData.items[0]] : grp.modelData.items
-                            delegate: NotifCard { width: grp.width; n: modelData; nf: cc.nf; onClosed: cc.nf.dismiss(modelData) }
+                            delegate: NotifCard {
+                                id: one
+                                width: grp.width; n: modelData; nf: cc.nf
+                                property real go: 0
+                                property real fold: 1
+                                height: fold < 1 ? Math.max(0.01, implicitHeight * fold) : implicitHeight
+                                opacity: 1 - go; transform: Translate { x: one.go * (one.width + 40) }
+                                onClosed: oneA.start()
+                                SequentialAnimation { id: oneA
+                                    NumberAnimation { target: one; property: "go"; to: 1; duration: 240; easing.type: Easing.InCubic }
+                                    NumberAnimation { target: one; property: "fold"; to: 0; duration: 220; easing.type: Easing.OutCubic }
+                                    ScriptAction { script: cc.nf.dismiss(modelData) } }
+                            }
                         }
                         // the stack: the cards under the newest one peek out at its bottom
                         Item {
@@ -538,8 +344,13 @@ PanelWindow {
                 }
                 // nothing new
                 Column {
+                    id: calm
                     visible: cc.nf && cc.nf.shellMode && cc.nf.count === 0
                     width: parent.width
+                    property real p: 1
+                    onVisibleChanged: if (visible && cc.open) calmA.restart()
+                    NumberAnimation { id: calmA; target: calm; property: "p"; from: 0; to: 1; duration: 520; easing.type: Easing.OutBack; easing.overshoot: 1.6 }
+                    opacity: Math.min(1, p * 1.4); scale: 0.7 + 0.3 * p
                     topPadding: 18; bottomPadding: 18
                     spacing: 8
                     Blob { anchors.horizontalCenter: parent.horizontalCenter; width: 64; height: 64; kind: Look.shape; color: cc.card
@@ -563,79 +374,57 @@ PanelWindow {
                     }
                 }
             }
+        }
+    }
 
-            // ================= Overview =================
-            Column {
-                id: ov
-                visible: cc.tabT > 0.001
-                opacity: Math.max(0, (cc.tabT - 0.3) / 0.7)
-                transform: Translate { x: (1 - cc.tabT) * 56 }
-                width: fl.width
-                spacing: 12
-                // the time
-                Rectangle {
-                    width: parent.width; height: 140; radius: Look.sq ? 0 : (28); color: cc.container
-                    opacity: cc.stg(1); transform: Translate { y: (1 - cc.stg(1)) * 22 }
-                    clip: true
-                    Blob { width: 150; height: 150; x: parent.width - 120; y: -30; kind: Look.shape; color: Qt.rgba(1, 1, 1, 0.06)
-                        SlowSpin { turn: 360; period: 40000; running: cc.open && cc.tab === "overview" } }
-                    Column {
-                        x: 22; anchors.verticalCenter: parent.verticalCenter
-                        Text { text: cc.now.toLocaleTimeString(Qt.locale(), Locale.ShortFormat); color: cc.inkContainer; font.family: Fonts.numbers; font.pixelSize: 48; font.weight: Font.Medium }
-                        Text { text: cc.now.toLocaleDateString(Tr.loc, "dddd, d MMMM"); color: cc.inkContainer; opacity: 0.85; font.family: Fonts.main; font.pixelSize: 14 }
+    // ---------- editing: what else there is, how many columns ----------
+    Rectangle {
+        id: side
+        readonly property real e: cc.edit ? 1 : 0
+        property real p: e
+        Behavior on p { NumberAnimation { duration: 420; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+        visible: p > 0.01
+        opacity: p
+        width: 300; height: sc.implicitHeight + 40
+        x: panel.x - width - 14 + 40 * (1 - p); y: panel.y
+        radius: Look.sq ? 0 : 30; color: Qt.rgba(cc.surface.r, cc.surface.g, cc.surface.b, Math.max(0.96, cc.surface.a)); border.width: 1; border.color: pal.line
+        Frame { }
+        MouseArea { anchors.fill: parent }
+        Column {
+            id: sc
+            x: 20; y: 20; width: parent.width - 40; spacing: 14
+            Text { text: Tr.t("Add a tile"); color: cc.fg; font.family: Fonts.main; font.pixelSize: 17; font.weight: Font.DemiBold }
+            Flow {
+                width: parent.width; spacing: 8
+                Repeater {
+                    model: grid.spare
+                    delegate: Rectangle {
+                        required property string modelData
+                        height: 40; width: cr.implicitWidth + 28; radius: Look.sq ? 0 : (cm.pressed ? 12 : 20); color: cm.containsMouse ? cc.primary : cc.card
+                        Behavior on color { ColorAnimation { duration: 160 } } Behavior on radius { NumberAnimation { duration: 200 } }
+                        Row { id: cr; anchors.centerIn: parent; spacing: 7
+                            MIcon { anchors.verticalCenter: parent.verticalCenter; size: 17; name: grid.defs[modelData][1]; glyph: ""; color: cm.containsMouse ? cc.inkPrimary : cc.primary }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: Tr.t(grid.defs[modelData][0]); color: cm.containsMouse ? cc.inkPrimary : cc.fg; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.Medium } }
+                        MouseArea { id: cm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("click"); grid.add(modelData) } }
                     }
                 }
-                // a calendar of this month
-                Rectangle {
-                    width: parent.width; height: cal.implicitHeight + 28; radius: Look.sq ? 0 : (26); color: cc.card
-                    Column {
-                        id: cal
-                        x: 14; y: 14; width: parent.width - 28; spacing: 6
-                        readonly property var first: new Date(cc.now.getFullYear(), cc.now.getMonth(), 1)
-                        readonly property int lead: (first.getDay() + 6) % 7
-                        readonly property int days: new Date(cc.now.getFullYear(), cc.now.getMonth() + 1, 0).getDate()
-                        Text { text: cc.now.toLocaleDateString(Tr.loc, "MMMM yyyy"); color: cc.fg; font.family: Fonts.title; font.pixelSize: 15; font.weight: Font.DemiBold }
-                        Grid {
-                            columns: 7
-                            width: parent.width
-                            readonly property real cw: width / 7
-                            Repeater {
-                                model: Tr.week(true)
-                                delegate: Text { width: parent.cw; horizontalAlignment: Text.AlignHCenter; text: modelData; color: cc.dim; font.family: Fonts.main; font.pixelSize: 11 }
-                            }
-                            Repeater {
-                                model: cal.lead + cal.days
-                                delegate: Item {
-                                    width: parent.cw; height: 34
-                                    readonly property int d: index - cal.lead + 1
-                                    readonly property bool today: d === cc.now.getDate()
-                                    Blob { visible: parent.today; anchors.centerIn: parent; width: 32; height: 32; kind: Look.shape; color: cc.primary }
-                                    Text { anchors.centerIn: parent; visible: parent.d > 0; text: parent.d; color: parent.today ? cc.inkPrimary : cc.fg
-                                        font.family: Fonts.numbers; font.pixelSize: 13; font.weight: parent.today ? Font.Bold : Font.Normal }
-                                }
-                            }
-                        }
-                    }
-                }
-                // how busy the computer is
-                Row {
-                    width: parent.width
-                    spacing: 8
-                    Repeater {
-                        model: [{ k: "cpu", n: "CPU", s: "pentagon" }, { k: "ram", n: "RAM", s: "cookie" }, { k: "gpu", n: "GPU", s: "circle" }]
-                        delegate: Rectangle {
-                            width: (ov.width - 16) / 3; height: 120; radius: Look.sq ? 0 : (24); color: cc.card
-                            Item {
-                                anchors.horizontalCenter: parent.horizontalCenter; y: 12
-                                width: 72; height: 72
-                                Blob { anchors.fill: parent; kind: modelData.s; color: cc.container }
-                                Text { anchors.centerIn: parent; text: (cc.st[modelData.k] || 0) + "%"; color: cc.inkContainer; font.family: Fonts.numbers; font.pixelSize: 18; font.weight: Font.DemiBold }
-                            }
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; text: modelData.n; color: cc.dim; font.family: Fonts.main; font.pixelSize: 12 }
-                        }
-                    }
-                }
+                Text { visible: grid.spare.length === 0; text: Tr.t("Everything is there already"); color: cc.dim; font.family: Fonts.main; font.pixelSize: 13 }
             }
+            Text { text: Tr.t("Columns"); color: cc.fg; font.family: Fonts.main; font.pixelSize: 14; font.weight: Font.DemiBold }
+            Row { spacing: 6
+                Repeater { model: [3, 4, 5, 6]
+                    delegate: Rectangle { required property int modelData; readonly property bool on: grid.cols === modelData
+                        width: 60; height: 40; radius: Look.sq ? 0 : (on ? 14 : 20); color: on ? cc.primary : cc.card; Behavior on radius { NumberAnimation { duration: 260; easing.type: Easing.OutBack } } Behavior on color { ColorAnimation { duration: 160 } }
+                        Text { anchors.centerIn: parent; text: modelData; color: parent.on ? cc.inkPrimary : cc.fg; font.family: Fonts.numbers; font.pixelSize: 15; font.weight: Font.Bold }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("click"); grid.setCols(modelData) } } } } }
+            Row { spacing: 8
+                Repeater { model: [["restart_alt", Tr.t("Start over")], ["check", Tr.t("Done")]]
+                    delegate: Rectangle { required property var modelData; required property int index
+                        width: (sc.width - 8) / 2; height: 44; radius: Look.sq ? 0 : 22; color: index === 1 ? cc.primary : cc.card
+                        Row { anchors.centerIn: parent; spacing: 7
+                            MIcon { anchors.verticalCenter: parent.verticalCenter; size: 17; name: modelData[0]; glyph: ""; color: index === 1 ? cc.inkPrimary : cc.fg }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: index === 1 ? cc.inkPrimary : cc.fg; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.DemiBold } }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("click"); if (index === 1) cc.edit = false; else grid.reset() } } } } }
         }
     }
 }

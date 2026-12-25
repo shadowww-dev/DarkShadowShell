@@ -81,8 +81,11 @@ Item {
 
     // ---- the dim around the lit part: one rectangle with a very thick border and a rounded hole
     readonly property real bw: 3000
-    Item {
+    // (made only while the tour is on: as a picture it takes more than 100 MB)
+    Loader {
         anchors.fill: parent
+        active: tour.active || tour.opacity > 0.01
+        sourceComponent: Item {
         clip: true
         Rectangle {
             x: tour.tx - tour.bw; y: tour.ty - tour.bw
@@ -91,6 +94,7 @@ Item {
             color: "transparent"
             border.width: tour.bw
             border.color: Qt.rgba(0, 0, 0, 0.62)
+        }
         }
     }
     // clicks outside the card do nothing while the tour is on
@@ -259,7 +263,7 @@ Item {
                 Rectangle { x: parent.width * modelData[0]; y: parent.height * modelData[1]; width: modelData[2]; height: width; radius: M3.sq ? 0 : (width / 2)
                     color: M3.inkDim; opacity: 0.7 }
             }
-            MoonLogo { anchors.centerIn: parent; size: 132; running: tour.active }
+            AtomLogo { anchors.centerIn: parent; size: 132; running: tour.active }
         }
     }
     // the bar with the island in the middle, growing for a song

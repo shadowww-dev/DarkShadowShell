@@ -1,41 +1,76 @@
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import QtQuick.Shapes
 
-// Settings > DarkShadow bar: the style, position and size of the bar (rice-bar). What sits where: Bar layout.
+// Settings > Bar & launcher > Bar: the whole bar on one page (Reimagined: it was three, DarkShadow bar, Bar styles and
+// Bar layout). Every look of the bar as a small picture of your screen with your
+// wallpaper, every look of the workspaces moving as they do on the bar, and how they move. A click puts it on
+// (rice-bar set). Then what sits where (BarModules.qml), the workspaces, size and behavior, and the launcher's icon.
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var qb: ({})
-
-    readonly property string tool: Quickshell.env("HOME") + "/.local/bin/rice-bar"
+    property string wall: ""
     function v(k, d) { return qb[k] !== undefined ? qb[k] : d }
-    function setv(key, value) {
-        const n = Object.assign({}, qb)
-        n[key] = value === "on" ? true : value === "off" ? false : value
-        qb = n
+    function setv(key, value, msg) {
+        const n = Object.assign({}, qb); n[key] = value === "on" ? true : (value === "off" && key !== "title_icon" ? false : value); qb = n
         Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-bar\" set \"$1\" \"$2\"", "_", key, String(value)])
-        page.ctl.status = I18n.t("Applied")
+        Sfx.play("toggle")
+        page.ctl.status = msg || I18n.t("Applied")
         refresh.restart()
     }
     Process {
-        id: stateProc
-        command: ["bash", "-c", "\"$HOME/.local/bin/rice-bar\" state 2>/dev/null"]
+        id: stateP
+        command: ["bash", "-c", "\"$HOME/.local/bin/rice-bar\" state 2>/dev/null; echo; \"$HOME/.local/bin/rice-walls\" state 2>/dev/null"]
         running: true
-        stdout: StdioCollector { onStreamFinished: { try { page.qb = JSON.parse(text) } catch (e) { } } }
+        stdout: StdioCollector { onStreamFinished: {
+            const l = text.split("\n").filter(function(x) { return x.trim() !== "" })
+            try { page.qb = JSON.parse(l[0]) } catch (e) { }
+            try { const w = JSON.parse(l[1]); page.wall = w.still || w.current || "" } catch (e) { }
+        } }
     }
-    Timer { id: refresh; interval: 800; onTriggered: stateProc.running = true }
-    onVisibleChanged: if (visible) stateProc.running = true
+    Timer { id: refresh; interval: 900; onTriggered: stateP.running = true }
+    onVisibleChanged: if (visible && !stateP.running) stateP.running = true
 
-    readonly property var glyph: ({
-        "launcher": "󰀻", "workspaces": "󰇘", "title": "󰖲", "media": "󰝚",
-        "clock": "12:34", "tray": "󰕰", "volume": "󰕾", "network": "󰖩",
-        "bluetooth": "󰂯", "battery": "󰁹 82%", "notifications": "󰂚", "power": "󰐥", "island": "12:34 \u25ac",
-        "weather": "󰖙 7°", "sysmon": "󰄨 󰍛 󰋊", "music": "󰝚 ▂▅▃", "focus": "󱎫 24:13"
-    })
-    readonly property string wsText: page.v("ws_style", "dots") === "pacman" ? "\u25d6 \u2022 \u2022 \u2022" : (page.v("ws_style", "dots") === "letters" ? "A  B  C  D" : page.v("ws_style", "dots") === "numbers" ? "1  2  3  4" : "\u25cf  \u2022  \u2022  \u2022")
+    readonly property string sty: { const s = v("style", "flow"); return s === "google" ? "dynamic" : s }
+    readonly property bool notchAll: v("notch_all", false) === true
+    readonly property string wst: v("ws_style", "dots")
+    readonly property string anim: v("ws_anim", "bouncy")
+    readonly property int ease: anim === "bouncy" ? Easing.OutBack : (anim === "snappy" ? Easing.OutQuint : Easing.OutCubic)
+    readonly property int dur: anim === "snappy" ? 150 : (anim === "smooth" ? 340 : 260)
+
+    readonly property var styles: [
+        { k: "flow", n: "Flow", d: "One calm bar, its cards pour out of it" },
+        { k: "dynamic", n: "Dynamic", d: "Tonal pills and an island that grows" },
+        { k: "floating", n: "Floating", d: "One rounded card below the edge" },
+        { k: "notch", n: "Notch", d: "The middle grows out of the edge" },
+        { k: "islands", n: "Islands", d: "A pill for each side" },
+        { k: "pills", n: "Pills", d: "A pill for every module" },
+        { k: "flat", n: "Flat", d: "A plain bar along the edge" }
+    ]
+    readonly property var wsStyles: [
+        { k: "dots", n: "Dots" }, { k: "lines", n: "Lines" }, { k: "squares", n: "Squares" }, { k: "rings", n: "Rings" },
+        { k: "bubbles", n: "Bubbles" }, { k: "numpills", n: "Number pills" }, { k: "numbers", n: "Numbers" },
+        { k: "letters", n: "Letters" }, { k: "pacman", n: "Pac-Man" }
+    ]
+    // the real level in the little pictures (a computer without a battery: 76)
+    property bool laptop: false
+    property int battPct: 76
+    readonly property color battAccent: v("batt_color", "mono") === "theme" ? M3.primary : "#F6F5F4"
+    Process {
+        command: ["bash", "-c", "\"$HOME/.local/bin/rice-battery\" 2>/dev/null"]
+        running: true
+        stdout: StdioCollector { onStreamFinished: { try { const m = JSON.parse(text).main; page.laptop = !!m; if (m && m.pct > 0) page.battPct = m.pct } catch (e) { } } }
+    }
+    function styleOf(k) { for (const s of styles) if (s.k === k) return s; return styles[0] }
+
+    // the active workspace of every little picture walks along by itself, so you see the styles move
+    property int tick: 0
+    Timer { interval: 1300; running: page.visible; repeat: true; onTriggered: page.tick = (page.tick + 1) % 4 }
+
     readonly property var logos: [
-        ["auto", "Auto", 0], ["apps", "Apps", 0xF003B], ["blackhole", "Black hole", -1], ["moon", "Moon", -2], ["tux", "Linux", 0xF17C], ["arch", "Arch", 0xF303],
+        ["auto", "Auto", 0], ["apps", "Apps", 0xF003B], ["atom", "Atom", -1], ["moon", "Moon", -2], ["tux", "Linux", 0xF17C], ["arch", "Arch", 0xF303],
         ["gentoo", "Gentoo", 0xF30D], ["fedora", "Fedora", 0xF30A], ["debian", "Debian", 0xF306], ["ubuntu", "Ubuntu", 0xF31B],
         ["nixos", "NixOS", 0xF313], ["cachyos", "CachyOS", 0xF385], ["endeavouros", "Endeavour", 0xF322], ["manjaro", "Manjaro", 0xF312],
         ["linuxmint", "Mint", 0xF30E], ["opensuse", "openSUSE", 0xF314], ["void", "Void", 0xF32E], ["alpine", "Alpine", 0xF300],
@@ -43,300 +78,528 @@ Item {
         ["elementary", "elementary", 0xF309], ["zorin", "Zorin", 0xF32F], ["nobara", "Nobara", 0xF380], ["artix", "Artix", 0xF31F],
         ["slackware", "Slackware", 0xF318], ["mageia", "Mageia", 0xF310], ["rocky", "Rocky", 0xF32B]
     ]
-    readonly property string logoGlyph: {
-        const k = page.v("logo", "auto")
-        for (let i = 0; i < logos.length; i++) if (logos[i][0] === k && logos[i][2] > 0) return String.fromCodePoint(logos[i][2])
-        return page.ctl && page.ctl.osGlyph ? page.ctl.osGlyph() : "\uf17c"
-    }
-    readonly property var lay: qb.layout ? qb.layout : ({ left: [], center: [], right: [] })
 
-    Flickable {
-        id: flick
-        anchors.fill: parent
-        anchors.margins: 24
-        anchors.topMargin: 6
-        contentWidth: width
-        contentHeight: col.implicitHeight + 24
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        Behavior on contentY {
-            enabled: !flick.dragging && !flick.flicking && !flickWheel.active
-            NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+    // ---------- the workspaces of a style, drawn small (u: the bar's height in the picture) ----------
+    // V6.80: they move as on the bar: one marker slides (its front edge first), dots and number pills stretch,
+    // numbers, letters and Pac-Man are the bar's own files
+    component WsMini: Item {
+        id: wm
+        property string st: "dots"
+        property real u: 20
+        property int act: page.tick
+        property color acc: M3.primary
+        property color ink: M3.ink
+        readonly property bool numbered: st === "bubbles" || st === "numpills"
+        readonly property bool stretchy: st === "dots" || st === "numpills"
+        readonly property bool slide: !stretchy && !special
+        readonly property real cw: u * (st === "lines" ? 0.42 : (st === "bubbles" ? 1.04 : 0.86))
+        readonly property real sp: st === "dots" ? u * 0.28 : (st === "numpills" ? u * 0.08 : 0)
+        width: special ? (own.item ? own.item.width : u * 4) : wr.width; height: u
+        // the marker (lines, squares, rings, bubbles, letters, numbers)
+        readonly property real mw: st === "lines" ? u * 0.16 : (st === "squares" || st === "rings" ? u * 0.6 : u * 0.88)
+        readonly property real mh: st === "lines" ? u * 0.95 : (st === "squares" || st === "rings" ? u * 0.6 : u * 0.88)
+        property real lx: 0
+        property real rx: 0
+        property bool placed: false
+        readonly property real tl: act * cw + (cw - mw) / 2
+        function place() {
+            if (!placed) { lx = tl; rx = tl + mw; placed = true; return }
+            const right = tl > lx
+            aL.stop(); aR.stop()
+            aL.to = tl; aR.to = tl + mw
+            aL.duration = right ? page.dur * 1.35 : page.dur; aR.duration = right ? page.dur : page.dur * 1.35
+            aL.easing.type = right ? Easing.OutCubic : page.ease; aR.easing.type = right ? page.ease : Easing.OutCubic
+            aL.start(); aR.start()
         }
-        WheelScroll { id: flickWheel; flick: flick }
-
-        Column {
-            id: col
-            width: flick.width
-            spacing: 10
-
-            // ---------- live preview ----------
-            Rectangle {
-                id: prev
-                visible: Prefs.previews
-                width: parent.width
-                height: 128
-                radius: M3.sq ? 0 : (M3.rL)
-                clip: true
-                border.width: 0
-                border.color: M3.outlineVariant
-                gradient: Gradient {
-                    GradientStop { position: 0; color: M3.stageTop }
-                    GradientStop { position: 1; color: M3.stageBottom }
-                }
-                readonly property string sty: { const x = page.v("style", "dynamic"); return x === "google" || x === "frame" || x === "floating" ? "dynamic" : x }
-                readonly property bool atTop: page.v("position", "top") === "top"
-                readonly property real alpha: page.v("opacity", 0.72)
-                readonly property real h: 30 + (page.v("height", 38) - 38) * 0.5
-                readonly property color pill: Qt.rgba(0.05, 0.05, 0.05, Math.min(1, alpha + 0.12))
-
-                Rectangle { x: 60; y: prev.atTop ? 60 : 18; width: prev.width - 120; height: 50; radius: M3.sq ? 0 : (10); color: Qt.rgba(1, 1, 1, 0.05) }
-
-                // a zone: chips in a row, with or without a pill behind
-                component PZone: Rectangle {
-                    id: pz
-                    property var mods: []
-                    property bool soft: false
-                    visible: mods.length > 0
-                    height: prev.h
-                    implicitWidth: pr.width + (soft ? 18 : 0)
-                    width: implicitWidth
-                    radius: M3.sq ? 0 : (height / 2)
-                    color: soft ? prev.pill : "transparent"
-                    border.width: soft ? 1 : 0
-                    border.color: Qt.rgba(1, 1, 1, 0.1)
-                    Row {
-                        id: pr
-                        anchors.centerIn: parent
-                        spacing: prev.sty === "pills" ? 6 : 10
-                        Repeater {
-                            model: pz.mods
-                            delegate: Rectangle {
-                                readonly property bool pl: prev.sty === "pills"
-                                height: prev.h; width: pg.implicitWidth + (pl ? 18 : 0); radius: M3.sq ? 0 : (height / 2)
-                                color: pl ? prev.pill : "transparent"
-                                border.width: pl ? 1 : 0; border.color: Qt.rgba(1, 1, 1, 0.1)
-                                T { id: pg; anchors.centerIn: parent; kind: modelData === "clock" || modelData === "battery" || modelData === "workspaces" ? "" : "icon"
-                                    text: modelData === "workspaces" ? page.wsText : modelData === "launcher" ? page.logoGlyph : (page.glyph[modelData] !== undefined ? page.glyph[modelData] : "•")
-                                    font.pixelSize: 12; color: "#e8e8ec" }
-                            }
-                        }
-                    }
-                }
-
-                Item {
-                    id: pbar
-                    readonly property bool flat: prev.sty === "flat"
-                    x: flat ? 0 : 12; width: parent.width - (flat ? 0 : 24)
-                    height: prev.h
-                    y: prev.atTop ? (flat ? 0 : 10) : parent.height - height - (flat ? 0 : 10)
-                    Behavior on y { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+        onTlChanged: place()
+        Component.onCompleted: place()
+        NumberAnimation { id: aL; target: wm; property: "lx"; easing.overshoot: 1.6 }
+        NumberAnimation { id: aR; target: wm; property: "rx"; easing.overshoot: 1.6 }
+        Rectangle {
+            visible: wm.slide
+            readonly property real k: Math.max(0, Math.min(1, (wm.rx - wm.lx - wm.mw) / wm.cw))
+            x: wm.lx; width: Math.max(1, wm.rx - wm.lx); height: wm.mh * (1 - 0.22 * k)
+            anchors.verticalCenter: parent.verticalCenter
+            radius: M3.sq ? 0 : (wm.st === "squares" ? height * 0.28 : Math.min(width, height) / 2)
+            color: wm.acc
+        }
+        Row {
+            id: wr
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: wm.sp
+            visible: !wm.special
+            Repeater {
+                model: wm.special ? 0 : 4
+                delegate: Item {
+                    id: cl
+                    readonly property bool on: index === wm.act
+                    readonly property bool busy: index === 2 || index === 0
+                    readonly property real s: wm.u
+                    width: wm.st === "dots" ? (on ? s * 1.5 : s * 0.42) : (wm.st === "numpills" ? (on ? s * 1.4 : s * 0.9) : wm.cw)
+                    height: s
+                    Behavior on width { NumberAnimation { duration: page.dur; easing.type: page.ease; easing.overshoot: 1.4 } }
                     Rectangle {
-                        anchors.fill: parent
-                        visible: prev.sty === "flat" || prev.sty === "island"
-                        radius: M3.sq ? 0 : (prev.sty === "island" ? height / 2 : 0)
-                        color: prev.pill
-                        border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.1)
+                        anchors.centerIn: parent
+                                                opacity: cl.on && wm.slide ? 0 : 1
+                        width: wm.stretchy ? parent.width : (wm.st === "lines" ? cl.s * 0.16 : (wm.st === "bubbles" ? cl.s * 0.88 : cl.s * 0.5))
+                        height: wm.st === "dots" ? (cl.on ? cl.s * 0.62 : cl.s * 0.42) : (wm.st === "lines" ? (cl.busy ? cl.s * 0.7 : cl.s * 0.5)
+                              : (wm.st === "bubbles" || wm.st === "numpills" ? cl.s * 0.88 : width))
+                        radius: M3.sq ? 0 : (wm.st === "squares" ? width * 0.28 : Math.min(width, height) / 2)
+                        color: cl.on && wm.stretchy ? wm.acc
+                             : (wm.st === "rings" ? "transparent" : (wm.st === "squares" ? (cl.busy ? Qt.rgba(wm.ink.r, wm.ink.g, wm.ink.b, 0.55) : "transparent")
+                             : (wm.st === "bubbles" || wm.st === "numpills" ? Qt.rgba(wm.ink.r, wm.ink.g, wm.ink.b, cl.busy ? 0.16 : (wm.st === "bubbles" ? 0.06 : 0))
+                             : Qt.rgba(wm.ink.r, wm.ink.g, wm.ink.b, cl.busy ? 0.6 : 0.25))))
+                        border.width: wm.st === "rings" ? (cl.busy ? cl.s * 0.14 : cl.s * 0.07) : (wm.st === "squares" && !cl.busy ? cl.s * 0.07 : 0)
+                        border.color: Qt.rgba(wm.ink.r, wm.ink.g, wm.ink.b, cl.busy ? 0.6 : 0.3)
+                        Behavior on height { NumberAnimation { duration: page.dur; easing.type: page.ease } }
+                        Behavior on opacity { NumberAnimation { duration: page.dur * 0.6 } }
+                        Behavior on color { ColorAnimation { duration: 200 } }
                     }
-                    readonly property real edge: prev.sty === "island" ? 14 : (prev.sty === "flat" ? 12 : 0)
-                    // edge: each part hangs from the screen edge (the left and right parts reach the sides)
+                    Text {
+                        anchors.centerIn: parent
+                        visible: wm.numbered
+                        text: String(index + 1)
+                        font.family: Fonts.main; font.pixelSize: Math.max(6, cl.s * 0.5); font.weight: cl.on ? Font.Bold : Font.Medium
+                        color: cl.on ? M3.inkPrimary : Qt.rgba(wm.ink.r, wm.ink.g, wm.ink.b, cl.busy ? 0.9 : 0.45)
+                        Behavior on color { ColorAnimation { duration: page.dur } }
+                    }
+                }
+            }
+        }
+        // V8.30: numbers, letters and Pac-Man: the bar's own files
+        readonly property bool special: st === "numbers" || st === "letters" || st === "pacman"
+        Component { id: cNum; WsNumbers { n: 4; act: wm.act; occ: [true, false, true, true]; u: wm.u; acc: wm.acc; ink: M3.inkPrimary; fg: wm.ink; dim: Qt.rgba(wm.ink.r, wm.ink.g, wm.ink.b, 0.6); cont: M3.surfaceHighest; sq: M3.sq; shape: Prefs.accentShape; family: Fonts.main; dur: page.dur; ease: page.ease } }
+        Component { id: cLet; WsLetters { n: 4; act: wm.act; occ: [true, false, true, true]; u: wm.u; acc: wm.acc; ink: M3.inkPrimary; fg: wm.ink; dim: Qt.rgba(wm.ink.r, wm.ink.g, wm.ink.b, 0.6); cont: M3.surfaceHighest; sq: M3.sq; family: Fonts.main; dur: page.dur; ease: page.ease } }
+        Component { id: cPac; WsPac { n: 4; act: wm.act; occ: [true, false, true, true]; u: wm.u; acc: wm.acc; ink: M3.inkPrimary; fg: wm.ink; dim: Qt.rgba(wm.ink.r, wm.ink.g, wm.ink.b, 0.6); sq: M3.sq; dur: page.dur; ease: page.ease } }
+        Loader { id: own; active: wm.special; sourceComponent: wm.st === "numbers" ? cNum : (wm.st === "letters" ? cLet : cPac) }
+    }
+
+    // the three parts of a little bar (the modules): islands, notch and the tonal styles draw a pill behind each
+    component Part: Rectangle {
+        property var ms
+        property real aw: 100
+        property real px: 0
+        property real pw: 10
+        x: px; width: pw
+        height: ms.tonal || ms.st === "islands" || ms.st === "notch" ? ms.u * (ms.st === "islands" || ms.st === "notch" ? 1 : 0.76) : ms.u
+        anchors.verticalCenter: parent.verticalCenter
+        radius: M3.sq ? 0 : height / 2
+        readonly property bool own: ms.st === "islands" || (ms.st === "notch" && !page.notchAll && (px < aw * 0.3 || px > aw * 0.65))
+        color: own ? ms.barC : (ms.tonal ? ms.pillC : "transparent")
+        border.width: own ? 1 : 0; border.color: Qt.rgba(1, 1, 1, 0.1)
+    }
+
+    // ---------- the bar of a style, on a small picture of the screen ----------
+    component Mini: Rectangle {
+        id: ms
+        property string st: "dynamic"
+        property string ws: page.wst
+        readonly property real u: Math.max(8, height * 0.1)      // the bar's height in the picture
+        readonly property bool flow: st === "flow"
+        readonly property real g: st === "flat" || flow ? 0 : u * 0.28
+        readonly property bool tonal: st === "dynamic" || st === "floating"
+        readonly property color barC: flow ? M3.surface : tonal ? Qt.darker(M3.surface, 1.3) : Qt.rgba(0.1, 0.1, 0.11, 0.94)
+        readonly property color pillC: tonal ? M3.surfaceHigh : Qt.rgba(0.08, 0.08, 0.09, 0.85)
+        radius: M3.sq ? 0 : 4
+        color: M3.surfaceLowest
+        clip: true
+        Image {
+            anchors.fill: parent
+            source: page.wall ? "file://" + page.wall : ""
+            fillMode: Image.PreserveAspectCrop
+            sourceSize.width: 480
+            asynchronous: true
+            opacity: 0.9
+        }
+        Rectangle { anchors.fill: parent; visible: !page.wall
+            gradient: Gradient { GradientStop { position: 0; color: M3.stageTop } GradientStop { position: 1; color: M3.stageBottom } } }
+        // a window
+        Rectangle {
+            x: ms.width * 0.12; y: ms.u + ms.g * 2 + ms.height * 0.1
+            width: ms.width * 0.55; height: ms.height - y - ms.height * 0.12
+            radius: M3.sq ? 0 : ms.u * 0.4
+            color: Qt.rgba(M3.surfaceC.r, M3.surfaceC.g, M3.surfaceC.b, 0.92)
+            border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.06)
+            Column { x: parent.width * 0.08; y: parent.height * 0.14; spacing: ms.u * 0.22
+                Rectangle { width: ms.width * 0.22; height: ms.u * 0.22; radius: height / 2; color: Qt.rgba(1, 1, 1, 0.3) }
+                Rectangle { width: ms.width * 0.32; height: ms.u * 0.16; radius: height / 2; color: Qt.rgba(1, 1, 1, 0.14) }
+                Rectangle { width: ms.width * 0.26; height: ms.u * 0.16; radius: height / 2; color: Qt.rgba(1, 1, 1, 0.14) } }
+        }
+        // frame: the three other sides and the round inner corners
+        // the bar itself
+        Item {
+            id: barArea
+            x: ms.g; y: ms.g; width: ms.width - 2 * ms.g; height: ms.u
+            readonly property real p: ms.u * 0.16                       // padding inside a pill
+            // one background: flat, island, frame, floating
+            Rectangle {
+                anchors.fill: parent
+                visible: ms.st === "flat" || ms.flow || ms.st === "floating"
+                radius: M3.sq ? 0 : (ms.st === "floating" ? ms.u * 0.45 : 0)
+                color: ms.barC
+                border.width: ms.st === "floating" ? 1 : 0; border.color: Qt.rgba(1, 1, 1, 0.12)
+            }
+            // flow: round corners under its ends, and a card that pours out of it
+            Ear { visible: ms.flow; r: ms.u * 0.55; fill: ms.barC; x: 0; y: ms.u }
+            Ear { visible: ms.flow; r: ms.u * 0.55; fill: ms.barC; turn: 1; x: parent.width - r; y: ms.u }
+            Rectangle {
+                id: drop
+                visible: ms.flow
+                property real k: page.tick % 2 === 0 ? 1 : 0
+                Behavior on k { NumberAnimation { duration: 620; easing.type: Easing.OutBack; easing.overshoot: 0.8 } }
+                width: ms.width * (0.1 + 0.18 * k); height: ms.height * 0.34 * k; x: (parent.width - width) / 2; y: ms.u - 0.5
+                color: ms.barC; bottomLeftRadius: M3.sq ? 0 : ms.u * 0.6; bottomRightRadius: bottomLeftRadius
+                Ear { r: ms.u * 0.5 * drop.k; fill: ms.barC; turn: 1; x: -r; y: 0 }
+                Ear { r: ms.u * 0.5 * drop.k; fill: ms.barC; x: parent.width; y: 0 }
+                Rectangle { opacity: drop.k; x: parent.width * 0.1; y: ms.u * 0.5; width: parent.width * 0.5; height: ms.u * 0.5; radius: height / 2; color: M3.primary }
+                Grid { opacity: drop.k; x: parent.width * 0.1; y: ms.u * 1.4; columns: 5; spacing: ms.u * 0.22; Repeater { model: 10; Rectangle { width: ms.u * 0.2; height: width; radius: width / 2; color: Qt.rgba(1, 1, 1, 0.4) } } }
+            }
+            // notch / edge: the parts hanging from the edge
+            Rectangle {
+                visible: ms.st === "notch"
+                readonly property bool wide: ms.st === "notch" && page.notchAll
+                x: parent.width * (wide ? 0.06 : 0.32); y: -ms.g; width: parent.width * (wide ? 0.88 : 0.36); height: ms.u + ms.g
+                radius: M3.sq ? 0 : ms.u * 0.42; color: ms.barC
+                Rectangle { anchors.top: parent.top; width: parent.width; height: parent.radius; color: parent.color }
+            }
+            Part { ms: ms; aw: barArea.width; id: pl; px: ms.st === "flat" || ms.flow || ms.tonal ? barArea.p : 0; pw: wsL.width + ms.u * 1.15 + barArea.p * 2 }
+            Part { ms: ms; aw: barArea.width; id: pc; px: (barArea.width - pw) / 2; pw: barArea.width * 0.2 }
+            Part { ms: ms; aw: barArea.width; id: pr; px: barArea.width - pw - (ms.tonal || ms.flow || ms.st === "flat" ? barArea.p : 0); pw: ms.u * 2.4 }
+            // pills: a pill for every module
+            Repeater {
+                model: ms.st === "pills" ? [[pl.px, ms.u * 0.9], [pl.px + ms.u * 1.0, wsL.width + barArea.p * 2], [pc.px, pc.pw], [pr.px, ms.u * 0.9], [pr.px + ms.u, pr.pw - ms.u]] : []
+                delegate: Rectangle { x: modelData[0]; width: modelData[1]; height: ms.u; radius: M3.sq ? 0 : height / 2; color: ms.barC; border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.1) }
+            }
+            // what sits on the parts: the launcher, the workspaces, the clock, three icons
+            Rectangle { x: pl.px + barArea.p + (ms.st === "pills" ? ms.u * 0.12 : 0); anchors.verticalCenter: parent.verticalCenter
+                width: ms.u * 0.56; height: width; radius: M3.sq ? 0 : width / 2; color: ms.tonal || ms.flow ? M3.primary : M3.ink }
+            WsMini { id: wsL; x: pl.px + barArea.p + ms.u * 0.85 + (ms.st === "pills" ? ms.u * 0.3 : 0); anchors.verticalCenter: parent.verticalCenter
+                st: ms.ws; u: ms.u * 0.6; ink: M3.ink; acc: ms.tonal || ms.flow ? M3.primary : M3.ink }
+            Rectangle { anchors.centerIn: pc; width: pc.width * 0.55; height: ms.u * 0.26; radius: height / 2; color: Qt.rgba(1, 1, 1, 0.7) }
+            Row { x: pr.px + (pr.pw - width) / 2; anchors.verticalCenter: parent.verticalCenter; spacing: ms.u * 0.22
+                Repeater { model: 3; Rectangle { width: ms.u * 0.3; height: width; radius: M3.sq ? 0 : width / 2; color: Qt.rgba(1, 1, 1, 0.65) } } }
+        }
+        // floating and island: a soft shadow under the card
+        Rectangle { visible: ms.st === "floating"; z: -0.5; x: barArea.x; y: barArea.y + ms.u * 0.12; width: barArea.width; height: barArea.height
+            radius: M3.sq ? 0 : ms.u * 0.45; color: Qt.rgba(0, 0, 0, 0.35) }
+    }
+
+    function goTo(it) {
+        const y = it.mapToItem(ps.column, 0, 0).y
+        ps.body.contentY = Math.max(0, Math.min(y - 4, ps.body.contentHeight - ps.body.height))
+    }
+    PageScroll {
+        id: ps
+        anchors.fill: parent
+
+        // ---------- the hero: your bar as it looks now ----------
+        Rectangle {
+            width: parent.width; height: 300
+            radius: M3.sq ? 0 : M3.rL
+            gradient: Gradient { GradientStop { position: 0; color: M3.stageTop } GradientStop { position: 1; color: M3.stageBottom } }
+            Mini {
+                id: hero
+                x: 24; anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(parent.width * 0.58, 470); height: width * 0.56
+                st: page.sty
+                SequentialAnimation on opacity { id: heroPop; running: false; NumberAnimation { to: 0.4; duration: 90 } NumberAnimation { to: 1; duration: 320; easing.type: Easing.OutCubic } }
+            }
+            Connections { target: page; function onStyChanged() { heroPop.restart() } }
+            Column {
+                anchors.left: hero.right; anchors.leftMargin: 28; anchors.right: parent.right; anchors.rightMargin: 24
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+                T { text: I18n.t("Your bar"); font.pixelSize: 13; color: M3.primary; font.weight: Font.DemiBold }
+                T { text: I18n.t(page.styleOf(page.sty).n); font.pixelSize: 34; font.weight: Font.Bold }
+                T { width: parent.width; wrapMode: Text.WordWrap; text: I18n.t(page.styleOf(page.sty).d); font.pixelSize: 14; color: M3.inkDim }
+                Item { width: 1; height: 8 }
+                // straight to a part of this page
+                Flow {
+                    width: parent.width; spacing: 8
                     Repeater {
-                        model: prev.sty === "edge" ? [pl0, pc0, pr0] : []
+                        model: [{ s: "style", n: I18n.t("Bar style"), at: secStyle }, { s: "view_column", n: I18n.t("Modules"), at: secMods }, { s: "view_week", n: I18n.t("Workspaces"), at: secWs },
+                                { s: "battery_full", n: I18n.t("Battery"), at: secBatt }, { s: "tune", n: I18n.t("Size and behavior"), at: secSize }, { s: "apps", n: I18n.t("Launcher icon"), at: secLogo }]
                         delegate: Rectangle {
+                            id: jp
                             required property var modelData
-                            required property int index
-                            visible: modelData.visible
-                            x: index === 0 ? -12 : modelData.x - 8
-                            width: index === 0 ? modelData.x + modelData.width + 20 : (index === 2 ? pbar.width - modelData.x + 20 : modelData.width + 16)
-                            y: prev.atTop ? -10 : -4; height: prev.h + 14
-                            radius: M3.sq ? 0 : (12)
-                            color: Qt.darker(prev.pill, 1.4)
+                            width: jr.implicitWidth + 26; height: 34; radius: M3.sq ? 0 : (jm.pressed ? 10 : 17)
+                            color: jm.containsMouse ? M3.surfaceHighest : M3.secondaryContainer
+                            Behavior on color { ColorAnimation { duration: 120 } }
+                            Behavior on radius { NumberAnimation { duration: 160 } }
+                            Row { id: jr; anchors.centerIn: parent; spacing: 7
+                                Icon { anchors.verticalCenter: parent.verticalCenter; name: jp.modelData.s; glyph: ""; size: 15; color: M3.inkSecondaryC }
+                                T { anchors.verticalCenter: parent.verticalCenter; text: jp.modelData.n; font.pixelSize: 13; font.weight: Font.Medium; color: M3.inkSecondaryC } }
+                            MouseArea { id: jm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.goTo(jp.modelData.at) }
                         }
                     }
-                    PZone { id: pl0; x: pbar.edge; mods: page.lay.left || []; soft: prev.sty === "islands" || prev.sty === "notch" || prev.sty === "dynamic" || prev.sty === "edge" }
-                    // notch: the middle grows out of the screen edge
-                    PZone { id: pc0; x: (pbar.width - width) / 2; mods: page.lay.center || []; soft: prev.sty === "islands" || prev.sty === "notch" || prev.sty === "dynamic" || prev.sty === "edge"
-                        readonly property bool notch: prev.sty === "notch"
-                        y: notch ? (prev.atTop ? -10 : 0) : 0
-                        height: notch ? prev.h + 10 : prev.h
-                        width: implicitWidth + (notch ? 30 : 0)
-                        radius: M3.sq ? 0 : (notch ? 14 : height / 2) }
-                    PZone { id: pr0; x: pbar.width - width - pbar.edge; mods: page.lay.right || []; soft: prev.sty === "islands" || prev.sty === "notch" || prev.sty === "dynamic" || prev.sty === "edge" }
                 }
-                T { text: I18n.t("Preview"); font.pixelSize: 10; color: M3.inkDim; anchors.right: parent.right; anchors.rightMargin: 12; anchors.bottom: parent.bottom; anchors.bottomMargin: 8 }
             }
+        }
 
-            // ---------- bar layout shortcut ----------
-            Rectangle {
-                width: parent.width; height: 62; radius: M3.sq ? 0 : (14)
-                color: blMouse.containsMouse ? M3.surfaceHigh : M3.surfaceHigh
-                border.width: 1; border.color: M3.outlineVariant
-                Behavior on color { ColorAnimation { duration: 120 } }
-                Column {
-                    anchors.left: parent.left; anchors.leftMargin: 18; anchors.verticalCenter: parent.verticalCenter; spacing: 3
-                    T { text: I18n.t("Bar layout"); font.pixelSize: 14; font.bold: true }
-                    T { kind: "reading"; text: I18n.t("Drag modules around: left, center, right, order"); color: M3.inkDim; font.pixelSize: 12 }
+        // ---------- the styles ----------
+        SectionTitle { id: secStyle; text: I18n.t("Bar style"); sub: I18n.t("Your wallpaper, a window and the bar on it: click one to put it on.") }
+        Flow {
+            id: grid
+            width: parent.width
+            spacing: 12
+            readonly property int cols: width > 900 ? 3 : 2
+            Repeater {
+                model: page.styles
+                delegate: Rectangle {
+                    id: sc
+                    required property var modelData
+                    readonly property bool on: page.sty === modelData.k
+                    width: Math.floor((grid.width - (grid.cols - 1) * grid.spacing) / grid.cols); height: (width - 20) * 0.5 + 76
+                    radius: M3.sq ? 0 : M3.rL
+                    color: on ? M3.secondaryContainer : (scM.containsMouse ? M3.surfaceHigh : M3.surfaceC)
+                    border.width: on ? 2 : 0; border.color: M3.primary
+                    Behavior on color { ColorAnimation { duration: 160 } }
+                    transform: Translate { y: scM.containsMouse && !scM.pressed ? -3 : 0; Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } } }
+                    scale: scM.pressed ? 0.97 : 1
+                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    Mini { x: 10; y: 10; width: parent.width - 20; height: (parent.width - 20) * 0.5; st: sc.modelData.k }
+                    Column {
+                        x: 16; anchors.bottom: parent.bottom; anchors.bottomMargin: 12; spacing: 2
+                        width: parent.width - 60
+                        T { text: I18n.t(sc.modelData.n); font.pixelSize: 15; font.weight: Font.DemiBold; color: sc.on ? M3.inkSecondaryC : M3.ink }
+                        T { width: parent.width; elide: Text.ElideRight; text: I18n.t(sc.modelData.d); font.pixelSize: 12; color: M3.inkDim }
+                    }
+                    // the check of the one on
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 14; anchors.bottom: parent.bottom; anchors.bottomMargin: 18
+                        width: 26; height: 26; radius: M3.sq ? 0 : 13; color: M3.primary
+                        scale: sc.on ? 1 : 0; opacity: sc.on ? 1 : 0
+                        Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutBack; easing.overshoot: 2 } }
+                        Behavior on opacity { NumberAnimation { duration: 160 } }
+                        Icon { anchors.centerIn: parent; name: "check"; glyph: ""; size: 16; color: M3.inkPrimary }
+                    }
+                    MouseArea { id: scM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: if (!sc.on) page.setv("style", sc.modelData.k, I18n.t("The bar is %1 now", I18n.t(sc.modelData.n))) }
                 }
-                T { kind: "icon"; anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter; text: ""; color: M3.inkDim }
-                MouseArea { id: blMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.ctl.page = 3 }
             }
+        }
+        ToggleRow {
+            visible: page.sty === "notch"
+            label: I18n.t("Everything in the notch")
+            desc: I18n.t("Off: the notch holds the middle, the left and right modules are pills of their own. On: one wide notch with every module")
+            dflt: false; checked: page.v("notch_all", false) === true
+            onToggled: function(x) { page.setv("notch_all", x ? "on" : "off") }
+        }
 
-            SectionTitle { text: I18n.t("Style") }
-            // V6.80: the style is picked on Bar styles (with pictures): the old row of buttons here is gone
-            Rectangle {
-                width: parent.width; height: 62; radius: M3.sq ? 0 : (14)
-                color: bsm.containsMouse ? M3.surfaceHigh : M3.surfaceC
-                Behavior on color { ColorAnimation { duration: 120 } }
-                Column {
-                    anchors.left: parent.left; anchors.leftMargin: 18; anchors.verticalCenter: parent.verticalCenter; spacing: 3
-                    T { text: I18n.t("Bar styles"); font.pixelSize: 14; font.bold: true }
-                    T { kind: "reading"; text: I18n.t("The look of the bar and the workspaces, how they move, and what is on the bar"); color: M3.inkDim; font.pixelSize: 12 }
-                }
-                T { kind: "icon"; anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter; text: ""; color: M3.inkDim }
-                MouseArea { id: bsm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.ctl.page = 45 }
-            }
-            // the island has a page of its own now
-            Rectangle {
-                width: parent.width; height: 62; radius: M3.sq ? 0 : (14)
-                color: ilm.containsMouse ? M3.surfaceHigh : M3.surfaceC
-                Behavior on color { ColorAnimation { duration: 120 } }
-                Column {
-                    anchors.left: parent.left; anchors.leftMargin: 18; anchors.verticalCenter: parent.verticalCenter; spacing: 3
-                    T { text: I18n.t("Dynamic island"); font.pixelSize: 14; font.bold: true }
-                    T { kind: "reading"; text: I18n.t("What the island in the bar shows and grows into"); color: M3.inkDim; font.pixelSize: 12 }
-                }
-                T { kind: "icon"; anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter; text: ""; color: M3.inkDim }
-                MouseArea { id: ilm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.ctl.page = 6 }
-            }
-            ToggleRow {
-                visible: ["blackhole", "moon"].indexOf(page.v("logo", "auto")) >= 0
-                label: I18n.t("The logo moves all the time")
-                desc: I18n.t("Off: the black hole and the moon move while the pointer is on them. On, the bar is drawn again every frame of the screen")
-                dflt: false; checked: page.v("logo_move", false) === true
-                onToggled: function(x) { page.setv("logo_move", x ? "on" : "off") }
-            }
-            ToggleRow {
-                visible: page.v("style", "dynamic") === "edge"
-                label: I18n.t("Frame along the edge")
-                desc: I18n.t("Edge style: the dark parts that join the bar to the screen edge. Off: only the pills stay")
-                dflt: true; checked: page.v("edge_frame", true) !== false
-                onToggled: function(x) { page.setv("edge_frame", x ? "on" : "off") }
-            }
-            ToggleRow {
-                label: I18n.t("Auto-hide")
-                desc: I18n.t("The bar slides away and windows get the space; point at the screen edge to bring it back")
-                dflt: false; checked: page.v("autohide", false) === true
-                onToggled: function(x) { page.setv("autohide", x ? "on" : "off") }
-            }
-            ToggleRow {
-                label: I18n.t("Shadow")
-                desc: I18n.t("A soft shadow under the bar so it floats above the wallpaper")
-                dflt: true; checked: page.v("shadow", true) !== false
-                onToggled: function(x) { page.setv("shadow", x ? "on" : "off") }
-            }
-            SegRow {
-                label: I18n.t("App icon by the title")
-                desc: I18n.t("The icon of the window's app, next to its title (the Window title module)")
-                options: [ { label: I18n.t("Left"), value: "left" }, { label: I18n.t("Right"), value: "right" }, { label: I18n.t("Off"), value: "off" } ]
-                dflt: "right"; current: page.v("title_icon", "right")
-                onChosen: function(x) { page.setv("title_icon", x) }
-            }
-            SegRow {
-                label: I18n.t("Position")
-                desc: I18n.t("Which edge of the screen. Left and right: a standing bar (the window title and the island's cards stay with the top bar)")
-                options: [ { label: I18n.t("Top"), value: "top" }, { label: I18n.t("Bottom"), value: "bottom" }, { label: I18n.t("Left"), value: "left" }, { label: I18n.t("Right"), value: "right" } ]
-                dflt: "top"; current: page.v("position", "top")
-                onChosen: function(x) { page.setv("position", x) }
-            }
-            SegRow {
-                label: I18n.t("Size")
-                desc: I18n.t("How tall the bar is")
-                options: [ { label: I18n.t("Compact"), value: "32" }, { label: I18n.t("Normal"), value: "38" }, { label: I18n.t("Large"), value: "46" } ]
-                current: String(page.v("height", 38))
-                onChosen: function(x) { page.setv("height", x) }
-            }
-            SliderRow {
-                label: I18n.t("Tray icon size")
-                desc: I18n.t("How big the app icons in the tray are")
-                from: 12; to: 28; step: 1; decimals: 0
-                dflt: 18; value: page.v("tray_size", 18)
-                onCommitted: function(x) { page.setv("tray_size", Math.round(x)) }
-            }
-            SliderRow {
-                label: I18n.t("Transparency")
-                desc: I18n.t("Lower is more see-through. Blur sits behind it when blur is on")
-                from: 0.3; to: 1; step: 0.02; decimals: 2
-                dflt: 0.72; value: page.v("opacity", 0.72)
-                onCommitted: function(x) { page.setv("opacity", x.toFixed(2)) }
-            }
+        // ---------- what sits where ----------
+        BarModules { id: secMods; width: parent.width; ctl: page.ctl; scroller: ps.body }
 
-            // ---------- launcher icon ----------
-            SectionTitle { text: I18n.t("Launcher icon") }
-            T { kind: "reading"; text: I18n.t("The button that opens the launcher. Auto picks the logo of the system you run."); color: M3.inkDim; font.pixelSize: 12 }
+        // ---------- the workspaces ----------
+        SectionTitle { id: secWs; text: I18n.t("Workspaces"); sub: I18n.t("How the workspaces look on the bar. They move here as they do there.") }
+        Flow {
+            id: wgrid
+            width: parent.width
+            spacing: 10
+            readonly property int cols: width > 900 ? 5 : 3
+            Repeater {
+                model: page.wsStyles
+                delegate: Rectangle {
+                    id: wc
+                    required property var modelData
+                    readonly property bool on: page.wst === modelData.k
+                    width: Math.floor((wgrid.width - (wgrid.cols - 1) * wgrid.spacing) / wgrid.cols); height: 104
+                    radius: M3.sq ? 0 : M3.rM
+                    color: on ? M3.secondaryContainer : (wcM.containsMouse ? M3.surfaceHigh : M3.surfaceC)
+                    border.width: on ? 2 : 0; border.color: M3.primary
+                    Behavior on color { ColorAnimation { duration: 160 } }
+                    scale: wcM.pressed ? 0.95 : 1
+                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    // a little bar with the workspaces on it
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter; y: 16
+                        width: Math.min(parent.width - 24, wsl.width + 28); height: 38; radius: M3.sq ? 0 : 19
+                        color: Qt.darker(M3.surface, 1.25)
+                        WsMini { id: wsl; anchors.centerIn: parent; st: wc.modelData.k; u: 22; act: (page.tick + wc.index) % 4 }
+                    }
+                    T { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 12
+                        text: I18n.t(wc.modelData.n); font.pixelSize: 13; font.weight: wc.on ? Font.DemiBold : Font.Normal
+                        color: wc.on ? M3.inkSecondaryC : M3.ink }
+                    required property int index
+                    MouseArea { id: wcM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: if (!wc.on) page.setv("ws_style", wc.modelData.k) }
+                }
+            }
+        }
+        SegRow {
+            label: I18n.t("Animation"); desc: I18n.t("How the workspaces move when you switch")
+            options: [ { label: I18n.t("Bouncy"), value: "bouncy" }, { label: I18n.t("Smooth"), value: "smooth" }, { label: I18n.t("Snappy"), value: "snappy" } ]
+            dflt: "bouncy"; current: page.anim
+            onChosen: function(x) { page.setv("ws_anim", x) }
+        }
+        SegRow {
+            label: I18n.t("How many")
+            desc: I18n.t("How many are always shown (more appear when you use them)")
+            options: [ { label: "4", value: "4" }, { label: "5", value: "5" }, { label: "6", value: "6" }, { label: "8", value: "8" } ]
+            dflt: "5"; current: String(page.v("workspaces", 5))
+            onChosen: function(x) { page.setv("workspaces", Number(x)) }
+        }
+
+        // ---------- size and behavior ----------
+        // ---------- the battery ----------
+        SectionTitle { id: secBatt; text: I18n.t("Battery"); sub: page.laptop ? I18n.t("How the battery looks on the bar and in the dock. A click on it opens its menu: power modes, brightness and more.") : I18n.t("How the battery looks on the bar. This computer has none, so it shows on laptops only.") }
+        Grid {
+            id: bg
+            width: parent.width
+            columns: width > 900 ? 4 : 3
+            spacing: 10
+            Repeater {
+                model: [{ k: "pixel", n: "Number inside" }, { k: "capsule", n: "Capsule" }, { k: "ring", n: "Ring" }, { k: "upright", n: "Upright" },
+                        { k: "outline", n: "Outline" }, { k: "segments", n: "Segments" }, { k: "number", n: "Number only" }]
+                delegate: Rectangle {
+                    id: bt
+                    required property var modelData
+                    readonly property bool on: page.v("batt_style", "pixel") === modelData.k
+                    width: (bg.width - (bg.columns - 1) * 10) / bg.columns; height: 116
+                    radius: M3.sq ? 0 : (btm.pressed ? M3.rM : M3.rL)
+                    color: on ? M3.secondaryContainer : (btm.containsMouse ? M3.surfaceHigh : M3.surfaceC)
+                    border.width: on ? 2 : 0; border.color: M3.primary
+                    Behavior on color { ColorAnimation { duration: 160 } }
+                    Behavior on radius { NumberAnimation { duration: M3.d(200) } }
+                    // on the bar: as it is now, and while it charges
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter; y: 16; width: bi1.width + bi2.width + 46; height: 42; radius: M3.sq ? 0 : 21; color: "#101314"
+                        BattIcon { id: bi1; x: 15; anchors.verticalCenter: parent.verticalCenter; s: 19; kind: bt.modelData.k; pct: page.battPct; accent: page.battAccent }
+                        BattIcon { id: bi2; x: bi1.width + 31; anchors.verticalCenter: parent.verticalCenter; s: 19; kind: bt.modelData.k; pct: 45; charging: true; accent: page.battAccent }
+                    }
+                    T { anchors.horizontalCenter: parent.horizontalCenter; y: 78; text: I18n.t(bt.modelData.n); font.pixelSize: 13; font.weight: Font.DemiBold; color: bt.on ? M3.inkSecondaryC : M3.ink }
+                    MouseArea { id: btm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.setv("batt_style", bt.modelData.k) }
+                }
+            }
+        }
+        SegRow {
+            label: I18n.t("Battery color")
+            desc: I18n.t("Charging stays green, Power saver amber, and nearly empty red")
+            options: [{ label: I18n.t("White"), value: "mono" }, { label: I18n.t("Theme"), value: "theme" }]
+            current: page.v("batt_color", "mono")
+            onChosen: function(x) { page.setv("batt_color", x) }
+        }
+
+        SectionTitle { id: secSize; text: I18n.t("Size and behavior") }
+        ToggleRow {
+            label: I18n.t("Auto-hide")
+            desc: I18n.t("The bar slides away and windows get the space; point at the screen edge to bring it back")
+            dflt: false; checked: page.v("autohide", false) === true
+            onToggled: function(x) { page.setv("autohide", x ? "on" : "off") }
+        }
+        ToggleRow {
+            label: I18n.t("Shadow")
+            desc: I18n.t("A soft shadow under the bar so it floats above the wallpaper")
+            dflt: true; checked: page.v("shadow", true) !== false
+            onToggled: function(x) { page.setv("shadow", x ? "on" : "off") }
+        }
+        SegRow {
+            label: I18n.t("App icon by the title")
+            desc: I18n.t("The icon of the window's app, next to its title (the Window title module)")
+            options: [ { label: I18n.t("Left"), value: "left" }, { label: I18n.t("Right"), value: "right" }, { label: I18n.t("Off"), value: "off" } ]
+            dflt: "right"; current: page.v("title_icon", "right")
+            onChosen: function(x) { page.setv("title_icon", x) }
+        }
+        SegRow {
+            label: I18n.t("Position")
+            desc: I18n.t("Which edge of the screen. Left and right: a standing bar (the window title and the island's cards stay with the top bar)")
+            options: [ { label: I18n.t("Top"), value: "top" }, { label: I18n.t("Bottom"), value: "bottom" }, { label: I18n.t("Left"), value: "left" }, { label: I18n.t("Right"), value: "right" } ]
+            dflt: "top"; current: page.v("position", "top")
+            onChosen: function(x) { page.setv("position", x) }
+        }
+        SegRow {
+            label: I18n.t("Size")
+            desc: I18n.t("How tall the bar is")
+            options: [ { label: I18n.t("Compact"), value: "32" }, { label: I18n.t("Normal"), value: "38" }, { label: I18n.t("Large"), value: "46" } ]
+            current: String(page.v("height", 38))
+            onChosen: function(x) { page.setv("height", x) }
+        }
+        SliderRow {
+            label: I18n.t("Tray icon size")
+            desc: I18n.t("How big the app icons in the tray are")
+            from: 12; to: 28; step: 1; decimals: 0
+            dflt: 18; value: page.v("tray_size", 18)
+            onCommitted: function(x) { page.setv("tray_size", Math.round(x)) }
+        }
+        SliderRow {
+            label: I18n.t("Transparency")
+            desc: I18n.t("Lower is more see-through. Blur sits behind it when blur is on")
+            from: 0.3; to: 1; step: 0.02; decimals: 2
+            dflt: 0.72; value: page.v("opacity", 0.72)
+            onCommitted: function(x) { page.setv("opacity", x.toFixed(2)) }
+        }
+        ToggleRow {
+            label: I18n.t("Seconds")
+            desc: I18n.t("Show seconds in the clock")
+            dflt: false; checked: page.v("seconds", false) === true
+            onToggled: function(x) { page.setv("seconds", x) }
+        }
+
+        // ---------- launcher icon ----------
+        SectionTitle { id: secLogo; text: I18n.t("Launcher icon") }
+        T { kind: "reading"; text: I18n.t("The button that opens the launcher. Auto picks the logo of the system you run."); color: M3.inkDim; font.pixelSize: 12 }
+        Flow {
+            width: parent.width
+            spacing: 8
+            Repeater {
+                model: page.logos
+                delegate: Rectangle {
+                    readonly property bool sel: page.v("logo", "auto") === modelData[0]
+                    width: 78; height: 72; radius: M3.sq ? 0 : (14)
+                    color: sel ? M3.primary : (lgm.containsMouse ? M3.surfaceHigh : M3.surfaceC)
+                    border.width: 1; border.color: sel ? M3.primary : M3.outlineVariant
+                    scale: lgm.pressed ? 0.94 : 1
+                    Behavior on color { ColorAnimation { duration: 120 } }
+                    Behavior on scale { NumberAnimation { duration: 100 } }
+                    AtomLogo { visible: modelData[2] === -1; hot: parent.sel ? M3.inkPrimary : Qt.lighter(M3.primary, 1.25); warm: parent.sel ? M3.inkPrimary : M3.primary; cool: hot; anchors.horizontalCenter: parent.horizontalCenter; y: 6; size: 40; running: lgm.containsMouse }
+                    Item { visible: modelData[2] === -2; anchors.horizontalCenter: parent.horizontalCenter; y: 10; width: 34; height: 34
+                        Canvas { anchors.fill: parent; onPaint: { const c = getContext("2d"); c.reset(); c.fillStyle = "#eef0fa"; c.beginPath(); c.arc(17, 17, 11, 0, Math.PI * 2); c.fill()
+                            c.globalCompositeOperation = "destination-out"; c.beginPath(); c.arc(21.5, 14.5, 9.5, 0, Math.PI * 2); c.fill() } } }
+                    T { visible: modelData[2] >= 0; scaled: false; kind: modelData[2] === 0 ? "" : "icon"; anchors.horizontalCenter: parent.horizontalCenter; y: 12
+                        text: modelData[2] === 0 ? "AUTO" : (modelData[2] > 0 ? String.fromCodePoint(modelData[2]) : "")
+                        font.pixelSize: modelData[2] === 0 ? 13 : 24; font.bold: modelData[2] === 0
+                        color: parent.sel ? M3.inkPrimary : "#F6F5F4" }
+                    T { anchors.horizontalCenter: parent.horizontalCenter; y: 48; text: I18n.t(modelData[1]); font.pixelSize: 10
+                        color: parent.sel ? M3.inkPrimary : M3.inkDim; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
+                    MouseArea { id: lgm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.setv("logo", modelData[0]) }
+                }
+            }
+        }
+        // the colors of the black hole / moon
+        Column {
+            visible: page.v("logo", "auto") === "atom" || page.v("logo", "auto") === "moon"
+            width: parent.width
+            spacing: 8
+            topPadding: 6
+            T { text: I18n.t("Logo color"); font.pixelSize: 14; font.weight: Font.Medium }
             Flow {
                 width: parent.width
                 spacing: 8
                 Repeater {
-                    model: page.logos
+                    model: [["default", "Default", "#ffb35c", "#a46bff"], ["white", "White", "#ffffff", "#9c9caa"],
+                            ["gold", "Gold", "#ffb35c", "#ff8a3d"], ["ice", "Ice", "#7fd0ff", "#3d6bff"],
+                            ["rose", "Rose", "#ff7aa8", "#8a3dff"], ["violet", "Violet", "#b58cff", "#5b3dff"],
+                            ["theme", "Theme", M3.primary, M3.primaryContainer]]
                     delegate: Rectangle {
-                        readonly property bool sel: page.v("logo", "auto") === modelData[0]
-                        width: 78; height: 72; radius: M3.sq ? 0 : (14)
-                        color: sel ? M3.primary : (lgm.containsMouse ? M3.surfaceHigh : M3.surfaceC)
+                        readonly property bool sel: page.v("logo_color", "default") === modelData[0]
+                        width: lc.implicitWidth + 48; height: 36; radius: M3.sq ? 0 : (18)
+                        color: sel ? M3.primary : (lcm.containsMouse ? M3.surfaceHigh : M3.surfaceC)
                         border.width: 1; border.color: sel ? M3.primary : M3.outlineVariant
-                        scale: lgm.pressed ? 0.94 : 1
-                        Behavior on color { ColorAnimation { duration: 120 } }
-                        Behavior on scale { NumberAnimation { duration: 100 } }
-                        MoonLogo { visible: modelData[2] === -1; anchors.horizontalCenter: parent.horizontalCenter; y: 6; size: 40; running: lgm.containsMouse }
-                        Item { visible: modelData[2] === -2; anchors.horizontalCenter: parent.horizontalCenter; y: 10; width: 34; height: 34
-                            Canvas { anchors.fill: parent; onPaint: { const c = getContext("2d"); c.reset(); c.fillStyle = "#eef0fa"; c.beginPath(); c.arc(17, 17, 11, 0, Math.PI * 2); c.fill()
-                                c.globalCompositeOperation = "destination-out"; c.beginPath(); c.arc(21.5, 14.5, 9.5, 0, Math.PI * 2); c.fill() } } }
-                        T { visible: modelData[2] >= 0; scaled: false; kind: modelData[2] === 0 ? "" : "icon"; anchors.horizontalCenter: parent.horizontalCenter; y: 12
-                            text: modelData[2] === 0 ? "AUTO" : (modelData[2] > 0 ? String.fromCodePoint(modelData[2]) : "")
-                            font.pixelSize: modelData[2] === 0 ? 13 : 24; font.bold: modelData[2] === 0
-                            color: parent.sel ? M3.inkPrimary : "#F6F5F4" }
-                        T { anchors.horizontalCenter: parent.horizontalCenter; y: 48; text: I18n.t(modelData[1]); font.pixelSize: 10
-                            color: parent.sel ? M3.inkPrimary : M3.inkDim; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
-                        MouseArea { id: lgm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.setv("logo", modelData[0]) }
+                        Rectangle { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18; radius: M3.sq ? 0 : (9)
+                            gradient: Gradient { GradientStop { position: 0; color: modelData[2] } GradientStop { position: 1; color: modelData[3] } } }
+                        T { id: lc; x: 36; anchors.verticalCenter: parent.verticalCenter; text: I18n.t(modelData[1]); font.pixelSize: 12
+                            color: parent.sel ? M3.inkPrimary : M3.ink }
+                        MouseArea { id: lcm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.setv("logo_color", modelData[0]) }
                     }
                 }
-            }
-            // the colors of the black hole / moon
-            Column {
-                visible: page.v("logo", "auto") === "blackhole" || page.v("logo", "auto") === "moon"
-                width: parent.width
-                spacing: 8
-                topPadding: 6
-                T { text: I18n.t("Logo color"); font.pixelSize: 14; font.weight: Font.Medium }
-                Flow {
-                    width: parent.width
-                    spacing: 8
-                    Repeater {
-                        model: [["default", "Default", "#ffb35c", "#a46bff"], ["white", "White", "#ffffff", "#9c9caa"],
-                                ["gold", "Gold", "#ffb35c", "#ff8a3d"], ["ice", "Ice", "#7fd0ff", "#3d6bff"],
-                                ["rose", "Rose", "#ff7aa8", "#8a3dff"], ["violet", "Violet", "#b58cff", "#5b3dff"],
-                                ["theme", "Theme", M3.primary, M3.primaryContainer]]
-                        delegate: Rectangle {
-                            readonly property bool sel: page.v("logo_color", "default") === modelData[0]
-                            width: lc.implicitWidth + 48; height: 36; radius: M3.sq ? 0 : (18)
-                            color: sel ? M3.primary : (lcm.containsMouse ? M3.surfaceHigh : M3.surfaceC)
-                            border.width: 1; border.color: sel ? M3.primary : M3.outlineVariant
-                            Rectangle { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18; radius: M3.sq ? 0 : (9)
-                                gradient: Gradient { GradientStop { position: 0; color: modelData[2] } GradientStop { position: 1; color: modelData[3] } } }
-                            T { id: lc; x: 36; anchors.verticalCenter: parent.verticalCenter; text: I18n.t(modelData[1]); font.pixelSize: 12
-                                color: parent.sel ? M3.inkPrimary : M3.ink }
-                            MouseArea { id: lcm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.setv("logo_color", modelData[0]) }
-                        }
-                    }
-                }
-            }
-
-            SectionTitle { text: I18n.t("Old bar") }
-            ToggleRow {
-                label: I18n.t("Use Waybar instead")
-                desc: I18n.t("Go back to the old Waybar if the DarkShadow bar gives you trouble. Waybar needs to be installed")
-                checked: page.v("enabled", true) !== true
-                onToggled: function(x) { Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-bar\" " + (x ? "off" : "on")]); page.ctl.status = x ? I18n.t("Waybar") : I18n.t("DarkShadow bar"); refresh.restart() }
             }
         }
+        ToggleRow {
+            visible: ["atom", "moon"].indexOf(page.v("logo", "auto")) >= 0
+            label: I18n.t("The logo moves all the time")
+            desc: I18n.t("Off: the atom and the moon move while the pointer is on them. On, the bar is drawn again every frame of the screen")
+            dflt: false; checked: page.v("logo_move", false) === true
+            onToggled: function(x) { page.setv("logo_move", x ? "on" : "off") }
+        }
+
     }
 }

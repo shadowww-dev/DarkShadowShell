@@ -1,19 +1,30 @@
 import QtQuick
 
 // Desktop widget "Player": the album art cut as a cookie inside a ring that shows the time, the song, a seek
-// line and the buttons (previous, back 10 s, play / pause, forward 10 s, next).
+// line and the buttons (previous, back 10 s, play / pause, forward 10 s, next). REIMAGINED: the words of the song too
+// (it was the Lyrics widget): the line being sung under the buttons, filling word by word. The small button in the
+// corner shows or hides them; without words for the song the card stays small.
 Item {
     id: pw
     property var pal: null
     property real bg: 1
     property bool running: true
+    property bool words: true           // the lyrics (kept in desktop.json)
+    signal setWords(bool on)
+    LyricsUser { active: pw.running && pw.words }
+    readonly property bool hasWords: Lyrics.lines.length > 0 || Lyrics.plain !== "" || Lyrics.lyOff
+    readonly property real baseH: 380
+    readonly property real wordsH: 104
+    property real ex: words && Player.has && hasWords ? 1 : 0
+    Behavior on ex { NumberAnimation { duration: 460; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+    readonly property real wantH: baseH + wordsH * ex
     Instantiator { model: pw.running ? 1 : 0; delegate: QtObject { Component.onCompleted: Player.hold(); Component.onDestruction: Player.release() } }
     readonly property color ink: pal ? pal.fg : "#F6F5F4"
     Card { anchors.fill: parent; k: pw.bg; pal: pw.pal }
     // the art and the ring
     Item {
         id: artBox
-        width: Math.min(parent.width - 60, parent.height * 0.5); height: width
+        width: Math.min(parent.width - 60, pw.baseH * 0.5); height: width
         anchors.horizontalCenter: parent.horizontalCenter
         y: 22
         WavyArc {
@@ -30,7 +41,7 @@ Item {
             source: Player.art
             empty: pw.pal ? pw.pal.chip : "#2a2c30"
             fallbackColor: pw.pal ? pw.pal.fg3 : "#8a8a8f"
-            SlowSpin { turn: 360; period: 24000; running: pw.running && Player.playing && !Look.lite }
+            SlowSpin { turn: 360; period: 24000; running: pw.running && Player.playing }
         }
     }
     T {
@@ -84,6 +95,45 @@ Item {
                         else Player.seekBy(modelData.a === "back" ? -10 : 10)
                     } }
             }
+        }
+    }
+    // show or hide the words
+    Rectangle {
+        x: parent.width - width - 14; y: 14; width: 34; height: 34
+        radius: Look.sq ? 0 : (pw.words ? 12 : 17)
+        color: pw.words ? Qt.rgba(acc.r, acc.g, acc.b, 0.24) : (wm.containsMouse ? (pw.pal ? pw.pal.chipHover : Qt.rgba(1, 1, 1, 0.16)) : (pw.pal ? pw.pal.chip : Qt.rgba(1, 1, 1, 0.08)))
+        readonly property color acc: pw.pal ? pw.pal.primary : "#9ec9bd"
+        Behavior on radius { NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
+        MIcon { anchors.centerIn: parent; size: 17; name: "lyrics"; glyph: String.fromCodePoint(0xF0D3C); color: pw.words ? parent.acc : pw.ink }
+        MouseArea { id: wm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pw.setWords(!pw.words) }
+    }
+    // the words: the line being sung, else (no times known) the text moving along with the song
+    Item {
+        x: 20; y: pw.baseH - 26; width: parent.width - 40; height: pw.wordsH + 8
+        clip: true
+        visible: pw.ex > 0.02
+        opacity: Math.max(0, (pw.ex - 0.3) / 0.7)
+        LyricLine {
+            anchors.fill: parent
+            visible: Lyrics.lines.length > 0
+            size: 21; minSize: 14; maxRows: 3
+            sung: pw.pal ? pw.pal.primary : "#9ec9bd"
+            dim: Qt.rgba(pw.ink.r, pw.ink.g, pw.ink.b, 0.34)
+            live: pw.running
+        }
+        T {
+            anchors.centerIn: parent; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+            visible: Lyrics.lyOff && Lyrics.lines.length === 0 && Lyrics.plain === ""
+            text: Tr.t("Lyrics are off: Settings > Language & region"); font.pixelSize: 12; color: pw.pal ? pw.pal.fg3 : "#8a8a8f"
+        }
+        Flickable { id: sw2;
+            SmoothWheel { flick: sw2 }
+            anchors.fill: parent
+            visible: Lyrics.lines.length === 0 && Lyrics.plain !== ""
+            contentHeight: pt.implicitHeight
+            contentY: Math.max(0, (pt.implicitHeight - height) * Player.frac)
+            interactive: false
+            T { id: pt; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: Lyrics.plain; font.pixelSize: 13; lineHeight: 1.3; color: pw.pal ? pw.pal.fg2 : "#c8c8cc" }
         }
     }
 }

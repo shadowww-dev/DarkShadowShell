@@ -11,6 +11,8 @@ Singleton {
     property string lang: "en"
     property var table: ({})
     readonly property var loc: Qt.locale(lang === "en" ? "en_US" : lang.replace("-", "_"))
+    // the weather in words, as wttr.in writes it ("Partly Cloudy " and "Partly cloudy" are one)
+    function wx(s) { const c = (s || "").trim(); return c === "" ? "" : t(c.charAt(0).toUpperCase() + c.slice(1).toLowerCase()) }
     function t(s) { const v = table[s]; return v !== undefined ? v : s }
     function cap(s) { return s.length ? s.charAt(0).toUpperCase() + s.slice(1) : s }
     readonly property var enDays: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]

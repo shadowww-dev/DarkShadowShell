@@ -2,7 +2,7 @@
 
 - require("x") lines whose x.lua does not exist here are commented out (instead of breaking the config)
 - values that newer Hyprland versions reject are clamped (shadow render_power 1..4)
-- V3.17: the Hyprland autostart starts the DarkShadow bar (rice-bar start: Waybar only if you switched it off) and
+- V3.17, V8.00: the Hyprland autostart has no Waybar and
   ALT + Space opens the DarkShadow Launcher (rice-launch: Rofi if you chose Rofi). A copy of the file is kept next to it
 Prints one line per change. Safe to run many times.
 
@@ -127,8 +127,12 @@ def migrate_main(path):
     except OSError:
         return
     n = s
-    if "rice-bar start" not in n:
-        n = re.sub(r'hl\.exec_cmd\(\s*"waybar"\s*\)', 'hl.exec_cmd("$HOME/.local/bin/rice-bar start")', n)
+    if '"waybar"' in n:
+        n = re.sub(r'^[ \t]*hl\.exec_cmd\(\s*"waybar"\s*\)[ \t]*\n', "", n, flags=re.M)      # the bar is the shell's own
+    # V8.00: Waybar, its workspace watcher, Infinite Desktop and the old dashboard are gone
+    n = re.sub(r'^[ \t]*hl\.exec_cmd\("\$HOME/\.local/bin/(ws-watch|rice-bar start)"\)[ \t]*\n', "", n, flags=re.M)
+    n = re.sub(r'^(-- Infinite Desktop[^\n]*\n)?[ \t]*(pcall\(require, *|require\()"(rice-infinite|rice-dashboard)"\)[ \t]*\n+', "", n, flags=re.M)
+    n = re.sub(r'^hl\.layer_rule\(\{\s*name\s*=\s*"waybar-(blur|slide)",[^{}]*\{[^{}]*\}[^{}]*\}\)\n+', "", n, flags=re.M)
     # V3.24: swaync starts through rice-notifyd, which leaves it off when the shell shows notifications itself
     if "rice-notifyd" not in n:
         n = re.sub(r'hl\.exec_cmd\(\s*"swaync"\s*\)', 'hl.exec_cmd("$HOME/.local/bin/rice-notifyd")', n)
@@ -166,6 +170,12 @@ hl.bind("XF86AudioMicMute",     hl.dsp.exec_cmd("$HOME/.local/bin/rice-volume mi
         n = '-- DarkShadow\'s Shell: settings this Hyprland does not know are skipped instead of stopping the config\npcall(require, "rice-guard")\n\n' + n
     # V3.22: outer gaps 5 by default (only when it still has the old default 12; Settings > Hyprland changes it)
     n = re.sub(r'^(\s*gaps_out\s*=\s*)12(\s*,)', r'\g<1>5\2', n, count=1, flags=re.M)
+    # V8.40: the popup blur came after your own settings and overruled "Blur popups"; it goes before them
+    m = re.search(r'^(--[^\n]*popups\)\n)?pcall\(hl\.config, \{ decoration = \{ blur = \{ popups = true, popups_ignorealpha = [\d.]+ \} \} \}\)\n+', n, flags=re.M)
+    first = re.search(r'^(for _, m in ipairs\(\{[^\n]*"rice-settings"|(pcall\(require, *|require\()"rice-settings")', n, flags=re.M)
+    if m and first and first.start() < m.start():
+        blk = m.group(0).rstrip("\n") + "\n\n"
+        n = n[:first.start()] + blk + n[first.start():m.start()] + n[m.end():]
     if n != s:
         bak = path + ".bak-bar"
         if not os.path.exists(bak):

@@ -9,7 +9,7 @@ import QtQuick
 // the main screen: the one the bar, the island, the widgets and the dock live on (rice-screens).
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var mons: []
     property string sel: ""                 // the screen being changed
     property int countdown: 0
@@ -131,7 +131,7 @@ Item {
             color: M3.primaryContainer
             clip: true
             Blob { width: 220; height: 220; x: parent.width - 170; y: -40; kind: "puffy"; color: M3.alpha(M3.inkPrimaryC, 0.07)
-                RotationAnimator on rotation { from: 0; to: 360; duration: 50000; loops: Animation.Infinite; running: page.visible } }
+                RotationAnimation on rotation { from: -90; to: 0; duration: 1500; easing.type: Easing.OutCubic; running: page.visible } }
             Item {
                 x: 24; anchors.verticalCenter: parent.verticalCenter
                 width: 96; height: 96

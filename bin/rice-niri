@@ -130,13 +130,13 @@ def minimal():
 
 
 def effects():
-    c = {"lite": False, "keep_blur": False, "keep_anim": False, "keep_gaps": False, "keep_shadows": False}
+    c = {"keep_blur": False, "keep_anim": False, "keep_gaps": False, "keep_shadows": False}
     raw = jload(RICE + "/effects.json", {})
     for k in c:
         if raw.get(k) is True:
             c[k] = True
     gaming = os.path.exists(RICE + "/gaming-on")
-    flat = c["lite"] or (gaming and not c["keep_blur"])
+    flat = gaming and not c["keep_blur"]
     return c, gaming, flat
 
 
@@ -366,39 +366,6 @@ def action_keys():
     return out
 
 
-def infinite_binds():
-    """Infinite Desktop on niri (rice-canvasd moves the floating windows): on / off, your keys + arrows move the
-    canvas, your other keys + arrows go to the next window. Your keys come from ~/.config/rice/infinite.conf"""
-    k = {"key_toggle": "SUPER + ALT + F", "mod_hold": "SUPER + ALT", "mod_go": "SUPER + ALT + SHIFT"}
-    pan = 180
-    try:
-        for line in open(RICE + "/infinite.conf"):
-            m = re.match(r"^\s*(\w+)\s*=\s*(.*?)\s*$", line)
-            if m and m.group(1) in k and m.group(2):
-                k[m.group(1)] = m.group(2)
-            elif m and m.group(1) == "pan":
-                try:
-                    pan = int(float(m.group(2)))
-                except ValueError:
-                    pass
-    except OSError:
-        pass
-    b = BIN + "/rice-infinite"
-    out = []
-    t = hypr_keys(k["key_toggle"])
-    if t:
-        out.append((t, 'hotkey-overlay-title="Infinite Desktop on / off"', "spawn %s %s;" % (q(b), q("toggle"))))
-    for key, dx, dy in (("Left", pan, 0), ("Right", -pan, 0), ("Up", 0, pan), ("Down", 0, -pan)):
-        h = hypr_keys(k["mod_hold"] + " + " + key)
-        if h:
-            out.append((h, "hotkey-overlay-title=null", "spawn %s %s %s %s;" % (q(b), q("pan"), q(str(dx)), q(str(dy)))))
-    for key in ("Left", "Right", "Up", "Down"):
-        g = hypr_keys(k["mod_go"] + " + " + key)
-        if g:
-            out.append((g, "hotkey-overlay-title=null", "spawn %s %s %s;" % (q(b), q("go"), q(key.lower()))))
-    return out
-
-
 def binds_section(f, s, term, files):
     custom = []
     for bd in s.get("binds") or []:
@@ -417,9 +384,6 @@ def binds_section(f, s, term, files):
         else:
             rest.append((k, props, act))
     seen, lines = set(), []
-    # Infinite Desktop's keys come after yours and the actions you moved, before niri's defaults (a default on the
-    # same key gives way to the key you chose for Infinite Desktop)
-    # Infinite Desktop is Hyprland only (V4.23): no keys for it here
     for k, props, act in custom + moved + rest:       # yours first: they replace the shell's
         nk = norm_key(k)
         if nk in seen:
@@ -491,8 +455,8 @@ def opt(s, key, d):
 
 
 def layout(f, s, gaming, fx, flat, colors):
-    gi = int(clampf(opt(s, "general.gaps_in", 4), 0, 60, 4))
-    go = int(clampf(opt(s, "general.gaps_out", 6), 0, 100, 6))
+    gi = int(clampf(opt(s, "general.gaps_in", 5), 0, 60, 5))
+    go = int(clampf(opt(s, "general.gaps_out", 10), 0, 100, 10))
     if gaming and not fx["keep_gaps"]:
         gi = go = 0
     gaps = gi * 2
@@ -524,7 +488,7 @@ def layout(f, s, gaming, fx, flat, colors):
     else:
         L += block("border", ["off"])
     sh_on = bool(opt(s, "decoration.shadow.enabled", False))
-    if fx["lite"] or (gaming and not fx["keep_shadows"]):
+    if gaming and not fx["keep_shadows"]:
         sh_on = False
     rng = int(clampf(opt(s, "decoration.shadow.range", 12), 0, 60, 12))
     alpha = int(round(clampf(s.get("shadow_int", 60), 0, 100, 60) * 2.55))
@@ -810,11 +774,8 @@ def startup(f, s):
         b + "rice-walls awww",
         b + "rice-notifyd",
         "hypridle",
-        b + "rice-bar start",
         b + "rice-desktop start",
         b + "rice-cursor restore",
-        # Infinite Desktop: hold your keys (SUPER + ALT) and move the mouse; new windows float while it is on
-        b + "rice-infinite daemon",
         # a password prompt for apps that need admin rights
         "systemctl --user start hyprpolkitagent.service 2>/dev/null || "
         "{ for a in /usr/lib/hyprpolkitagent/hyprpolkitagent /usr/libexec/hyprpolkitagent /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 "
@@ -1051,6 +1012,7 @@ def main(a):
     elif c == "print":
         sys.stdout.write(build(F(version())))
     elif c == "check":
+        ensure_user()
         ok, msg = validate(build(F(version())))
         print(msg or ("ok" if ok else "failed"))
         sys.exit(0 if ok else 1)

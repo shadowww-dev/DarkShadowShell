@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""rice-depth: cuts the person, tree or mountain out of your wallpaper, so a clock can stand behind it (the lock screen's
+Depth style, the desktop clock).
+
+  rice-depth state            JSON: {ready, busy, wall, cut, ok, cover, why}
+  rice-depth setup            gets what it needs, once (about 300 MB: two small models and onnxruntime, in
+                              ~/.local/share/rice/depth); every download is checked against its SHA-256
+  rice-depth make [PICTURE]   the cutout of the wallpaper (or PICTURE), into ~/.cache/rice/depth; quick when it is there
+  rice-depth remove           takes the download away again
+
+Everything runs on this computer (the processor, 2-6 seconds per wallpaper), nothing is sent anywhere. The first model
+knows drawn people (anime), the second everything else. ~/.cache/rice/depth.json says what the shell should show:
+"ok" is false when there is nothing to stand in front of a clock (a plain picture, or one that is all subject).
+"""
+import fcntl
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+DATA = HOME + "/.local/share/rice/depth"
+VENV = DATA + "/venv"
+CACHE = HOME + "/.cache/rice"
+CUTS = CACHE + "/depth"
+OUT = CACHE + "/depth.json"
+BUSY = CACHE + "/depth.busy"
+WALL = HOME + "/.cache/hyprquickpaper-current"
+URL = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/"
+# name, input size, mean, std, SHA-256
+MODELS = [
+    ("isnet-anime.onnx", 1024, (0.485, 0.456, 0.406), (1.0, 1.0, 1.0),
+     "f15622d853e8260172812b657053460e20806f04b9e05147d49af7bed31a6e99"),
+    ("silueta.onnx", 320, (0.485, 0.456, 0.406), (0.229, 0.224, 0.225),
+     "75da6c8d2f8096ec743d071951be73b4a8bc7b3e51d9a6625d63644f90ffeedb"),
+]
+VERSION = 1            # a new way of cutting: old cutouts are made again
+
+
+def ready():
+    return os.path.exists(VENV + "/ok") and all(os.path.exists(DATA + "/" + m[0]) for m in MODELS)
+
+
+def sha(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def put(d):
+    os.makedirs(CACHE, exist_ok=True)
+    json.dump(d, open(OUT + ".tmp", "w"))
+    os.replace(OUT + ".tmp", OUT)
+
+
+def current():
+    try:
+        return open(WALL).read().strip()
+    except OSError:
+        return ""
+
+
+def state():
+    try:
+        d = json.load(open(OUT))
+    except Exception:
+        d = {"wall": "", "cut": "", "ok": False, "cover": 0}
+    d["ready"] = ready()
+    d["busy"] = os.path.exists(BUSY) and time.time() - os.path.getmtime(BUSY) < 900
+    if d.get("cut") and not os.path.exists(d["cut"]):
+        d["cut"], d["ok"] = "", False
+    print(json.dumps(d))
+
+
+def setup():
+    if ready():
+        print("ready")
+        return
+    os.makedirs(DATA, exist_ok=True)
+    os.makedirs(CACHE, exist_ok=True)
+    if shutil.disk_usage(DATA).free < 900e6:
+        sys.exit("not enough free space (it needs about 900 MB while it unpacks)")
+    open(BUSY, "w").close()
+    try:
+        for name, _, _, _, want in MODELS:
+            p = DATA + "/" + name
+            if os.path.exists(p) and sha(p) == want:
+                continue
+            print("getting " + name, flush=True)
+            r = subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", p + ".part", URL + name])
+            if r.returncode != 0:
+                sys.exit("could not download " + name)
+            if sha(p + ".part") != want:
+                os.remove(p + ".part")
+                sys.exit(name + " is not the file it should be; it was not kept")
+            os.replace(p + ".part", p)
+        if not os.path.exists(VENV + "/ok"):
+            print("getting onnxruntime", flush=True)
+            shutil.rmtree(VENV, ignore_errors=True)
+            if subprocess.run([sys.executable, "-m", "venv", VENV]).returncode != 0:
+                sys.exit("python could not make a venv")
+            r = subprocess.run([VENV + "/bin/python", "-m", "pip", "install", "-q", "--disable-pip-version-check", "--no-cache-dir",
+                                "--only-binary", ":all:", "onnxruntime", "numpy", "pillow"])
+            if r.returncode != 0:
+                sys.exit("could not install onnxruntime")
+            open(VENV + "/ok", "w").close()
+        print("ready")
+    finally:
+        try:
+            os.remove(BUSY)
+        except OSError:
+            pass
+
+
+def make(path):
+    if path.lower().endswith((".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v", ".gif")) or not os.path.isfile(path):
+        put({"wall": path, "cut": "", "ok": False, "cover": 0, "why": "video" if path else "none"})
+        return
+    st = os.stat(path)
+    key = hashlib.sha1(("%d|%s|%d|%d" % (VERSION, path, st.st_mtime, st.st_size)).encode()).hexdigest()[:16]
+    note = CUTS + "/" + key + ".json"
+    try:
+        d = json.load(open(note))
+        if not d["ok"] or os.path.exists(d["cut"]):
+            os.utime(note)
+            put(d)
+            return
+    except Exception:
+        pass
+    if not ready():
+        put({"wall": path, "cut": "", "ok": False, "cover": 0, "why": "setup"})
+        return
+    # the libraries live in the venv: the same script goes on with its Python
+    if not sys.executable.startswith(VENV) and os.environ.get("RICE_DEPTH_IN") != "1":
+        os.environ["RICE_DEPTH_IN"] = "1"
+        os.execv(VENV + "/bin/python", [VENV + "/bin/python", os.path.abspath(__file__), "make", path])
+    os.makedirs(CUTS, exist_ok=True)
+    lk = open(CUTS + "/.lock", "w")
+    fcntl.flock(lk, fcntl.LOCK_EX)
+    os.nice(10)
+    d = cut(path, CUTS + "/" + key + ".png")
+    d["wall"] = path
+    json.dump(d, open(note, "w"))
+    # only when the wallpaper is still the same (it may have changed twice in the meantime)
+    if current() in ("", path) or len(sys.argv) > 2:
+        put(d)
+    tidy()
+
+
+def tidy():
+    """the newest 40 cutouts stay"""
+    l = sorted((os.path.join(CUTS, f) for f in os.listdir(CUTS) if f.endswith(".json")), key=os.path.getmtime, reverse=True)
+    for n in l[40:]:
+        for p in (n, n[:-5] + ".png"):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+
+
+def cut(path, dst):
+    import numpy as np
+    import onnxruntime as ort
+    from PIL import Image, ImageOps
+    im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    im.thumbnail((2560, 2560), Image.LANCZOS)
+    ort.set_default_logger_severity(3)
+    so = ort.SessionOptions()
+    so.intra_op_num_threads = max(1, min(4, (os.cpu_count() or 2) - 1))
+    mask = None
+    for name, n, mean, std, _ in MODELS:
+        s = ort.InferenceSession(DATA + "/" + name, so, providers=["CPUExecutionProvider"])
+        a = np.asarray(im.resize((n, n), Image.LANCZOS), np.float32)
+        a = (a / max(float(a.max()), 1.0) - np.array(mean, np.float32)) / np.array(std, np.float32)
+        o = s.run(None, {s.get_inputs()[0].name: a.transpose(2, 0, 1)[None].astype(np.float32)})[0][0, 0]
+        del s
+        if float(o.max()) < 0.6:
+            continue
+        o = np.clip(o, 0, 1)
+        big, sure = float((o > 0.5).mean()), float((o > 0.9).sum()) / max(1.0, float((o > 0.15).sum()))
+        # enough of it, and the model is sure of it (a haze of half answers is no subject)
+        if 0.025 <= big <= 0.8 and sure > 0.45:
+            mask = o
+            break
+    if mask is None:
+        return {"cut": "", "ok": False, "cover": 0, "why": "nothing"}
+    W, H = im.size
+    m = np.asarray(Image.fromarray((mask * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC), np.float32) / 255
+    # the edge follows the picture's own lines (a guided filter), then gets a little firmer
+    g = np.asarray(im.convert("L"), np.float32) / 255
+    r = max(4, W // 240)
+
+    def box(x):
+        k = 2 * r + 1
+        p = np.pad(x, ((r + 1, r), (r + 1, r)), mode="edge").astype(np.float64).cumsum(0).cumsum(1)
+        return ((p[k:, k:] - p[:-k, k:] - p[k:, :-k] + p[:-k, :-k]) / (k * k)).astype(np.float32)
+    mg, mm = box(g), box(m)
+    va = (box(g * m) - mg * mm) / (box(g * g) - mg * mg + 1e-4)
+    q = box(va) * g + box(mm - va * mg)
+    q = np.clip((np.where((m > 0.02) & (m < 0.98), q, m) - 0.12) / 0.76, 0, 1)
+    out = im.convert("RGBA")
+    out.putalpha(Image.fromarray((q * 255).astype(np.uint8)))
+    out.save(dst + ".tmp", "PNG", compress_level=3)
+    os.replace(dst + ".tmp", dst)
+    # where the subject is, coarsely (48 x 27, 0-9): the clock finds a place that can still be read
+    small = np.asarray(Image.fromarray((q * 255).astype(np.uint8)).resize((48, 27), Image.BOX), np.float32) / 255 * 9
+    grid = ["".join(str(int(round(v))) for v in row) for row in small]
+    return {"cut": dst, "ok": True, "cover": round(float(q.mean()), 3), "grid": grid, "w": W, "h": H}
+
+
+def main(a):
+    cmd = a[1] if len(a) > 1 else "state"
+    if cmd == "state":
+        state()
+    elif cmd == "setup":
+        setup()
+        if current():
+            make(current())
+    elif cmd == "make":
+        make(a[2] if len(a) > 2 else current())
+        # V8.40: the login screen (SDDM) shows the clock behind the same person
+        rs = os.path.expanduser("~/.local/bin/rice-sddm")
+        if os.access(rs, os.X_OK):
+            subprocess.Popen([rs, "sync-soon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    elif cmd == "remove":
+        shutil.rmtree(DATA, ignore_errors=True)
+        shutil.rmtree(CUTS, ignore_errors=True)
+        put({"wall": "", "cut": "", "ok": False, "cover": 0, "why": "setup"})
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

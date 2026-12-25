@@ -84,9 +84,9 @@ case "${1:-}" in
   inhibit)
     shift
     if command -v systemd-inhibit >/dev/null 2>&1; then
-      exec systemd-inhibit --what=idle:sleep --who="DarkShadow's Shell" --why="Keep Awake" --mode=block "$@"
+      exec systemd-inhibit --what=idle:sleep --who="DarkShadowShell Reimagined" --why="Keep Awake" --mode=block "$@"
     elif command -v elogind-inhibit >/dev/null 2>&1; then
-      exec elogind-inhibit --what=idle:sleep --who="DarkShadow's Shell" --why="Keep Awake" --mode=block "$@"
+      exec elogind-inhibit --what=idle:sleep --who="DarkShadowShell Reimagined" --why="Keep Awake" --mode=block "$@"
     fi
     exec "$@" ;;
   session)

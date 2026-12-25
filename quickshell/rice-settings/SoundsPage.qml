@@ -6,7 +6,7 @@ import QtQuick
 // and the notification sound.
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var sx: ({})        // rice-sfx state
     property var ns: ({})        // rice-notify state (notification sound)
 
@@ -118,13 +118,6 @@ Item {
             current: page.snd.curve || "gentle"
             onChosen: function(v) { page.sndSet("curve", v) }
         }
-        SegRow {
-            label: I18n.t("Loudest")
-            desc: I18n.t("How loud the top of the slider is. Above 100 % can distort on some speakers")
-            options: [{ label: "100 %", value: "100" }, { label: "125 %", value: "125" }, { label: "150 %", value: "150" }]
-            current: String(page.snd.max || 100)
-            onChosen: function(v) { page.sndSet("max", v) }
-        }
         SectionTitle { text: I18n.t("Sound pack"); sub: I18n.t("How the clicks and switches sound. Click one to hear it.") }
         Flow {
             id: packs
@@ -144,7 +137,7 @@ Item {
                 delegate: SoundTile {
                     width: (packs.width - 30) / 4
                     name: modelData.k
-                    label: modelData.n
+                    label: I18n.t(modelData.n)
                     bars: modelData.b
                     selected: page.v("pack", "tap") === modelData.k
                     onPicked: {
@@ -202,7 +195,7 @@ Item {
                 delegate: SoundTile {
                     width: (sounds.width - 30) / 4
                     name: modelData.k
-                    label: modelData.n
+                    label: I18n.t(modelData.n)
                     bars: modelData.b
                     selected: page.nv("sound", "glass") === modelData.k
                     onPicked: {

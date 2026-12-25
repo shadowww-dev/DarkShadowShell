@@ -6,7 +6,7 @@ import QtQuick
 // shell's own soft shadows under the bar, panels, widgets and notifications.
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     function hv(k, d) { return page.ctl && page.ctl.hv[k] !== undefined ? page.ctl.hv[k] : d }
 
     property var sh: ({ enabled: true, bar: true, panels: true, widgets: true, notifications: true, size: 18, strength: 45 })

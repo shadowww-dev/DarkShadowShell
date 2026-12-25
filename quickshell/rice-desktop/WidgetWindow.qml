@@ -1,9 +1,10 @@
 import Quickshell
 import Quickshell.Wayland
 import QtQuick
+import QtQuick.Effects
 
 // A surface just big enough for the widget (and its shadow), placed where the widget is; only the widget
-// rectangle receives input (mask). While you edit the widgets it covers the whole screen, so they can be moved.
+// rectangle receives input (mask). While you edit the widgets they are all drawn in the editor's window.
 // (A full-screen surface for every widget made Hyprland redraw and blur each one over the whole screen: with many
 // widgets, laptops stuttered.)
 // Outside the editor the widget only takes clicks (calendar arrows, timer, notes...). The editor moves it.
@@ -52,7 +53,10 @@ PanelWindow {
     Component.onDestruction: if (grab) grab.active = false
     onTypingChanged: if (grab) grab.active = typing && !editing
     // brightness of the wallpaper behind this widget, and the colors that follow from it
-    readonly property real lum: Look.lumAt(px, py, dispW, dispH, bw, bh)
+    // (not while you drag it: new colors for all its texts on every step made dragging heavy)
+    property real lum: 0.3
+    readonly property real lumNow: dragging ? -1 : Look.lumAt(px, py, dispW, dispH, bw, bh)
+    onLumNowChanged: if (lumNow >= 0) lum = lumNow
     // the card: its own strength (the editor) times the transparency of all widgets (Settings > Widgets)
     readonly property var pal: WPal { wall: w.lum; k: w.bgv * Look.widgetAlpha }
     readonly property real dispW: free ? fw : cw * sc
@@ -107,21 +111,21 @@ PanelWindow {
         }
     }
 
-    visible: active && fk > 0.01
+    visible: active && fk > 0.01 && !full
+    // Edit mode: its content moves into the editor's window (Look.editHost), and back when you are done
     color: "transparent"
-    readonly property bool full: editing
+    readonly property bool full: editing && Look.editHost !== null
     readonly property int pad: 56                  // room around the widget for its shadow and the way in
-    readonly property int mx: full ? 0 : Math.max(0, Math.round(px) - pad)
-    readonly property int my: full ? 0 : Math.max(0, Math.round(py) - pad)
-    anchors { top: true; left: true; right: w.full; bottom: w.full }
+    readonly property int mx: Math.max(0, Math.round(px) - pad)
+    readonly property int my: Math.max(0, Math.round(py) - pad)
+    anchors { top: true; left: true }
     margins { left: w.mx; top: w.my }
     // never wider or taller than the screen: niri does not show a layer bigger than its output (the visualizer, a
     // full-width strip at the bottom, was missing there), and a widget at the edge needs no room past it
-    implicitWidth: w.full ? 0 : Math.max(1, Math.min(bw > 0 ? bw - mx : 1e6, Math.ceil(px - mx + dispW) + pad))
-    implicitHeight: w.full ? 0 : Math.max(1, Math.min(bh > 0 ? bh - my : 1e6, Math.ceil(py - my + dispH) + pad))
+    implicitWidth: Math.max(1, Math.min(bw > 0 ? bw - mx : 1e6, Math.ceil(px - mx + dispW) + pad))
+    implicitHeight: Math.max(1, Math.min(bh > 0 ? bh - my : 1e6, Math.ceil(py - my + dispH) + pad))
     exclusionMode: ExclusionMode.Ignore
-    // above windows while you edit, so you can see what you change
-    WlrLayershell.layer: editing ? WlrLayer.Top : WlrLayer.Bottom
+    WlrLayershell.layer: WlrLayer.Bottom
     WlrLayershell.namespace: "rice-widget"
     // To-do and Notes: a click gives them the keyboard (typing), nothing takes it otherwise
     WlrLayershell.keyboardFocus: (keys && !editing) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
@@ -141,14 +145,29 @@ PanelWindow {
         id: holder
         readonly property bool widgetHolder: true
         property var cards: []                    // the Card items inside (they add themselves)
-        x: w.px - w.mx
-        y: w.py - w.my
+        parent: w.full ? Look.editHost : w.contentItem
+        z: w.dragging ? 1 : 0                     // the one you hold is on top of the others
+        x: w.full ? w.px : w.px - w.mx
+        y: w.full ? w.py : w.py - w.my
         width: w.dispW
         height: w.dispH
         opacity: w.op * w.fk
         scale: 0.92 + 0.08 * w.fk
         transform: Translate { y: (1 - w.fk) * 16 }
         Behavior on opacity { enabled: !w.hidden && w.fk > 0.99; NumberAnimation { duration: 120 } }
+
+        // V8.40: glass in Edit mode too: the soft wallpaper that lies under the widget, cut out by what the widget draws (as
+        // Hyprland does it for the layer: where it is more than a hint)
+        Loader {
+            active: w.full && Look.editSoft !== null && holder.Window.window !== null && holder.Window.window === Look.editSoft.Window.window && w.bgv * Look.widgetAlpha > 0.05
+            z: -2; width: holder.width; height: holder.height
+            sourceComponent: Item {
+                ShaderEffectSource { id: gm; anchors.fill: parent; visible: false; sourceItem: inner; live: true }
+                ShaderEffectSource { id: gp; anchors.fill: parent; visible: false; sourceItem: Look.editSoft
+                    sourceRect: Qt.rect(w.px * Look.editSoftK, w.py * Look.editSoftK, Math.max(1, w.dispW * Look.editSoftK), Math.max(1, w.dispH * Look.editSoftK)) }
+                MultiEffect { anchors.fill: parent; source: gp; autoPaddingEnabled: false; maskEnabled: true; maskSource: gm; maskThresholdMin: 0.2; maskSpreadAtMin: 0.3 }
+            }
+        }
 
         Item {
             id: inner

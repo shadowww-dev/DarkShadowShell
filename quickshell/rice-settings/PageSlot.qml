@@ -12,11 +12,40 @@ Item {
     default property alias content: inner.data
     // the page itself, made when you first go there or a moment after the window opened (one after another), so
     // Settings opens fast: making every page at once (and starting all their helpers) took seconds on a laptop
-    property Component page: null
+    // by its file name, so the code of a page is read only when you go there (all thirty at the start made Settings
+    // open twice as slow)
+    property string file: ""
     // made when you first go there, or when you search (search looks inside every page); never all at once at the
     // start (that made Settings slow to open, most of all on laptops)
     readonly property bool warm: !!(nav && nav.searchWanted)
     property bool seen: false
+    // a page you left is let go after a while (its pictures, lists and helpers), and right away when Settings is
+    // closed; it is made again when you come back. Not while something it started still runs. All the pages you had
+    // opened stayed in memory before: 270 MB after a walk through them
+    property int keepFor: 45000
+    readonly property bool home: idx === 0
+    function working() {
+        const it = ld.item
+        if (!it) return false
+        if (it.holdPage === true) return true
+        const r = it.resources
+        for (let i = 0; i < r.length; i++) if (r[i] && r[i].running === true && r[i].command !== undefined && r[i].background !== true) return true
+        return false
+    }
+    function letGo() {
+        if (on && nav && nav.visible) return
+        if (home || !ld.active) return
+        if (warm || working()) { goT.restart(); return }
+        seen = false
+        if (nav && nav.freed) nav.freed()
+    }
+    Timer { id: goT; interval: slot.keepFor; onTriggered: slot.letGo() }
+    Connections {
+        target: slot.nav
+        ignoreUnknownSignals: true
+        function onVisibleChanged() { if (slot.nav.visible) { if (slot.on) { goT.stop(); slot.seen = true } } else { goT.interval = 8000; goT.restart() } }
+        function onSearchWantedChanged() { if (!slot.nav.searchWanted && !slot.on) goT.restart() }
+    }
 
     width: parent ? parent.width : 0
     height: parent ? parent.height : 0
@@ -32,12 +61,13 @@ Item {
     onOnChanged: {
         outAnim.stop(); inAnim.stop()
         if (on) {
-            seen = true
+            goT.stop(); seen = true
             inner.x = slot.dx; inner.y = slot.dy; inner.opacity = 0; inner.scale = 0.985
             inAnim.start()
         } else {
             outX.to = -slot.dx * 0.5; outY.to = -slot.dy * 0.5
             outAnim.start()
+            goT.interval = slot.keepFor; goT.restart()
         }
     }
     Component.onCompleted: { inner.opacity = on ? 1 : 0; if (on) seen = true }
@@ -65,10 +95,12 @@ Item {
         height: parent.height
         transformOrigin: Item.Top
         Loader {
+            id: ld
             anchors.fill: parent
-            active: slot.page !== null && (slot.on || slot.seen || slot.warm)
+            active: slot.file !== "" && ((slot.on && slot.nav.visible) || slot.seen || slot.warm)
             asynchronous: !slot.on
-            sourceComponent: slot.page
+            onActiveChanged: if (active) setSource(slot.file, { ctl: slot.nav }); else source = ""
+            Component.onCompleted: if (active) setSource(slot.file, { ctl: slot.nav })
             onLoaded: if (slot.nav && slot.nav.pageLoaded) slot.nav.pageLoaded()
         }
     }

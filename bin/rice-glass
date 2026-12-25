@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""rice-glass: how see-through the shell is and how strong the blur behind it (Settings > Appearance > Glass & blur).
+
+  rice-glass state             everything as JSON
+  rice-glass alpha 0.30-1      how solid the bar, its cards, the dock, the menus, the launcher and the notifications are
+  rice-glass strength 1-10     how strong the blur is (Hyprland: size and passes)
+  rice-glass blur on|off       the blur itself
+  rice-glass preset NAME       solid | soft | frosted | deep | clear
+"""
+import json
+import os
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+BIN = HOME + "/.local/bin/"
+CFG = HOME + "/.config/rice/glass.json"
+# strength: (size, passes). Size alone looks blocky when it is big, so the passes grow with it
+STEPS = {1: (2, 1), 2: (3, 2), 3: (4, 2), 4: (6, 2), 5: (5, 3), 6: (7, 3), 7: (10, 3), 8: (8, 4), 9: (11, 4), 10: (15, 4)}
+# alpha, strength, vibrancy, noise
+PRESETS = {"solid": (1.0, None, None, None), "soft": (0.84, 3, 0.15, 0.0), "frosted": (0.70, 6, 0.22, 0.015),
+           "deep": (0.58, 8, 0.32, 0.02), "clear": (0.42, 4, 0.12, 0.0)}
+
+
+def load():
+    c = {"alpha": 0.76, "blur": True, "preset": ""}
+    try:
+        raw = json.load(open(CFG))
+        c["alpha"] = max(0.3, min(1.0, float(raw.get("alpha", 0.76))))
+        c["blur"] = raw.get("blur", True) is not False
+        c["preset"] = raw.get("preset", "") if raw.get("preset") in PRESETS else ""
+    except Exception:
+        pass
+    return c
+
+
+def save(c):
+    os.makedirs(os.path.dirname(CFG), exist_ok=True)
+    tmp = CFG + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(c, f)
+    os.replace(tmp, CFG)
+
+
+def run(tool, *a):
+    """one of the shell's own helpers; one that is missing or fails must not stop the others"""
+    if not os.path.exists(BIN + tool):
+        return
+    try:
+        subprocess.run([BIN + tool] + [str(x) for x in a], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+    except Exception:
+        pass
+
+
+def alpha(v):
+    v = round(v, 2)
+    run("rice-bar", "set", "opacity", v)
+    run("desktop-set", "dock", "opacity", v)
+    run("rice-rofi", "set", "opacity", v)
+    run("rice-notify", "set", "opacity", v)
+    run("rice-notify", "set", "popup_opacity", v)
+
+
+def strength(n):
+    size, passes = STEPS[n]
+    run("hypr-set", "set", "decoration.blur.size", size)
+    run("hypr-set", "set", "decoration.blur.passes", passes)
+
+
+def strength_of(size, passes):
+    """the step that is nearest to what is set"""
+    r = size * (2 ** (passes - 1))
+    return min(STEPS, key=lambda k: abs(STEPS[k][0] * (2 ** (STEPS[k][1] - 1)) - r))
+
+
+def main(a):
+    cmd = a[1] if len(a) > 1 else "state"
+    c = load()
+    if cmd == "state":
+        c["steps"] = {str(k): list(v) for k, v in STEPS.items()}
+        c["presets"] = {k: list(v) for k, v in PRESETS.items()}
+        try:
+            c["wall"] = open(HOME + "/.cache/hyprquickpaper-current").read().strip()
+        except Exception:
+            c["wall"] = ""
+        print(json.dumps(c))
+        return 0
+    try:
+        if cmd == "alpha":
+            c["alpha"] = max(0.3, min(1.0, round(float(a[2]), 2)))
+            c["preset"] = ""
+            save(c)
+            alpha(c["alpha"])
+        elif cmd == "strength":
+            c["preset"] = ""
+            n = max(1, min(10, int(float(a[2]))))
+            save(c)
+            strength(n)
+        elif cmd == "blur":
+            c["blur"] = a[2] == "on"
+            save(c)
+            run("hypr-set", "set", "decoration.blur.enabled", "true" if c["blur"] else "false")
+        elif cmd == "note":
+            # the blur was switched somewhere else (Settings > Home, Settings > Hyprland): only remembered
+            c["blur"] = a[2] == "on"
+            save(c)
+        elif cmd == "preset":
+            al, st, vib, noise = PRESETS[a[2]]
+            c.update(alpha=al, preset=a[2], blur=st is not None)
+            save(c)
+            alpha(al)
+            run("hypr-set", "set", "decoration.blur.enabled", "true" if st else "false")
+            if st:
+                strength(st)
+                run("hypr-set", "set", "decoration.blur.vibrancy", vib)
+                run("hypr-set", "set", "decoration.blur.noise", noise)
+        else:
+            raise ValueError
+    except (IndexError, KeyError, ValueError):
+        sys.stderr.write(__doc__ + "\n")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

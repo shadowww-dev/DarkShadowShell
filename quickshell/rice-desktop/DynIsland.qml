@@ -8,7 +8,7 @@ import QtQuick
 //   idle    the time (and, while music plays, the cover in your shape and a small moving wave)
 //   media   point at it (or click it): the player, with the cover in your shape, a wavy progress line you can
 //           drag, and a play button that changes shape while it plays
-//   volume  the volume or the microphone changed: a wavy level you can drag
+//   volume  the volume or the microphone changed: a wavy level you can drag; V8.20: the brightness of the screen too
 //   ws      you switched workspace: which one
 //   notif   a notification came in (the shell shows notifications): its icon in your shape, the text, and a
 //           wave that runs out while it stays
@@ -37,7 +37,7 @@ Item {
     // ---------- what it shows ----------
     // the island in the bar: the time, or for a moment the volume, the microphone or the workspace, or the recording
     // the card beside the bar: a notification, the info card (today, system) or the player
-    property string flash: ""                  // volume | mic | ws (for a moment)
+    property string flash: ""                  // volume | mic | bright | ws (for a moment)
     property bool hoverOpen: false
     property bool pinned: false                // the player, opened from the info card
     property var note: null                    // the notification it shows
@@ -86,12 +86,14 @@ Item {
     onVolChanged: if (ready && !ghost && on("island_volume")) show("volume", 1600)
     onMutedChanged: if (ready && !ghost && on("island_volume")) show("volume", 1600)
     onMicMutedChanged: if (ready && !ghost && on("island_volume")) show("mic", 1600)
+    // V8.20: the brightness keys (Bright.qml)
+    Connections { target: Bright; function onKeyed() { if (isl.ready && !isl.ghost && isl.on("island_volume")) isl.show("bright", 1600) } }
     // the charger: plugged in or out (UPower's "on battery", which also works when a laptop holds its battery
     // below full and so never says "charging")
     readonly property bool plugged: bar ? bar.plugged : false
     onPluggedChanged: if (ready && !ghost && bar && bar.hasBatt && on("island_charge")) show("charge", 3200)
     readonly property int wsId: bar ? bar.focusedId : 1
-    onWsIdChanged: if (ready && !ghost && on("island_ws") && flash !== "volume") show("ws", 1100)
+    onWsIdChanged: if (ready && !ghost && on("island_ws") && flash !== "volume" && flash !== "bright") show("ws", 1100)
     Connections {
         target: isl.nf
         ignoreUnknownSignals: true
@@ -199,7 +201,7 @@ Item {
     readonly property bool showDate: cfg.island_date !== false
     readonly property real tw: {
         switch (mode) {
-        case "volume": case "mic": return 300
+        case "volume": case "mic": case "bright": return 300
         case "ws": return Math.max(190, wsRow.implicitWidth + 40)
         case "rec": return recRow.implicitWidth + 30
         case "charge": return 340
@@ -224,7 +226,7 @@ Item {
     readonly property real restW: ghost ? 0 : tw
     width: Math.round(restW); height: bh
     // a calm change of width: the modules beside it and the notch move with it, so no bounce here
-    Behavior on width { NumberAnimation { duration: Look.lite ? 180 : 300; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+    Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
 
     // the card: which one it shows (kept while it closes)
     property string cardMode: "media"
@@ -254,32 +256,6 @@ Item {
     readonly property bool playing: Player.playing
 
     // ---------- the shape ----------
-    // V6.10 Vibe: while music plays the island's edge breathes with the beat (a soft light around the pill, in
-    // the music's colors), only at rest
-    readonly property bool breathe: Vibe.island && Player.playing && !isl.ghost && !Look.lite && !isl.big && isl.pillMode === "idle"
-    VibeUser { active: isl.breathe }
-    // V7.0 (issue #43): inside a bar that is one piece (Island, Flat, Frame, Floating, the notch) the light stays
-    // inside the bar's edge instead of reaching over it
-    readonly property bool inside: flatRest
-    Rectangle {
-        anchors.fill: bg; anchors.margins: isl.inside ? 3 - 1.5 * Vibe.level : -2 - 3 * Vibe.level
-        radius: Look.sq ? 0 : height / 2
-        color: "transparent"
-        border.width: 1.5 + 1.5 * Vibe.level
-        border.color: isl.pal ? isl.pal.primary : Look.accentHi
-        opacity: isl.breathe ? 0.15 + 0.75 * Vibe.level : 0
-        Behavior on opacity { NumberAnimation { duration: 120 } }
-        visible: opacity > 0.01
-    }
-    Rectangle {
-        anchors.fill: bg; anchors.margins: -6 - 6 * Vibe.level
-        radius: Look.sq ? 0 : height / 2
-        color: "transparent"
-        border.width: 4
-        border.color: isl.pal ? isl.pal.primary : Look.accentHi
-        opacity: isl.breathe && !isl.inside ? 0.18 * Vibe.level + 0.2 * Vibe.kick : 0
-        visible: opacity > 0.01
-    }
     Shadow { anchors.fill: bg; radius: Look.sq ? 0 : (bg.radius); on: Look.shadows && Look.shadowBar && !isl.flatRest && !isl.ghost; size: Look.shadowSize * 0.5; strength: Look.shadowStrength }
     Rectangle {
         id: bg
@@ -294,7 +270,9 @@ Item {
         // it works whatever the island shows (the recording's buttons and the volume line sit on top of it)
         MouseArea {
             anchors.fill: parent; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onClicked: function(m) { isl.openInfo(m.button === Qt.RightButton ? "system" : (isl.cfg.island_tab || "today"), true) }
+            // (the Flow bar has its own cards: the month and the system pour out of it)
+            onClicked: function(m) { if (isl.bar && isl.bar.flow) { Sfx.play("click"); isl.bar.popAt(isl, m.button === Qt.RightButton ? "system" : "calendar"); return }
+                isl.openInfo(m.button === Qt.RightButton ? "system" : (isl.cfg.island_tab || "today"), true) }
             onWheel: function(e) { Vol.nudge(isl.bar.sink, Look.notches(e) * 0.04) }
         }
 
@@ -308,21 +286,15 @@ Item {
                 spacing: 9
                 ShapeImage { visible: Player.playing; width: 22; height: 22; anchors.verticalCenter: parent.verticalCenter
                     kind: Look.shape; source: Player.art; empty: isl.pal ? isl.pal.container : "#333"; fallbackColor: isl.pal ? isl.pal.inkContainer : "#ccc"
-                    SlowSpin { turn: 360; period: 9000; running: Player.playing && isl.pillMode === "idle" && !Look.lite } }
+                    SlowSpin { turn: 360; period: 9000; running: Player.playing && isl.pillMode === "idle" } }
                 // the date (as the bar's Date module) and the time in a pill in your key color
                 Text { visible: isl.showDate; anchors.verticalCenter: parent.verticalCenter
-                    text: isl.bar ? Qt.locale().dayName(isl.bar.now.getDay(), Locale.ShortFormat) + ", " + isl.bar.two(isl.bar.now.getDate()) + "/" + isl.bar.two(isl.bar.now.getMonth() + 1) : ""
+                    text: isl.bar ? Tr.loc.dayName(isl.bar.now.getDay(), Locale.ShortFormat) + ", " + isl.bar.two(isl.bar.now.getDate()) + "/" + isl.bar.two(isl.bar.now.getMonth() + 1) : ""
                     color: isl.pal ? isl.pal.fg : "white"; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.Medium }
                 Rectangle { visible: isl.showDate; anchors.verticalCenter: parent.verticalCenter
                     width: tp.implicitWidth + 18; height: isl.bh - 14; radius: Look.sq ? 0 : (height / 2); color: isl.pal ? isl.pal.primary : "#8f8"
                     Text { id: tp; anchors.centerIn: parent; text: isl.bar ? isl.bar.timeText : ""; color: isl.pal ? isl.pal.inkPrimary : "black"
                         font.family: Fonts.numbers; font.pixelSize: 13; font.weight: Font.DemiBold } }
-                // Christmas look: the days left (or a greeting on the day)
-                Text { visible: Look.xmas; anchors.verticalCenter: parent.verticalCenter
-                    readonly property int daysLeft: { const n = isl.bar ? isl.bar.now : new Date(); const y = n.getMonth() === 11 && n.getDate() > 26 ? n.getFullYear() + 1 : n.getFullYear()
-                        return Math.round((new Date(y, 11, 25) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 86400000) }
-                    text: daysLeft === 0 ? "🎄" : (daysLeft > 0 && daysLeft < 100 ? "🎄 " + daysLeft : "")
-                    color: isl.pal ? isl.pal.primary : "white"; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium }
                 Text { visible: !isl.showDate; anchors.verticalCenter: parent.verticalCenter; text: isl.bar ? isl.bar.timeText : ""
                     color: isl.pal ? isl.pal.fg : "white"; font.family: Fonts.main; font.pixelSize: 14; font.weight: Font.DemiBold }
                 Row {
@@ -386,6 +358,30 @@ Item {
                     text: isl.micMuted ? Tr.t("Microphone off") : Tr.t("Microphone on"); color: isl.pal ? isl.pal.fg : "white"; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.Medium }
                 Text { width: 30; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight; visible: isl.mode !== "mic"
                     text: isl.muted ? "0" : Math.round(isl.vol * 100); color: isl.pal ? isl.pal.fg : "white"; font.family: Fonts.numbers; font.pixelSize: 13; font.weight: Font.Medium }
+            }
+        }
+
+        // ---------- V8.20: the brightness: a sun whose rays grow with it, and the same wavy level ----------
+        Face {
+            id: brFace
+            name: "bright"; width: 300; height: isl.bh
+            readonly property real v: Math.max(0, Bright.pct) / 100
+            property real shown: v
+            Behavior on shown { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+            Row {
+                anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 16
+                spacing: 10
+                Item { width: isl.bh - 10; height: width; anchors.verticalCenter: parent.verticalCenter
+                    Blob { anchors.fill: parent; kind: Look.shape; color: isl.pal ? isl.pal.primary : "white" }
+                    SunMark { anchors.centerIn: parent; width: Math.round(parent.width * 0.68); height: width; v: brFace.shown; color: isl.pal ? isl.pal.inkPrimary : "black" } }
+                WavyLine {
+                    width: parent.width - isl.bh - 48; height: 18; anchors.verticalCenter: parent.verticalCenter
+                    value: brFace.shown; moving: true; seekable: true
+                    color: isl.pal ? isl.pal.primary : "white"; track: isl.pal ? isl.pal.track : "#444"
+                    onMoved: function(v) { Bright.put(v * 100); isl.show("bright", 1600) }
+                }
+                Text { width: 30; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight
+                    text: Math.max(0, Bright.pct); color: isl.pal ? isl.pal.fg : "white"; font.family: Fonts.numbers; font.pixelSize: 13; font.weight: Font.Medium }
             }
         }
 
@@ -517,7 +513,7 @@ Item {
                 anchors.centerIn: parent
                 spacing: 7
                 Text { anchors.verticalCenter: parent.verticalCenter; text: Tr.t("Workspace"); color: isl.pal ? isl.pal.dim : "#aaa"; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium; rightPadding: 4 }
-                // V6.80: the bar's own workspaces (WsStrip.qml): every style and the Animation of Settings > Bar styles
+                // V6.80: the bar's own workspaces (WsStrip.qml): every style and the Animation of Settings > Bar
                 // (it showed only dots or numbers for the newer styles, and its own fixed movement)
                 Loader {
                     anchors.verticalCenter: parent.verticalCenter
@@ -539,8 +535,8 @@ Item {
         property real t: isl.big ? 1 : 0
         onTChanged: if (t < 0.01 && !isl.big) isl.cardMode = ""
         // slow and soft on the way in, quicker on the way out
-        Behavior on t { NumberAnimation { duration: isl.big ? (Look.lite ? 340 : 620) : 280
-            easing.type: isl.big ? Easing.OutBack : Easing.InOutCubic; easing.overshoot: Look.lite ? 0 : 0.9 } }
+        Behavior on t { NumberAnimation { duration: isl.big ? (620) : 280
+            easing.type: isl.big ? Easing.OutBack : Easing.InOutCubic; easing.overshoot: 0.9 } }
         property real cwA: isl.cw
         property real chA: isl.ch
         Behavior on cwA { SpringAnimation { spring: 2.4; damping: 0.36; epsilon: 0.4 } }
@@ -622,7 +618,7 @@ Item {
                     x: 22; y: 74; width: 228; height: 72
                     Item { id: wIc; width: 66; height: 66; anchors.verticalCenter: parent.verticalCenter
                         Blob { anchors.fill: parent; kind: Look.shape; color: fInfo.pp ? fInfo.pp.container : "#333"
-                            SlowSpin { turn: 360; period: 40000; running: fInfo.act && !Look.lite } }
+                            SlowSpin { turn: 360; period: 40000; running: fInfo.act } }
                         Text { anchors.centerIn: parent; text: isl.wGlyph(isl.wCond); font.family: Fonts.icons; font.pixelSize: 30; color: fInfo.pp ? fInfo.pp.inkContainer : "white" } }
                     Column {
                         anchors.left: wIc.right; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter; spacing: 1
@@ -697,7 +693,7 @@ Item {
                     id: osIc
                     x: 28; y: 8; width: 96; height: 96
                     Blob { anchors.fill: parent; kind: Look.shape; color: fInfo.pp ? fInfo.pp.primary : "white"
-                        SlowSpin { turn: 360; period: 36000; running: ab.visible && !Look.lite } }
+                        SlowSpin { turn: 360; period: 36000; running: ab.visible } }
                     Text { anchors.centerIn: parent; anchors.horizontalCenterOffset: 2
                         text: isl.bar && isl.bar.logos[isl.bar.logoKey] !== undefined ? String.fromCodePoint(isl.bar.logos[isl.bar.logoKey]) : String.fromCodePoint(0xF17C)
                         font.family: Fonts.icons; font.pixelSize: 44; color: fInfo.pp ? fInfo.pp.inkPrimary : "black" }
@@ -706,7 +702,7 @@ Item {
                     x: 142; y: 18; width: parent.width - 142 - 24; spacing: 3
                     Text { text: Tr.t("Your system"); color: fInfo.pp ? fInfo.pp.primary : "#aaa"; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.DemiBold }
                     Text { width: parent.width; elide: Text.ElideRight; text: isl.osName; color: fInfo.pp ? fInfo.pp.fg : "white"; font.family: Fonts.main; font.pixelSize: 24; font.weight: Font.DemiBold }
-                    Text { width: parent.width; elide: Text.ElideRight; text: Tr.t("DarkShadow's Shell") + (isl.up.installed ? "  V" + isl.up.installed : "")
+                    Text { width: parent.width; elide: Text.ElideRight; text: Tr.t("DarkShadowShell Reimagined") + (isl.up.installed ? "  V" + isl.up.installed : "")
                         color: fInfo.pp ? fInfo.pp.dim : "#aaa"; font.family: Fonts.main; font.pixelSize: 13 }
                 }
                 // updates
@@ -792,7 +788,7 @@ Item {
                 id: nIc
                 x: 16; y: 16; width: 46; height: 46
                 Blob { anchors.fill: parent; kind: Look.shape; color: isl.pal ? isl.pal.container : "#333"
-                    SlowSpin { turn: 360; period: 24000; running: isl.big && isl.cardMode === "notif" && !Look.lite } }
+                    SlowSpin { turn: 360; period: 24000; running: isl.big && isl.cardMode === "notif" } }
                 Image { id: nImg; anchors.centerIn: parent; width: 24; height: 24; sourceSize.width: 48; sourceSize.height: 48
                     source: { const n = isl.note; if (!n) return ""
                         if (n.appIcon && n.appIcon !== "") return n.appIcon.indexOf("/") === 0 ? "file://" + n.appIcon : Icons.get(n.appIcon, true)
@@ -861,7 +857,7 @@ Item {
                     Blob { anchors.fill: parent; kind: Player.playing ? Look.shape : "circle"; color: isl.pal ? isl.pal.primary : "white"
                         scale: pm.pressed ? 0.86 : (pm.containsMouse ? 1.06 : 1)
                         Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
-                        SlowSpin { turn: 360; period: 12000; running: Player.playing && isl.big && isl.cardMode === "media" && !Look.lite } }
+                        SlowSpin { turn: 360; period: 12000; running: Player.playing && isl.big && isl.cardMode === "media" } }
                     MIcon { anchors.centerIn: parent; size: 20; filled: true; name: Player.playing ? "pause" : "play_arrow"; glyph: ""
                         color: isl.pal ? isl.pal.inkPrimary : "black" }
                     MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Player.toggle() }
@@ -906,9 +902,9 @@ Item {
                 id: bb
                 width: 3.5; radius: Look.sq ? 0 : (2); anchors.verticalCenter: parent.verticalCenter
                 color: isl.pal ? isl.pal.primary : "white"
-                property real lv: Look.lite ? 0.4 : 0.3 + 0.7 * eqPulse.lv(index)
+                property real lv: 0.3 + 0.7 * eqPulse.lv(index)
                 height: Math.max(4, eq.h * lv)
-                Pulse { id: eqPulse; running: eq.go && eq.visible && !Look.lite }
+                Pulse { id: eqPulse; running: eq.go && eq.visible }
             }
         }
     }

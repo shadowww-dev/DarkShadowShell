@@ -6,7 +6,7 @@ import QtQuick
 // how long they stay, the theme, text size, corners, transparency and blur. A live sample on top shows it all.
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var ns: ({})
 
     function v(k, d) { return ns[k] !== undefined ? ns[k] : d }
@@ -31,7 +31,14 @@ Item {
     Timer { id: refresh; interval: 800; onTriggered: stateProc.running = true }
 
     // who shows notifications: the shell itself (pop-ups + the control center) or swaync (rice-cc engine)
-    property string engine: "swaync"
+    property string engine: "shell"
+    // the choice is only there with swaync installed (the shell does not bring it any more)
+    property bool swaync: false
+    Process {
+        command: ["bash", "-c", "command -v swaync"]
+        running: true
+        stdout: StdioCollector { onStreamFinished: page.swaync = text.trim() !== "" }
+    }
     Process {
         id: engProc
         command: ["bash", "-c", "\"$HOME/.local/bin/rice-cc\" engine state"]
@@ -112,6 +119,7 @@ Item {
         anchors.fill: parent
 
         SegRow {
+            visible: page.swaync
             label: I18n.t("Shown by")
             desc: page.engine === "shell" ? I18n.t("DarkShadow: its own pop-ups and the control center (SUPER + N)") : I18n.t("swaync: its pop-ups and its panel")
             options: [{ label: I18n.t("DarkShadow"), value: "shell" }, { label: "swaync", value: "swaync" }]
@@ -205,8 +213,8 @@ Item {
                         gradient: Gradient { GradientStop { position: 0; color: M3.stageTop } GradientStop { position: 1; color: M3.stageBottom } }
                         Sample { small: true; p: page.pal(modelData.k, 0.92); x: 8; y: 8; width: parent.width - 16; height: 58 }
                     }
-                    T { x: 14; y: 92; text: modelData.n; font.pixelSize: 13; font.weight: Font.Medium; color: tt.on ? M3.inkSecondaryC : M3.ink }
-                    T { x: 14; y: 110; text: modelData.d; font.pixelSize: 11; color: M3.inkDim; width: parent.width - 28; elide: Text.ElideRight }
+                    T { x: 14; y: 92; text: I18n.t(modelData.n); font.pixelSize: 13; font.weight: Font.Medium; color: tt.on ? M3.inkSecondaryC : M3.ink }
+                    T { x: 14; y: 110; text: I18n.t(modelData.d); font.pixelSize: 11; color: M3.inkDim; width: parent.width - 28; elide: Text.ElideRight }
                     Rectangle { visible: tt.on; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 16; width: 22; height: 22; radius: M3.sq ? 0 : (11); color: M3.primary
                         Icon { anchors.centerIn: parent; name: "check"; glyph: ""; size: 13; color: M3.inkPrimary } }
                     MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.setv("colors", modelData.k) }
@@ -227,7 +235,7 @@ Item {
         }
 
         // ---------- transparency and blur ----------
-        SectionTitle { text: I18n.t("Transparency & blur"); sub: I18n.t("Blur shows where the surface is see-through. Light mode and gaming mode make everything solid.") }
+        SectionTitle { text: I18n.t("Transparency & blur"); sub: I18n.t("Blur shows where the surface is see-through. Gaming mode makes everything solid.") }
         SliderRow {
             label: I18n.t("Pop-ups"); desc: I18n.t("Lower is more see-through")
             from: 0.3; to: 1; step: 0.02; decimals: 2

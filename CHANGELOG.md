@@ -1,5 +1,98 @@
 # Changelog
 
+## V8.50: the big one, ready for everybody
+- **DarkShadowShell Reimagined is out.** Everything since V8.00 in one release: the new bar whose cards pour out of it, glass and blur with two sliders, the Depth lock screen and the login screen to match, new widgets, smooth scrolling and a new Settings app. The parts nobody used are gone, so it starts faster and does less while you do nothing.
+- **An update leaves you alone.** After an update Settings opens as always. The welcome shows itself once, when you come from a version before Reimagined; Settings > Update Center > What's new has it whenever you want.
+- **A screen that goes away does not take the shell with it.** A pulled HDMI cable, a dock or a screen that slept left you without a bar, a dock and widgets until you restarted the shell. It builds itself again on the screen there is, and once more when your main screen comes back (#80).
+- **Keep awake works.** It went off the moment you turned it on, on every distro with systemd (#61).
+- **Files sees your drives**: USB sticks, SD cards and other disks stand in the side bar the moment you plug them in, and a click mounts them (#56, #62).
+- **Icon packs** (Edit mode > Icons): Papirus, Breeze and the others left every icon empty (#92).
+- **The dock is never empty after a start** (#79).
+- **Window rules move only the window they are for.** A Steam message or a game's log could take the window you were in to another workspace (#94).
+- **Wallpapers come from your wallpaper folders.** Your photos and screenshots stay out, previews are made one after another and a page shows 60 at a time: a big Pictures folder took over 4 GB of memory (#78, #89, #91). Settings > Wallpaper still adds any folder you like.
+- **Gentoo**: Quickshell without its i3 module (it stopped with USE="-X") and Qt Multimedia with its QML module (without it there were no sounds and no Player). The installer writes the USE flags Qt needs, so Portage has less to work out.
+- **NixOS**: the module brings the sounds and the Player (Qt Multimedia next to Quickshell), the clipboard history, udisks and the new login screen, which fell back to the old look there.
+- **Arch, CachyOS, Artix, Fedora**: Qt's SVG plugin and udisks are in the package list. On Ubuntu, Debian, openSUSE and Void the installer says what is missing instead of a bare list.
+- **niri**: tested on a real niri 26.04; `rice-niri check` works before the first login.
+
+## V8.40: cards that glide, settings that stay, a new login screen
+- **Settings > Desktop > Hyprland keeps what you set.** Newer Hyprland versions answer in another form, so every switch and both gaps jumped back a moment after you set them, 17 of 40 settings. They are read right now, set one after another in your order, and Settings says so when Hyprland refuses something. "Blur popups" is not overruled by the config any more.
+- **A new login screen (SDDM)**, like the Depth lock screen: your wallpaper, the drawn clock behind the person in it, your picture in your shape, a field that opens and small shapes for what you type. Users stand beside each other, the desktops rise out of a button. It follows your wallpaper and your lock screen's clock. After an update the tour or Settings > Desktop > Idle & Lockscreen puts it in (it asks for your password once). With an SDDM on Qt 5, or if anything in it cannot start, the login screen from before stands there by itself.
+- **The cards of the bar glide.** Click the next module and the card moves there while its content slides over; far away it goes back into the bar and pours out over there. Nothing flashes up and fades in again, tabs slide too, and the content is there from the first moment.
+- **Room under the Flow bar**: 10 px around the windows and 5 between them, once. Change it in Settings > Desktop > Hyprland.
+- **Blur in Edit mode**: the widgets have their glass there too, also while you drag them.
+- **Clear all** sends the notifications out one after another, and "All caught up" pops in. One that you close slides away and the rest closes up. The clipboard does the same.
+- Fixed: a notification in the list said it came just now whenever the list changed.
+
+## V8.30: smooth everywhere, updates that welcome you
+- **Smooth scrolling with a mouse works now.** Pages of Settings stopped short after a notch and the old glide jumped at its start. The wheel is a soft spring now: it starts gently, speeds up while you turn and ends exactly where it should. A touchpad still follows your fingers.
+- **An update ends with a welcome**: Settings says it is done and closes. The next time you open it the atom greets you, and a short tour shows what is new, with small moving pictures and buttons to try it.
+- **Update Center asks in its own window** when an update changes the installer, or when you installed from a package and it needs a git copy first. It opened a terminal before, and a package could not update from Settings at all. Reinstall and Uninstall are gone from there (./install.sh and ./uninstall.sh still do it).
+- **Search in Settings is alive**: the results glide to their places while you type, new ones come in one after another, and the letters you typed stand out.
+- **Messages in Settings are small cards** with an icon in the corner: Up to date, Applied, an update that waits.
+- **Workspaces**: Numbers, Letters and Pac-Man are drawn anew. Numbers have your shape rolling under them, letters turn over like the board of a train station, Pac-Man runs through a corridor with ghosts.
+- **Wheels and squares roll** through the cards at the top of Home, About and Update Center. Click them to push.
+- Every section of Settings has an icon now, not an empty shape.
+- Removed: Layouts in Settings > Bar, the switch for natural scrolling on Home (what you have set stays), and the loudest volume. The volume ends at 100%.
+- **Quieter when nothing happens**: every page of Settings was drawn on every frame of the screen because your picture's shape turned all the time, also hidden. It rests now. The system rings on the bar, the Countdown and slowly turning widgets draw far less often and look the same.
+- Fixed: an update that was cut off (the computer turned off) stood as running for ever.
+
+## V8.20: every menu a card, glass everywhere, six new widgets
+- **Sound, Bluetooth, Wi-Fi, battery and power are cards of the bar now**, like the music: they pour out of it and have tabs. Sound: how loud it is in a wavy ring, the microphone, where the sound goes, the volume of each app. Bluetooth: what is connected with its battery in a ring, your devices, and a search with waves. Wi-Fi: the networks with the password right under the one you pick, and the connection in numbers with its speed drawn. Battery: a big battery whose charge moves like water, power mode, brightness, keep awake, the batteries of your mouse and headset. Power: the last three buttons fill up and wait for a second click. From the dock, a side bar or a key they open the same.
+- **Settings > Appearance > Glass & blur** is new: a small desktop that shows what you change, five looks with one press (Solid, Soft, Frosted, Deep, Clear), one slider for how see-through everything is, one for how strong the blur is, and where it shows. The Settings window goes with it.
+- **Blur where it was missing**: the Flow bar and its cards, the notifications, the music and your name on the lock screen, the keys sheet, the apps of the dock, the cards after a screenshot and a recording, what the screenshot tool read.
+- **Smooth scrolling everywhere**: the launcher, the control center, the clipboard, every card, menu and list, Files, Photos, the Player and the rest of Settings. The wheel sets the goal, the list glides there; a touchpad moves it with your fingers.
+- **The brightness of the screen shows in the island**, like the volume, with a sun that grows with it, and no notification anymore. Without the island it shows at the bottom. That pill looks like the island now, for the volume too.
+- **Six new widgets**: Week (seven days and the next holiday), Countdown (to your date or the next holiday), Photo (a picture or a folder of yours in your shape, a click shows the next), World clock (up to four cities, light by day and dark by night), Internet (how fast data comes and goes, drawn), Big words (the line being sung, big on your wallpaper). Settings > Desktop > Widgets has what they show.
+- **A click anywhere outside closes a card of the bar**, also on a window. It was only the desktop before.
+- Icons that were empty while the Material icon font is not installed yet have a stand-in from the Nerd Font now.
+- Fixed: a card near the side of the screen left a narrow arch beside it; it goes right to the edge now. The buttons of a widget could do nothing when the desktop's own click area came out over it. A hidden bar slid away with its card still open.
+
+## V8.10: depth, the Flow bar and a new Edit mode
+- **A new lock screen: Depth.** Your wallpaper itself, with a big clock that stands behind the person (or tree, or mountain) in it. The clock finds a place where every digit can still be read. Your music and the apps with notifications at the side, your name and the power button at the bottom. A key, a click or a swipe up brings the password: the picture goes soft, every letter you type is a different shape. The windows fade into it when it locks, and the pen writes the clock. Cards, Glance and Classic are still there (Settings > Idle & Lockscreen).
+- **Depth is optional**: two small models and onnxruntime, about 300 MB, once. The installer asks, Settings has it too. It all runs on your computer, 3 to 5 seconds per wallpaper. Without it the lock screen is the same, the clock just stands in front.
+- **Drawn digits**: a clock made of one line, in five looks (Line, Bubble, Hair, Rail, Beads), as tall as you like. When a minute passes the line flows into the next digit. On the lock screen and as styles of the desktop clock, which can stand behind the person too.
+- **A new bar style: Flow** (Settings > Bar). One calm bar along the edge with round corners under its ends. The cards pour out of it and are one piece with it. The song runs by in its own pill.
+- **New cards for every bar style**, with tabs. Music: the player in a wavy ring, all of the lyrics (click a line to go there), the volume of each app, the sound drawn around the cover. System: now, two minutes of graphs, what works the most (and ending it). Date: the month, the holidays, the year. Weather: today, the next days, the sun and the moon.
+- **A new Edit mode**: the desktop steps back into a picture and what you can change is beside it. Desktop, Lock screen, Dock and icons are three buttons at the bottom. The clock has its own panel with live styles, colors and size. Cancel puts everything back.
+- **The control center is made of tiles you can move**: the pencil at the top. Drag them, pull a corner, add and remove, 3 to 6 columns. A slider that is taller than wide stands up. The Overview tab is gone: the cards of the bar have all of it.
+- **A smaller desktop menu**: a short list, with a highlight that glides from row to row. Arrows and Enter work.
+- Fixed: the volume menu listed the apps that record instead of the ones that play. The lock screen's picture in Settings never showed your wallpaper. The date on the island was always in English.
+- Everyone sees the new lock screen and the Flow bar once after this update. Yours are still in Settings.
+
+## V8.00: DarkShadowShell Reimagined
+Less in Settings, less running. This version takes things out; what replaces them is said here.
+- **Settings > Appearance** keeps Themes, Color theme, Fonts, Cursors and Dock. Presets, Explore, Vibe, Colors, Shapes and Components are gone (a theme still sets its corners and shapes).
+- **Sound & language**: the Equalizer is gone (it is switched off when you update). **System**: Profiles, Screen time, Account and Services are gone.
+- **Light mode is gone**: Gaming mode does it. Care > Performance keeps Full and Balanced.
+- **Home**: no more Falling stars, Auto-hide widgets, Light mode and Previews.
+- **Widgets always hide while windows cover them** (it was a switch).
+- **Weather** is Sky and the Weather pills in one: the sky and the temperature, where, the wind, the air, high and low. Forecast is its other style.
+- **The Player shows the lyrics**, the line being sung under the buttons. The small button in its corner hides them.
+- Gone: the old weather card, calendar, user card, note, now playing ring, play button, lyrics, gauge, progress and to-do widgets. One that was on is swapped for Weather or the Player, in the same place.
+- **Settings > Widgets**: no Clipboard and To-do sections (the clipboard on Super + V works as before). **Edit mode**: no Quick settings and Bar tabs.
+- **A new logo: an atom.** Electrons with a tail run round a nucleus that breathes; pointing at it makes them faster, a click excites it. On Home, About, the welcome and, if you pick it, the bar.
+- **Edit mode is much lighter**: all widgets are drawn in one window. Each had a window as big as the screen before, blended and blurred on every frame.
+- **Edit mode has undo**: Ctrl+Z and Ctrl+Shift+Z (or the arrows in its panel) take back moving, resizing, styles, adding and removing. **Widgets snap to each other**: edges, centers and a gap of 16 px, with a line that shows what they caught on (hold Alt for none).
+- **A new battery** (Settings > Bar > Battery): Material 3, the number inside like on a Pixel, in seven styles, white or in your theme color. Green with a bolt while it charges, amber in Power saver, red when nearly empty.
+- **A battery menu**: click the battery. How long it lasts, what it uses, its health, the power mode (Power saver, Balanced, Performance), brightness, keep awake, and the batteries of your mouse or headset.
+- **Infinite Desktop is gone**, with its keys (Super + F is free), its Hyprland module and its background program. Something better comes later. Nothing needs the input group any more, so the installer does not ask for it.
+- **Waybar is gone** for good: the shell has one bar. Its folders in ~/.config go into the backup of this update.
+- **Security and the old System page are gone.** They were out of the menu, but the search still found and opened them; the search now only finds pages you can go to.
+- **The installer looks new and installs less**: no Waybar, swaync, btop, cmatrix, peaclock and gnome-themes-extra. It says which old packages you can remove, and never removes one by itself.
+- **A new Home in Settings**: processor, memory, disk and battery (or graphics, or network) live, what is playing, the weather with the next hours, and the switches you flip most. No more Make it yours.
+- **Bar is one page**: Bar, Bar styles and Bar layout are together, with buttons at the top that jump to a part.
+- **The Pills bar style**: the clock was a pill inside a pill.
+- **Settings uses less memory**: only the language you use is loaded, and pages you left are freed after a moment.
+- **One background helper** (`rice-watch`) does the work of four, and it ends with the shell (`rice-busy` stayed behind after every restart).
+- **The terminal logo** (fastfetch) is the atom; the black hole is gone. Notifications say DarkShadowShell Reimagined.
+- **Polish**: Home, the list of keys, the tour, bar layouts, notification colors, motion and the weather in words.
+- Gone too: the Christmas theme, the Edge, Island and Frame bar styles (they become Dynamic, Floating and Flat), the cursor packs (Rose Pine, Catppuccin, Phinger), the wallpaper slideshow, the moving wallpapers, Your apps, Fine-tune and Share in Themes, Made with in About, and Expressive / Standard at the top of Settings (it is in Motion).
+- Fixed: installing twice without a new login said "Another update is already running" (the restarted shell kept the installer's lock).
+- Fixed: no more "Config reload failed" in the middle of an update; the shell stops while its files are copied.
+- Fixed: a copy without git that is newer than GitHub is no longer offered the older version.
+- Fixed: the widgets' frame rate went back to normal after any other change on the desktop.
+
 ## V7.23: Keys that work, a lighter shell, Christmas
 **Keybinds**
 - **A fullscreen key made in Settings now works** ("it doesn't work when I put it through settings"): the preset ran `hyprctl dispatch` as a program, which Hyprland 0.55+ does not take. Fullscreen, maximize, close, float and pin are now bound as real dispatchers, and the keys are written in one spelling (`super+shift+f` is `SUPER + SHIFT + F`), so a key you add always replaces the one that had it.

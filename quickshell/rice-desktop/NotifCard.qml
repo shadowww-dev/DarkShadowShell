@@ -16,7 +16,8 @@ Item {
     NPal { id: fallback }
     readonly property var pal: nf && nf.pal ? nf.pal : fallback
     readonly property bool urgent: n && n.urgency === 2
-    readonly property var made: new Date()
+    // when it came (the list makes its cards again when something changes: every card then said it came just now)
+    readonly property var made: nf && nf.bornAt ? nf.bornAt(n) : new Date()
     readonly property int fs: nf ? nf.fontSize : 13
     readonly property bool fromRight: !nf || nf.posX !== "left"
     readonly property string img: n && n.image && (!nf || nf.images) ? n.image : ""
@@ -53,7 +54,6 @@ Item {
         border.width: nc.urgent ? 1.5 : (nc.popup ? 1 : 0)
         border.color: nc.urgent ? "#FFB4AB" : nc.pal.line
         clip: true
-        Garland { z: 20; x: 24; y: 0; width: parent.width - 48; spacing: 30; bulb: 5; sag: 3; visible: Look.xmas && nc.popup }
         // the time it has left, as a thin line along the bottom
         Rectangle {
             visible: nc.popup && !(nc.urgent && (!nc.nf || nc.nf.sticky))
@@ -81,7 +81,7 @@ Item {
         x: 16; y: 16; width: 46; height: 46
         Blob { anchors.fill: parent; kind: Look.shape; visible: !nc.picture || icImg.status !== Image.Ready
             color: nc.urgent ? Qt.rgba(1, 0.42, 0.42, 0.35) : nc.pal.container
-            SlowSpin { turn: 360; period: 30000; running: nc.popup && !Look.lite } }
+            SlowSpin { turn: 360; period: 30000; running: nc.popup } }
         Image {
             id: icImg
             anchors.centerIn: parent

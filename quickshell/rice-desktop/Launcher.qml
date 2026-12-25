@@ -381,20 +381,7 @@ PanelWindow {
 
     LauncherM3 { id: m3; ln: ln; pal: lpal }
 
-    // smooth scrolling: the wheel and the keys move the view with an easing animation
     property bool noScroll: false
-    function clampY(v, view) { return Math.max(0, Math.min(v, view.contentHeight - view.height)) }
-    function glide(view, anim, y) {
-        const to = clampY(y, view)
-        anim.stop(); anim.from = view.contentY; anim.to = to; anim.start()
-    }
-    function wheel(view, anim, e, h) {
-        // a touchpad: the list follows the fingers (a glide per event lagged behind them)
-        if (e.pixelDelta.y !== 0) { anim.stop(); view.contentY = clampY(view.contentY - e.pixelDelta.y * 1.4, view); return }
-        const d = e.angleDelta.y * 1.9
-        const base = anim.running ? anim.to : view.contentY
-        glide(view, anim, base - d)
-    }
     function resetScroll() { if (m3) m3.reset() }
     onCurChanged: if (!noScroll) m3.follow()
 

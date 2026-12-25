@@ -10,5 +10,5 @@ for t in "$f" nautilus thunar nemo dolphin pcmanfm; do
   [ -n "$t" ] && command -v "$t" >/dev/null 2>&1 && exec "$t" "$@"
 done
 [ -x "$HOME/.local/bin/rice-app" ] && exec "$HOME/.local/bin/rice-app" files "$@"
-command -v notify-send >/dev/null 2>&1 && notify-send -a "DarkShadow's Shell" "No file manager" "Install one in Settings > Desktop > Look & Feel"
+command -v notify-send >/dev/null 2>&1 && notify-send -a "DarkShadowShell Reimagined" "No file manager" "Install one in Settings > Desktop > Look & Feel"
 exit 1

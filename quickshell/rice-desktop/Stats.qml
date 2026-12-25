@@ -25,7 +25,7 @@ Singleton {
                     if (!stats.haveGpu && (j.gpu > 0 || j.gtemp > 0)) stats.haveGpu = true
                     // V6.55: the last two minutes (a reading every 2 s), for the graphs of the bar's system card
                     const h = {}
-                    for (const k of ["cpu", "ram", "gpu", "temp"]) h[k] = (stats.hist[k] || []).concat([Number(j[k]) || 0]).slice(-60)
+                    for (const k of ["cpu", "ram", "gpu", "temp", "rx", "tx"]) h[k] = (stats.hist[k] || []).concat([Number(j[k]) || 0]).slice(-60)
                     stats.hist = h
                 } catch (e) { }
             }

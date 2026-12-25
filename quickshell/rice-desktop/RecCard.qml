@@ -20,7 +20,7 @@ PanelWindow {
     property real t: 0
     Behavior on t { NumberAnimation { duration: rc.open ? 440 : 200; easing.type: rc.open ? Easing.OutBack : Easing.InCubic; easing.overshoot: 1.2 } }
     onOpenChanged: { t = open ? 1 : 0; if (!open) trim = false }
-    NPal { id: pal; theme: "shell"; alpha: 0.95 }
+    NPal { id: pal; theme: "shell"; alpha: Look.panel; cardAlpha: Look.tiles }
 
     Trigger {
         name: "rec-card"; fresh: true

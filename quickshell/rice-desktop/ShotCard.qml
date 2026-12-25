@@ -15,7 +15,7 @@ PanelWindow {
     property real t: 0
     Behavior on t { NumberAnimation { duration: sc.open ? 420 : 200; easing.type: sc.open ? Easing.OutBack : Easing.InCubic; easing.overshoot: 1.2 } }
     onOpenChanged: t = open ? 1 : 0
-    NPal { id: pal; theme: "shell"; alpha: 0.95 }
+    NPal { id: pal; theme: "shell"; alpha: Look.panel; cardAlpha: Look.tiles }
 
     Trigger {
         name: "shot-card"; fresh: true

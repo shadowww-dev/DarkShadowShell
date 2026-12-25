@@ -3,13 +3,13 @@ import Quickshell.Io
 import QtQuick
 
 // Settings > Wallpaper: the wallpaper you have, the colors it gives the shell, and all your wallpapers to pick from.
-// The slideshow, live (video) wallpapers and the folders they come from (yours, Waypaper's): rice-walls.
+// Live (video) wallpapers and the folders they come from (yours, Waypaper's): rice-walls.
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property var w: ({ dir: "", current: "", still: "", walls: [] })
     property var st: ({ dirs: [], folders: [], waypaper: true, waypaper_found: false, waypaper_hook: false,
-                        slideshow: { on: false, minutes: 30, order: "shuffle", folder: "" }, live: { sound: false, now: "" }, have: {}, scene: "" })
+                        live: { sound: false, now: "" }, have: {} })
     Process {
         id: stProc
         command: ["bash", "-c", "\"$HOME/.local/bin/rice-walls\" state 2>/dev/null"]
@@ -28,7 +28,6 @@ Item {
         rw.command = ["bash", "-c", "\"$HOME/.local/bin/rice-walls\" \"$@\"", "_"].concat(args)
         rw.running = true
     }
-    function patch(k, v) { const n = Object.assign({}, st); const o = Object.assign({}, st.slideshow); o[k] = v; n.slideshow = o; st = n }
     // the folder picker (zenity), then the folder is added
     Process {
         id: pick
@@ -40,12 +39,18 @@ Item {
         id: wallsProc
         command: ["bash", "-c", "\"$HOME/.local/bin/rice-walls\" list 2>/dev/null"]
         running: true
-        stdout: StdioCollector { onStreamFinished: { try { page.w = JSON.parse(text) } catch (e) { } } }
+        stdout: StdioCollector { onStreamFinished: { if (text === page.wText) return; try { page.w = JSON.parse(text); page.wText = text } catch (e) { } } }
     }
+    property string wText: ""
     Timer { id: again; interval: 2500; onTriggered: wallsProc.running = true }
+    // V8.50: 60 at a time (a folder with a thousand pictures took gigabytes), and previews that are still being made are
+    // looked for again
+    property int cap: 60
+    readonly property bool missing: (w.walls || []).slice(0, cap).some(function(x) { return !x.thumb })
+    Timer { interval: 3000; repeat: true; running: page.visible && page.missing; onTriggered: if (!wallsProc.running) wallsProc.running = true }
     onVisibleChanged: if (visible) { wallsProc.running = true; stProc.running = true }
     function setWall(p) {
-        const n = Object.assign({}, w); n.current = p; w = n
+        const n = Object.assign({}, w); n.current = p; w = n; wText = ""
         Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-dashboard\" wall \"$1\"", "_", p])
         page.ctl.status = I18n.t("Wallpaper set, colors follow in a moment")
         again.restart()
@@ -132,7 +137,7 @@ Item {
         SectionTitle { text: I18n.t("Wallpaper control"); sub: I18n.t("Use your own wallpaper tool, or turn off the wallpaper picker.") }
         ToggleRow {
             label: I18n.t("Wallpapers from the shell")
-            desc: page.st.manage === false ? I18n.t("Off: the shell sets no wallpaper (no pictures, no live wallpapers, no slideshow). Your own tool can do it")
+            desc: page.st.manage === false ? I18n.t("Off: the shell sets no wallpaper (no pictures, no live wallpapers). Your own tool can do it")
                                            : I18n.t("On: the shell sets your wallpaper and takes its colors")
             checked: page.st.manage !== false
             onToggled: function(v) { const n = Object.assign({}, page.st); n.manage = v; page.st = n
@@ -148,6 +153,14 @@ Item {
                 page.walls(["picker", v ? "on" : "off"], I18n.t("Saved")) }
         }
 
+        ToggleRow {
+            label: I18n.t("A different wallpaper at every login")
+            desc: I18n.t("A random picture from your folders each time you log in, with its colors (not while a live wallpaper is on)")
+            checked: page.st.login_random !== false
+            onToggled: function(v) { const n = Object.assign({}, page.st); n.login_random = v; page.st = n
+                page.walls(["login-random", v ? "on" : "off"], v ? I18n.t("A new wallpaper at every login") : I18n.t("The wallpaper stays at login")) }
+        }
+
         // ---------- all wallpapers ----------
         SectionTitle {
             text: I18n.t("Your wallpapers")
@@ -159,7 +172,7 @@ Item {
             columns: width > 760 ? 4 : 3
             spacing: 10
             Repeater {
-                model: page.w.walls || []
+                model: (page.w.walls || []).slice(0, page.cap)
                 delegate: Item {
                     id: wt
                     readonly property bool on: page.w.current === modelData.path
@@ -178,7 +191,7 @@ Item {
                         anchors.margins: wt.on ? 6 : 0
                         cornerRadius: wt.on ? M3.rM : M3.rL
                         res: 480
-                        source: modelData.thumb ? "file://" + modelData.thumb : (modelData.live ? "" : "file://" + modelData.path)
+                        source: modelData.thumb ? "file://" + modelData.thumb : ""
                         scale: wm.containsMouse && !wt.on ? 1.03 : 1
                         Behavior on scale { NumberAnimation { duration: M3.d(220); easing.type: Easing.OutCubic } }
                         Behavior on anchors.margins { NumberAnimation { duration: M3.d(220); easing.type: M3.springy; easing.overshoot: 1.6 * Prefs.bounce } }
@@ -201,6 +214,8 @@ Item {
                 }
             }
         }
+        Btn { visible: (page.w.walls || []).length > page.cap; anchors.horizontalCenter: parent.horizontalCenter
+            text: I18n.t("Show more"); sym: "expand_more"; onClicked: page.cap += 60 }
         // ---------- animation: how a new wallpaper comes in ----------
         SectionTitle { text: I18n.t("Animation"); sub: I18n.t("How a new wallpaper comes in. Ripple and Portal start where your pointer is (Hyprland; niri: the middle).") }
         Flow {
@@ -238,104 +253,6 @@ Item {
             from: 0.4; to: 2.5; step: 0.1; decimals: 1; unit: "×"
             value: Number((page.st.transition || {}).speed || 1)
             onCommitted: function(x) { page.walls(["transition", "speed", x.toFixed(1)], I18n.t("Saved")) }
-        }
-
-            // ---------- slideshow ----------
-        SectionTitle { text: I18n.t("Slideshow"); sub: I18n.t("A new wallpaper from your folders every few minutes. The colors follow each one.") }
-        ToggleRow {
-            label: I18n.t("A different wallpaper at every login")
-            desc: I18n.t("A random picture from your folders each time you log in, with its colors (not while the slideshow or a live wallpaper is on)")
-            checked: page.st.login_random !== false
-            onToggled: function(v) { const n = Object.assign({}, page.st); n.login_random = v; page.st = n
-                page.walls(["login-random", v ? "on" : "off"], v ? I18n.t("A new wallpaper at every login") : I18n.t("The wallpaper stays at login")) }
-        }
-        ToggleRow {
-            label: I18n.t("Change the wallpaper by itself")
-            desc: page.st.slideshow.on ? I18n.t("On: the next one comes in the time you chose below") : I18n.t("Off: the wallpaper stays until you pick another one")
-            checked: page.st.slideshow.on === true
-            onToggled: function(v) { page.patch("on", v); page.walls(["slideshow", v ? "on" : "off"], v ? I18n.t("Slideshow on") : I18n.t("Slideshow off")) }
-        }
-        SegRow {
-            visible: page.st.slideshow.on === true
-            label: I18n.t("Every")
-            options: [{ label: I18n.t("5 min"), value: "5" }, { label: I18n.t("15 min"), value: "15" }, { label: I18n.t("30 min"), value: "30" }, { label: "1 h", value: "60" }, { label: "3 h", value: "180" }]
-            current: String(page.st.slideshow.minutes)
-            onChosen: function(v) { page.patch("minutes", Number(v)); page.walls(["slideshow", "minutes", v], I18n.t("Saved")) }
-        }
-        SegRow {
-            visible: page.st.slideshow.on === true
-            label: I18n.t("Order")
-            options: [{ label: I18n.t("Shuffle"), value: "shuffle" }, { label: I18n.t("By name"), value: "name" }]
-            current: page.st.slideshow.order || "shuffle"
-            onChosen: function(v) { page.patch("order", v); page.walls(["slideshow", "order", v], I18n.t("Saved")) }
-        }
-        SettingRow {
-            visible: page.st.slideshow.on === true && page.st.dirs.length > 1
-            label: I18n.t("From")
-            desc: page.st.slideshow.folder ? page.home(page.st.slideshow.folder) : I18n.t("All your folders")
-            reserved: 200
-            Btn { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                text: I18n.t("Change"); sym: "folder"; icon: ""
-                onClicked: {
-                    // all folders, then each folder in turn
-                    const l = [""].concat(page.st.dirs.map(function(d) { return d.path }))
-                    const i = l.indexOf(page.st.slideshow.folder || "")
-                    const nx = l[(i + 1) % l.length]
-                    page.patch("folder", nx); page.walls(["slideshow", "folder", nx], I18n.t("Saved"))
-                } }
-        }
-        SettingRow {
-            visible: page.st.slideshow.on === true
-            label: I18n.t("Next wallpaper")
-            desc: I18n.t("Skip to the next one now")
-            reserved: 160
-            Btn { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                text: I18n.t("Next"); sym: "skip_next"; icon: ""; primary: true
-                onClicked: { page.walls(["next"], I18n.t("Next wallpaper")); again.restart() } }
-        }
-
-        // ---------- V5.07: moving wallpapers drawn by the shell (no video, no mpvpaper) ----------
-        SectionTitle { text: I18n.t("Moving wallpapers"); sub: I18n.t("Drawn by the shell itself, no video needed: they stand still in Gaming mode and Light mode. Pick another wallpaper to stop one.") }
-        Flow {
-            width: parent.width
-            spacing: 12
-            Repeater {
-                model: [{ k: "aurora", n: "Aurora", i: "aurora.jpg" }, { k: "starfall", n: "Starfall", i: "" }, { k: "orbit", n: "Orbit", i: "orbit.jpg" }, { k: "mesh", n: "Mesh", i: "mesh.jpg" }]
-                delegate: Item {
-                    id: sc
-                    required property var modelData
-                    readonly property bool on: page.st.scene === modelData.k
-                    width: (parent.width - 36) / 4; height: width * 9 / 16 + 34
-                    Rectangle {
-                        id: scFace
-                        width: parent.width; height: width * 9 / 16
-                        radius: M3.sq ? 0 : M3.rM
-                        color: M3.surfaceHigh
-                        clip: true
-                        Image {
-                            anchors.fill: parent
-                            fillMode: Image.PreserveAspectCrop
-                            sourceSize.width: 400
-                            asynchronous: true
-                            source: sc.modelData.i !== "" ? "file://" + Quickshell.env("HOME") + "/.config/quickshell/rice-scene/" + sc.modelData.i
-                                    : "file://" + Quickshell.env("HOME") + "/Pictures/Wallpapers/starfall-lake.jpg"
-                        }
-                        Rectangle {
-                            anchors.fill: parent; radius: parent.radius; color: "transparent"
-                            border.width: sc.on ? 3 : 0; border.color: M3.primary
-                        }
-                        Rectangle {
-                            visible: sc.on
-                            anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 8
-                            width: 28; height: 28; radius: 14; color: M3.primary
-                            Icon { anchors.centerIn: parent; name: "check"; glyph: ""; size: 16; color: M3.inkPrimary }
-                        }
-                    }
-                    T { anchors.top: scFace.bottom; anchors.topMargin: 8; x: 4; text: I18n.t(sc.modelData.n); font.pixelSize: 13; font.weight: sc.on ? Font.DemiBold : Font.Normal }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                        onClicked: page.walls(["scene", sc.on ? "off" : sc.modelData.k], sc.on ? I18n.t("Stopped") : I18n.t("Moving wallpaper: %1", I18n.t(sc.modelData.n))) }
-                }
-            }
         }
 
         // ---------- live wallpapers ----------

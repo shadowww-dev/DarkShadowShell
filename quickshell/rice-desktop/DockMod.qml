@@ -99,6 +99,7 @@ Item {
                 break
             case "network": dm.run("\"$HOME/.local/bin/rice-wifi\" " + dm.sx() + dm.at()); break
             case "bluetooth": dm.run("\"$HOME/.local/bin/rice-bluetooth\" " + dm.sx() + dm.at()); break
+            case "battery": dm.run("\"$HOME/.local/bin/rice-battery\" menu " + dm.sx() + dm.at()); break
             case "weather": BarSvc.refreshWx(); break
             case "sysmon": dm.run("\"$HOME/.local/bin/rice-perf\" >/dev/null 2>&1 || missioncenter || gnome-system-monitor"); break
             case "search": dm.run("\"$HOME/.local/bin/rice-launch\""); break
@@ -125,9 +126,7 @@ Item {
         Grid {
             columns: dm.vert ? 1 : 2; spacing: 4
             horizontalItemAlignment: Grid.AlignHCenter; verticalItemAlignment: Grid.AlignVCenter
-            MIcon { size: 18; name: dm.charging ? "battery_charging_full" : "battery_full"; glyph: String.fromCodePoint(dm.charging ? 0xF0084 : 0xF0079)
-                color: !dm.charging && dm.battPct <= 15 ? "#ff8a80" : dm.np.primary }
-            Text { text: dm.battPct + (dm.vert ? "" : "%"); color: dm.np.fg; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium }
+            BattIcon { s: 18; pct: dm.battPct; charging: dm.charging; fg: dm.np.fg; accent: dm.np.primary; family: Fonts.main }
         }
     }
     Component { id: cVol

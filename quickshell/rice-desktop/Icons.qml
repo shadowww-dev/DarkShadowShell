@@ -16,7 +16,17 @@ Singleton {
     property var asked: ({})
     // Edit mode > Icons > Icon pack (V4.89): an icon theme of this computer drawn before the system's one ("" = the system's)
     property string theme: ""
-    onThemeChanged: { ic.files = ({}); ic.asked = ({}); ic.pending = []; ic.rev++ }
+    onThemeChanged: forget()
+    // every icon is looked up again. V8.50: the two lists are emptied in place and before "files": as new objects they woke
+    // the bindings up half way, the names were asked for and thrown away again, and every icon stayed empty with a pack
+    property int gen: 0
+    function forget() {
+        ic.gen++
+        for (const k in ic.asked) delete ic.asked[k]
+        ic.pending.length = 0
+        ic.files = ({})
+        ic.rev++
+    }
 
     // V4.89: the themed looks (Edit mode > Icons): an app drawn as one plain sign in your theme's colors, like the
     // themed icons of Android. Known apps get their own sign (Nerd Font glyphs); others keep their picture, recolored.
@@ -101,18 +111,31 @@ Singleton {
         if (!ic.asked[n]) { ic.asked[n] = true; ic.pending.push(n); batch.restart() }
         return ""
     }
+    // V8.50: can this Qt draw SVG files? Without its SVG plugin (qt6-svg) every icon of Papirus or Breeze stayed empty:
+    // then only PNG files are looked for, and the app's own icon stands in
+    property bool svg: true
+    onSvgChanged: forget()
+    Image {
+        asynchronous: false; cache: false; visible: false
+        source: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'><rect width='4' height='4' fill='white'/></svg>"
+        onStatusChanged: if (status === Image.Error) { ic.svg = false; console.warn("no SVG icons: Qt's SVG plugin is missing (package qt6-svg)") }
+    }
     Timer { id: batch; interval: 40; onTriggered: ic.next() }
     function next() {
         if (look.running || ic.pending.length === 0) return
         look.names = ic.pending.splice(0, 60)
+        look.gen = ic.gen
         look.running = true
     }
     Process {
         id: look
         property var names: []
-        command: ["env", "RICE_ICON_THEME=" + ic.theme, "bash", Quickshell.shellPath("iconfile.sh")].concat(names)
+        property int gen: 0
+        command: ["env", "RICE_ICON_THEME=" + ic.theme, "RICE_ICON_SVG=" + (ic.svg ? "1" : "0"), "bash", Quickshell.shellPath("iconfile.sh")].concat(names)
         stdout: StdioCollector {
             onStreamFinished: {
+                // the pack was changed while it looked: these are the old pack's files
+                if (look.gen !== ic.gen) { if (ic.pending.length > 0) batch.restart(); return }
                 const f = Object.assign({}, ic.files)
                 text.split("\n").forEach(function(l) {
                     const i = l.indexOf("\t")

@@ -61,13 +61,6 @@ THEMES = {
         "bar": "islands", "bar_opacity": 0.45, "widgets": "shadow", "notify": "glass", "notify_radius": 24,
         "rounding": 16, "gaps_in": 6, "gaps_out": 14, "border": 1, "font": UI_FONT,
         "preview": ["#1b2230", "#9fc4ff", "#eef3ff"]},
-    "christmas": {
-        "name": "Christmas", "desc": "A snowy night: red and pine, falling snow, a cabin and a lit tree on the wallpaper",
-        "colors": "christmas", "corners": 1.2, "shape": "flower", "wavy": True, "motion": "expressive", "bounce": 0.9,
-        "bar": "islands", "bar_opacity": 0.6, "widgets": "shadow", "notify": "glass", "notify_radius": 20,
-        "rounding": 14, "gaps_in": 5, "gaps_out": 12, "border": 1, "font": UI_FONT,
-        "extra": {"snow": True, "xmas": True}, "wallpaper_name": "christmas-night.jpg",
-        "preview": ["#0f1d17", "#e0464f", "#f6efe2"]},
     "neon": {
         "name": "Neon", "desc": "Outlines that glow in violet, angled shapes, pills on the bar",
         "colors": "orchid", "corners": 0.6, "shape": "diamond", "wavy": False, "motion": "expressive", "bounce": 0.6,
@@ -77,7 +70,7 @@ THEMES = {
     "ember": {
         "name": "Ember", "desc": "Warm reds on near black, solid cards, a bold island",
         "colors": "ember", "corners": 0.8, "shape": "burst", "wavy": True, "motion": "expressive", "bounce": 0.8,
-        "bar": "island", "bar_opacity": 0.85, "widgets": "shadow", "notify": "solid", "notify_radius": 14,
+        "bar": "floating", "bar_opacity": 0.85, "widgets": "shadow", "notify": "solid", "notify_radius": 14,
         "rounding": 8, "gaps_in": 4, "gaps_out": 8, "border": 2, "font": UI_FONT,
         "preview": ["#1a0a0a", "#ff6a63", "#ffe3e1"]},
     "frost": {
@@ -90,7 +83,7 @@ THEMES = {
     "luxe": {
         "name": "Luxe", "desc": "Gold on black, thin lines, slow and calm: a watch, not a toy",
         "colors": "gold", "corners": 0.7, "shape": "gem", "wavy": False, "motion": "standard", "bounce": 0.2,
-        "bar": "island", "bar_opacity": 0.92, "widgets": "outline", "notify": "outline", "notify_radius": 12,
+        "bar": "floating", "bar_opacity": 0.92, "widgets": "outline", "notify": "outline", "notify_radius": 12,
         "rounding": 8, "gaps_in": 5, "gaps_out": 12, "border": 1, "font": UI_FONT,
         "extra": {"notify_colors": "black", "lock_style": "glance"},
         "preview": ["#0d0b07", "#e6b84a", "#f8efd8"]},
@@ -129,13 +122,13 @@ THEMES = {
     "tokyonight": {
         "name": "Tokyo Night", "desc": "Neon blue city lights on navy, a monospace font, a sharp edge bar",
         "colors": "tokyonight", "corners": 0.6, "shape": "hexagon", "wavy": False, "motion": "standard", "bounce": 0.3,
-        "bar": "edge", "bar_opacity": 0.9, "widgets": "outline", "notify": "outline", "notify_radius": 8,
+        "bar": "dynamic", "bar_opacity": 0.9, "widgets": "outline", "notify": "outline", "notify_radius": 8,
         "rounding": 6, "gaps_in": 4, "gaps_out": 8, "border": 2, "font": MONO_FONT,
         "preview": ["#1a1b26", "#7aa2f7", "#c0caf5"]},
     "gruvbox": {
         "name": "Gruvbox", "desc": "Retro groove: warm yellows and browns, solid cards, a little grit",
         "colors": "gruvbox", "corners": 0.5, "shape": "pentagon", "wavy": False, "motion": "standard", "bounce": 0.2,
-        "bar": "island", "bar_opacity": 0.95, "widgets": "shadow", "notify": "solid", "notify_radius": 8,
+        "bar": "floating", "bar_opacity": 0.95, "widgets": "shadow", "notify": "solid", "notify_radius": 8,
         "rounding": 4, "gaps_in": 4, "gaps_out": 8, "border": 2, "font": MONO_FONT,
         "preview": ["#282828", "#fabd2f", "#ebdbb2"]},
     "nord": {
@@ -157,11 +150,11 @@ THEMES = {
         "rounding": 8, "gaps_in": 4, "gaps_out": 9, "border": 2, "font": UI_FONT,
         "preview": ["#1f1f28", "#7e9cd8", "#dcd7ba"]},
 }
-ORDER = ["darkshadow", "christmas", "terminal", "glass", "neon", "ember", "frost", "luxe", "oled", "brutal", "sakura",
+ORDER = ["darkshadow", "terminal", "glass", "neon", "ember", "frost", "luxe", "oled", "brutal", "sakura",
          "catppuccin", "rosepine", "tokyonight", "gruvbox", "nord", "everforest", "kanagawa"]
 # V6.55: what a style changes beyond its own keys (Minimal mode, the notification colors, the lock screen style) goes
 # back to how you had it when the next style does not set it, so leaving Brutal gives your round corners back
-EXTRA_KEYS = ("minimal", "notify_colors", "lock_style", "snow", "xmas")
+EXTRA_KEYS = ("minimal", "notify_colors", "lock_style")
 PRESETS = DIR + "/presets.json"
 
 
@@ -230,9 +223,6 @@ def clean_extra(e):
         out["notify_colors"] = e["notify_colors"]
     if e.get("lock_style") in LOCK_STYLES:
         out["lock_style"] = e["lock_style"]
-    for bk in ("snow", "xmas"):
-        if isinstance(e.get(bk), bool):
-            out[bk] = e[bk]
     return out
 
 
@@ -279,12 +269,6 @@ def apply_extra(ex):
         tool("rice-notify", "set", "colors", ex["notify_colors"])
     if ex.get("lock_style"):
         tool("rice-lock", "set", "style", ex["lock_style"])
-    if "xmas" in ex:      # the Christmas look: lights on the bar and cards, festive icons (desktop.json "xmas")
-        tool("desktop-set", "xmas", "on" if ex["xmas"] else "off")
-    if "snow" in ex:      # falling snow on the desktop (the weather effect), off again when the next style has none
-        if ex["snow"]:
-            tool("rice-vibe", "set", "weather_mode", "snow")
-        tool("rice-vibe", "set", "weather", "on" if ex["snow"] else "off")
 
 
 def current_extra(k):
@@ -298,10 +282,6 @@ def current_extra(k):
     if k == "lock_style":
         v = jread(DIR + "/lock.json").get("style", "cards")
         return v if v in LOCK_STYLES else "cards"
-    if k == "xmas":
-        return jread(DIR + "/desktop.json").get("xmas") is True
-    if k == "snow":
-        return jread(DIR + "/vibe.json").get("weather") is True
     return None
 
 
@@ -460,7 +440,7 @@ def palette():
         pass
     acc = k.get("selection_background") or "#9ec9bd"
     try:
-        m = re.search(r"@define-color accent (#[0-9a-fA-F]{6})", open(HOME + "/.config/waybar/colors.css").read())
+        m = re.search(r"@define-color accent (#[0-9a-fA-F]{6})", open(HOME + "/.config/rice/colors.css").read())
         if m and "selection_background" not in k:
             acc = m.group(1)
     except OSError:

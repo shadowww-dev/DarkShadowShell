@@ -179,7 +179,7 @@ Item {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 flickableDirection: Flickable.HorizontalFlick
-                WheelHandler { onWheel: function(e) { chips.contentX = Math.max(0, Math.min(chips.contentWidth - chips.width, chips.contentX - (e.angleDelta.y + e.angleDelta.x) * 0.6)) } }
+                SmoothWheel { flick: chips; horizontal: true }
                 Row {
                     id: chipRow
                     x: 4
@@ -221,8 +221,7 @@ Item {
                 highlightFollowsCurrentItem: true
                 highlightMoveDuration: 0
                 boundsBehavior: Flickable.StopAtBounds
-                NumberAnimation { id: gridA; target: gridV; property: "contentY"; duration: 320; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1] }
-                WheelHandler { acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; onWheel: function(e) { ln.wheel(gridV, gridA, e, false) } }
+                SmoothWheel { id: gridA; flick: gridV; step: 200 }
                 highlight: Item {
                     z: 0
                     Rectangle { anchors.fill: parent; anchors.margins: 3; radius: Look.sq ? 0 : (28); color: m3.pal.container
@@ -280,8 +279,7 @@ Item {
             highlightFollowsCurrentItem: true
             highlightMoveDuration: 0
             boundsBehavior: Flickable.StopAtBounds
-            NumberAnimation { id: listA; target: listV; property: "contentY"; duration: 300; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1] }
-            WheelHandler { acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; onWheel: function(e) { ln.wheel(listV, listA, e, false) } }
+            SmoothWheel { id: listA; flick: listV; step: 190 }
             delegate: Item {
                 id: row
                 required property var modelData
@@ -428,16 +426,16 @@ Item {
     // keep the chosen one in sight (the keys move it)
     function follow() {
         if (home && drawer) {
-            const y = Math.floor(ln.cur / cols) * cellH, base = gridA.running ? gridA.to : gridV.contentY
-            if (y < base) ln.glide(gridV, gridA, y)
-            else if (y + cellH > base + gridV.height) ln.glide(gridV, gridA, y + cellH - gridV.height)
+            const y = Math.floor(ln.cur / cols) * cellH, base = gridA.gliding ? gridA.goal : gridV.contentY
+            if (y < base) gridA.to(y)
+            else if (y + cellH > base + gridV.height) gridA.to(y + cellH - gridV.height)
         } else {
             // V4.92: the list glides to the chosen row too (it jumped)
             const it = listV.itemAtIndex(ln.cur)
             if (!it) { listV.positionViewAtIndex(ln.cur, ListView.Contain); return }
-            const base = listA.running ? listA.to : listV.contentY
-            if (it.y < base + 4) ln.glide(listV, listA, ln.cur === 0 ? 0 : it.y - 8)
-            else if (it.y + it.height > base + listV.height - 4) ln.glide(listV, listA, it.y + it.height - listV.height + 8)
+            const base = listA.gliding ? listA.goal : listV.contentY
+            if (it.y < base + 4) listA.to(ln.cur === 0 ? 0 : it.y - 8)
+            else if (it.y + it.height > base + listV.height - 4) listA.to(it.y + it.height - listV.height + 8)
         }
     }
     function reset() { gridA.stop(); listA.stop(); gridV.contentY = 0; listV.contentY = 0 }

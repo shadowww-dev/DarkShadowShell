@@ -1,6 +1,6 @@
 import QtQuick
 
-// The shape library of DarkShadow's Shell (the same as Settings > Appearance > Shapes), for the apps.
+// The shape library of DarkShadow's Shell (the same as the shell's), for the apps.
 // Round:    circle, oval, pill, semicircle, arch, fan, bun, heart, ghostish
 // Polygons: square, slanted, arrow, triangle, diamond, pentagon, hexagon, gem (all with round corners)
 // Wavy:     cookie (= cookie9), cookie4, cookie6, cookie7, cookie12, sun, verysunny, flower, clover (= clover4),

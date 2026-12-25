@@ -16,7 +16,7 @@ PanelWindow {
     Behavior on t { NumberAnimation { duration: cs.open ? 340 : 170; easing.type: Easing.OutCubic } }
     onOpenChanged: { t = open ? 1 : 0; if (open) { q = ""; find.text = ""; load.running = true; focusT.restart() } }
 
-    NPal { id: pal; theme: "shell"; alpha: 0.95 }
+    NPal { id: pal; theme: "shell"; alpha: Look.panel; cardAlpha: Look.tiles }
 
     Trigger {
         name: "keys-open"; fresh: true
@@ -170,6 +170,7 @@ PanelWindow {
         }
 
         Flickable {
+            SmoothWheel { flick: body }
             id: body
             x: 24; y: head.y + head.height + 16
             width: parent.width - 48; height: parent.height - y - 24

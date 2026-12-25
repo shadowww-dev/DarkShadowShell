@@ -9,12 +9,20 @@ Singleton {
     property bool blur: true
     // how strong the widget cards are, for all widgets (Settings > Widgets > Transparency): 1 solid .. 0.2 see-through
     property real widgetAlpha: 1
-    // no blur and no transparency at all (Settings > Services: Lite, or gaming mode)
+    // Edit mode: every widget is drawn inside the editor's own window (EditorWindow.qml) while you edit. Before, each one
+    // had a window as big as the screen, and the compositor blended and blurred all of them on every frame
+    property Item editHost: null
+    // V8.40: the wallpaper, small and soft, for the glass of the widgets in Edit mode (one window: no compositor blurs in it)
+    property Item editSoft: null
+    property real editSoftK: 1                     // its size : the screen's
+    // V8.20 glass (Settings > Appearance > Glass & blur; rice-glass): how solid the menus and panels are that have no slider of
+    // their own (the clipboard, the keys, the Task view, the volume pill ...). Without blur they stay nearly solid
+    property real glass: 0.76
+    property bool glassBlur: true
+    readonly property real panel: glassBlur ? glass : Math.max(0.94, glass)
+    readonly property real tiles: glassBlur && !flat ? 0.7 : 1          // the cards that lie on them
+    // no blur and no transparency at all (gaming mode, or Minimal mode with solid windows)
     property bool flat: false
-    // Light mode (Settings > Home): the visualizer stops and widgets pause while a window covers them
-    property bool lite: false
-    // the Christmas look (desktop.json "xmas", set by the Christmas theme): lights on the bar and cards, festive icons
-    property bool xmas: false
     // windows cover the desktop (rice-busy): the widgets' decorative motion pauses (nobody sees it, and the
     // compositor does not have to redraw the desktop under the windows)
     property bool covered: false
@@ -39,16 +47,16 @@ Singleton {
     property real shadowSize: 18
     property real shadowStrength: 0.45
     readonly property bool shadows: shadowsAll && !flat && !sq      // V4.98: none in Minimal mode
-    // your shape (Settings > Appearance > Shapes; settings-app.json): icons, loaders and highlights take it
+    // your shape (the theme; settings-app.json): icons, loaders and highlights take it
     property string shape: "verysunny"
-    // progress lines and rings: wavy or flat, and how thick (Settings > Appearance > Components; settings-app.json)
+    // progress lines and rings: wavy or flat, and how thick (the theme; settings-app.json)
     property bool wavy: true
     property real waveThick: 4
     // Material 3 motion curves for the panels: in on emphasized-decelerate, out on emphasized-accelerate
     readonly property var decel: [0.05, 0.7, 0.1, 1, 1, 1]
     readonly property var accel: [0.3, 0, 0.8, 0.15, 1, 1]
     readonly property var emph: [0.2, 0, 0, 1, 1, 1]
-    // the accent color of your theme (Waybar colors), used by the Google style and the visualizer
+    // the accent color of your theme (~/.config/rice/colors.css), used by the Google style and the visualizer
     property color accent: "#9ec9bd"
     // V4.92: a new wallpaper's colors flow in over 0.7 s (not on the first read at start)
     property bool accentReady: false

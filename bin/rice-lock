@@ -30,7 +30,7 @@ FONTS = DIR + "/fonts.json"
 HYPR = HOME + "/.config/hypr"
 LOCK = HYPR + "/hyprlock.conf"
 IDLE = HYPR + "/hypridle.conf"
-WAYBAR_COLORS = HOME + "/.config/waybar/colors.css"
+ACCENT_CSS = HOME + "/.config/rice/colors.css"
 WALL = HOME + "/.cache/hyprquickpaper-current"
 WEATHER = HOME + "/.cache/rice/weather.txt"
 BIN = HOME + "/.local/bin"
@@ -39,19 +39,25 @@ DEFAULTS = {
     # idle
     "lock_after": 5, "screen_off_after": 0, "suspend_after": 15, "lock_before_sleep": True,
     # lock screen
-    "managed": True, "style": "cards", "layout": "center", "clock": "big", "clock_24h": True, "accent_clock": False, "clock_font": "default",
+    "managed": True, "style": "depth", "layout": "center", "clock": "big", "clock_24h": True, "accent_clock": False, "clock_font": "default",
     "date": True, "greeting": True, "avatar": True, "input": "pill", "power": True,
     "background": "screenshot", "blur": 3, "dim": 0.5,
     "media": True, "resources": False, "notifications": True, "weather": False,
     # V5.03: unlock with a finger too (fprintd), next to the password
     "fingerprint": False,
+    # V8.10: the Depth style: the clock behind the person in the wallpaper, its digits, where it is (-1: found by itself),
+    # its size (parts of the screen's height) and shape, and the side of the music and the notifications
+    "depth": True, "d_look": "line", "d_stack": False, "d_size": 0.32, "d_tall": 2.0, "d_x": -1.0, "d_y": -1.0,
+    "d_color": "accent", "d_dim": 0.08, "d_side": "left",
 }
 INTS = {"lock_after": (0, 120), "screen_off_after": (0, 120), "suspend_after": (0, 240), "blur": (0, 4)}
-FLOATS = {"dim": (0.2, 1.0)}
-# clock fonts (rice-fonts downloads them; "default" is your Numbers font from Settings > Services)
+FLOATS = {"dim": (0.2, 1.0), "d_size": (0.1, 0.8), "d_tall": (0.9, 3.6), "d_x": (-1.0, 1.0), "d_y": (-1.0, 1.0), "d_dim": (0.0, 0.6)}
+DIGITS = ["line", "bubble", "fine", "rail", "beads"]
+# clock fonts (rice-fonts downloads them; "default" is your Numbers font from Settings > Fonts)
 CLOCK_FONTS = {"default": "", "bebas": "Bebas Neue", "orbitron": "Orbitron", "outfit": "Outfit",
                "grotesk": "Space Grotesk", "unbounded": "Unbounded", "shoulders": "Big Shoulders Display"}
-CHOICES = {"style": ["cards", "glance", "classic"], "layout": ["center", "left"], "clock": ["big", "stacked", "minimal", "shape"], "clock_font": list(CLOCK_FONTS),
+CHOICES = {"d_look": DIGITS, "d_color": ["accent", "full", "white"], "d_side": ["left", "right"],
+           "style": ["depth", "cards", "glance", "classic"], "layout": ["center", "left"], "clock": ["big", "stacked", "minimal", "shape"], "clock_font": list(CLOCK_FONTS),
            "input": ["pill", "box", "line"], "background": ["screenshot", "wallpaper", "color"]}
 
 
@@ -77,6 +83,9 @@ def load():
                    "resources": lk.get("widgets") is True}
         except Exception:
             raw = {}
+    # V8.10: the Depth lock screen is the new one; everyone sees it once (the others stay in Settings)
+    if raw and "d_look" not in raw:
+        raw["style"] = "depth"
     for k, d in DEFAULTS.items():
         v = raw.get(k, d)
         if isinstance(d, bool):
@@ -85,7 +94,7 @@ def load():
             c[k] = v if v in CHOICES[k] else d
         elif k in FLOATS:
             try:
-                c[k] = round(clamp(float(v), *FLOATS[k]), 2)
+                c[k] = round(clamp(float(v), *FLOATS[k]), 3)
             except Exception:
                 c[k] = d
         else:
@@ -94,6 +103,12 @@ def load():
             except Exception:
                 c[k] = d
     return c
+
+
+def to_login():
+    """the login screen (SDDM) follows, a moment after the last change"""
+    if os.access(BIN + "/rice-sddm", os.X_OK):
+        subprocess.Popen([BIN + "/rice-sddm", "sync-soon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def save(c):
@@ -120,7 +135,7 @@ def fonts():
 
 def accent():
     try:
-        m = re.search(r"@define-color\s+accent\s+#([0-9a-fA-F]{6})", open(WAYBAR_COLORS).read())
+        m = re.search(r"@define-color\s+accent\s+#([0-9a-fA-F]{6})", open(ACCENT_CSS).read())
         if m:
             h = m.group(1)
             return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
@@ -479,9 +494,7 @@ SHOT = HOME + "/.cache/rice/lock-shot.png"
 FALLBACK = HOME + "/.cache/rice/lock-fallback"
 # the parts it shares with the desktop shell (copied from rice-desktop when they are newer)
 SHARED = ["Look", "Fonts", "DashFont", "MIcon", "T", "Blob", "ShapeImage", "WavyLine", "WavyArc",
-          "RoundImage", "NPal", "Trigger", "Shadow", "Tr",
-          # V6.10 Vibe: the ring around the cover (LockBeat.qml)
-          "CavaFeed", "CavaUser", "LiquidWave", "LiquidRing"]
+          "RoundImage", "NPal", "Trigger", "Shadow", "Tr", "Digits", "Depth", "LockFace", "Frost", "Glyphs"]
 
 
 def sync_shared():
@@ -548,7 +561,8 @@ def lock_now(preview=False, test=False):
     sync_shared()
     os.makedirs(HOME + "/.cache/rice", exist_ok=True)
     # Background: Screenshot: what is on the screen now (taken before the lock covers it)
-    if c["background"] == "screenshot" and shutil.which("grim"):
+    # (the Depth style lets it fade into the wallpaper)
+    if (c["background"] == "screenshot" or c["style"] == "depth") and shutil.which("grim"):
         try:
             subprocess.run(["grim", "-l", "1", SHOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4)
         except Exception:
@@ -566,6 +580,8 @@ def lock_now(preview=False, test=False):
         return
     if test:
         env["RICE_LOCK_TEST"] = "1"
+    if c["style"] == "depth" and os.path.exists(SHOT):
+        env["RICE_LOCK_SHOT"] = SHOT
     for f in (ACTIVE, FALLBACK):
         try:
             os.remove(f)
@@ -616,7 +632,15 @@ def main(argv):
         out["has_face"] = os.path.exists(HOME + "/.face")
         out["accent"] = "#%02x%02x%02x" % accent()
         out["wall"] = wall_path()
-        out["shot"] = SHOT if out.get("background") == "screenshot" and os.path.exists(SHOT) else ""
+        out["shot"] = SHOT if (out.get("background") == "screenshot" or out["style"] == "depth") and os.path.exists(SHOT) else ""
+        # the person cut out of this wallpaper (rice-depth), when there is one
+        out["cut"] = ""
+        try:
+            dj = json.load(open(HOME + "/.cache/rice/depth.json"))
+            if dj.get("ok") and dj.get("wall") == out["wall"] and os.path.exists(dj.get("cut", "")):
+                out["cut"] = dj["cut"]
+        except Exception:
+            pass
         out["pam"] = "hyprlock" if os.path.exists("/etc/pam.d/hyprlock") else "login"
         out["shell_ok"] = bool(qs_bin()) and os.path.exists(LOCKQS + "/shell.qml")
         out["has_hyprlock"] = bool(shutil.which("hyprlock"))
@@ -659,11 +683,14 @@ def main(argv):
                 die("%s: %s" % (k, "|".join(CHOICES[k])))
             c[k] = v
         elif k in FLOATS:
-            c[k] = round(clamp(float(v), *FLOATS[k]), 2)
+            c[k] = round(clamp(float(v), *FLOATS[k]), 3)
         else:
             c[k] = int(clamp(float(v), *INTS[k]))
         save(c)
         apply(c)
+        # V8.40: the login screen has the same clock
+        if k.startswith("d_") or k in ("depth", "clock_24h"):
+            to_login()
         # a clock font that is not here yet: download it (rice-fonts), then write the lock screen again
         fam = CLOCK_FONTS.get(c.get("clock_font", "default"))
         if k == "clock_font" and fam and not font_installed(fam) and os.path.exists(BIN + "/rice-fonts"):

@@ -21,7 +21,7 @@ PanelWindow {
     Behavior on t { NumberAnimation { duration: sr.open ? 320 : 180; easing.type: Easing.OutCubic } }
     onOpenChanged: t = open ? 1 : 0
 
-    NPal { id: pal; theme: "shell"; alpha: 0.94 }
+    NPal { id: pal; theme: "shell"; alpha: Look.panel; cardAlpha: Look.tiles }
     readonly property string home: Quickshell.env("HOME")
 
     Trigger {
@@ -125,6 +125,7 @@ PanelWindow {
                 height: Math.min(220, txt.implicitHeight + 24)
                 radius: Look.sq ? 0 : (16); color: pal.card; clip: true
                 Flickable {
+                    SmoothWheel { flick: fl }
                     id: fl
                     anchors.fill: parent; anchors.margins: 12
                     contentHeight: txt.implicitHeight; clip: true

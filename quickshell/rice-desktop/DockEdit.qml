@@ -43,7 +43,7 @@ PanelWindow {
     function settings() { close(); Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-settings\" 14"]) }
     function edit(sec) { close(); dock.editDock(sec) }
 
-    NPal { id: pal; theme: "shell"; alpha: 0.96 }
+    NPal { id: pal; theme: "shell"; alpha: Look.panel; cardAlpha: Look.tiles }
     readonly property var dc: dock ? dock.dc : ({})
     readonly property bool vert: dock ? dock.vert : false
 

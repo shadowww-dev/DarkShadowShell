@@ -96,7 +96,8 @@ Item {
                 Ic { anchors.centerIn: parent; name: "play_arrow"; size: 40; color: Theme.inkPrimary }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { Sys.app("player", [q.e.path]); q.close() } }
             }
-            Flickable {
+            Flickable { id: sw30;
+                SmoothWheel { flick: sw30 }
                 visible: q.text
                 anchors.fill: parent
                 anchors.margins: 16

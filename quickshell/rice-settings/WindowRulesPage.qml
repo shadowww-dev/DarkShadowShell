@@ -6,7 +6,7 @@ import QtQuick
 // optional gaming workspace. Kept by rice-rules in ~/.config/rice/rules.json: updates never touch them.
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
 
     property var gaming: ({ on: false, ws: "9", launchers: true, fullscreen: false, nogaps: true, follow: true })
     property var rules: []
@@ -124,7 +124,7 @@ Item {
                     id: fl; x: 44; y: 18; width: 86; height: 56; radius: M3.sq ? 0 : (12); color: M3.primaryContainer; border.width: 2; border.color: M3.primary
                     Icon { anchors.centerIn: parent; name: "picture_in_picture"; glyph: ""; size: 20; color: M3.inkPrimaryC }
                     SequentialAnimation on y {
-                        running: page.visible; loops: Animation.Infinite
+                        running: page.visible; loops: 3
                         NumberAnimation { to: 12; duration: 1800; easing.type: Easing.InOutSine }
                         NumberAnimation { to: 22; duration: 1800; easing.type: Easing.InOutSine }
                     }

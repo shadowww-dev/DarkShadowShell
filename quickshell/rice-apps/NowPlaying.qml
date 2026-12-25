@@ -32,6 +32,7 @@ Rectangle {
         }
     }
     Flickable {
+        SmoothWheel { flick: fl }
         id: fl
         anchors.top: top.bottom
         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom

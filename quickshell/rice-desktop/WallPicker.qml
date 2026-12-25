@@ -20,7 +20,7 @@ PanelWindow {
     id: wp
     property bool open: false
     property real t: 0
-    Behavior on t { NumberAnimation { duration: wp.open ? (Look.lite ? 320 : 620) : 220; easing.type: Easing.Linear } }
+    Behavior on t { NumberAnimation { duration: wp.open ? (620) : 220; easing.type: Easing.Linear } }
     function ease(p) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 4) }
     function clamp01(p) { return Math.max(0, Math.min(1, p)) }
     readonly property real et: ease(t)
@@ -28,7 +28,7 @@ PanelWindow {
         t = open ? 1 : 0
         if (open) { query = ""; search.text = ""; kind = "all"; centered = false; list.running = true; prefsP.running = true; focusT.restart() }
     }
-    NPal { id: pal; theme: "shell"; alpha: 0.94 }
+    NPal { id: pal; theme: "shell"; alpha: Look.panel; cardAlpha: Look.tiles }
 
     visible: open || (t > 0.01 && !closeT.done)
     // if the closing animation ever stalls (the compositor sent no frames for a moment), it still goes away
@@ -88,7 +88,7 @@ PanelWindow {
     // where the carousel is (it glides to `sel`); `snap` puts it there at once (opening, a new search)
     property real pos: 0
     property bool snap: true
-    Behavior on pos { enabled: !wp.snap; NumberAnimation { duration: Look.lite ? 220 : 460; easing.type: Easing.OutQuint } }
+    Behavior on pos { enabled: !wp.snap; NumberAnimation { duration: 460; easing.type: Easing.OutQuint } }
     function go(i, now) {
         if (shown.length === 0) { sel = 0; return }
         sel = Math.max(0, Math.min(shown.length - 1, i))
@@ -104,7 +104,7 @@ PanelWindow {
     onKindChanged: if (open) { centered = false; center(); centered = true; ftA.restart() }
     // the list changed (you typed, another chip): the cards come in again
     property real ft: 1
-    NumberAnimation { id: ftA; target: wp; property: "ft"; from: 0; to: 1; duration: Look.lite ? 260 : 480; easing.type: Easing.Linear }
+    NumberAnimation { id: ftA; target: wp; property: "ft"; from: 0; to: 1; duration: 480; easing.type: Easing.Linear }
 
     Process {
         id: list
@@ -311,7 +311,7 @@ PanelWindow {
                     anchors.left: parent.left; anchors.top: parent.top; anchors.margins: 14
                     width: lvT.implicitWidth + 30; height: 26; radius: Look.sq ? 0 : (13); color: Qt.rgba(0, 0, 0, 0.58)
                     Rectangle { x: 11; anchors.verticalCenter: parent.verticalCenter; width: 7; height: 7; radius: Look.sq ? 0 : (3.5); color: "#ff5a5a"
-                        SequentialAnimation on opacity { running: wp.open && !Look.lite && card.focus0; loops: Animation.Infinite
+                        SequentialAnimation on opacity { running: wp.open && card.focus0; loops: Animation.Infinite
                             NumberAnimation { to: 0.25; duration: 700 } NumberAnimation { to: 1; duration: 700 } } }
                     Text { id: lvT; x: 23; anchors.verticalCenter: parent.verticalCenter; text: "LIVE"; color: "white"
                         font.family: Fonts.main; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1 }

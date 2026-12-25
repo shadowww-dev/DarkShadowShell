@@ -57,7 +57,7 @@ Item {
                 value: Math.max(0.01, v / 100)
                 color: bt.low ? bt.cWarn : bt.cMain; track: bt.cTrack }
             Blob { anchors.centerIn: parent; width: 40; height: 40; kind: Look.shape; color: bt.pal ? bt.pal.chip : Qt.rgba(1, 1, 1, 0.08)
-                SlowSpin { turn: 360; period: 20000; running: (bt.charging && !Look.lite) && !Look.covered } }
+                SlowSpin { turn: 360; period: 20000; running: (bt.charging) && !Look.covered } }
             T { kind: "icon"; anchors.centerIn: parent; text: bt.charging ? "" : ""; font.pixelSize: 18; color: bt.low ? bt.cWarn : bt.cFg2 }
                 }
         Column {

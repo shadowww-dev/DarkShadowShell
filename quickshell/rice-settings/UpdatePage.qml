@@ -7,7 +7,7 @@ import QtQuick
 // reloads with its new files) and this page reads what it does, live, from ~/.cache/rice/update-live.log.
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
 
     readonly property string bin: Quickshell.env("HOME") + "/.local/bin/rice-update"
     property var st: ({})            // rice-update check: installed, latest, update, news, error
@@ -18,6 +18,11 @@ Item {
     property int now: Math.floor(Date.now() / 1000)
 
     readonly property bool running: lv.state === "running" || starting
+    // the update wants to run a new installer (or to get a git copy first): it asks here, before anything moves
+    readonly property bool asks: !running && lv.state === "ask" && !said && now - (lv.ended || 0) < 1800
+    property bool said: false
+    // just done: Settings closes in a moment (rice-update)
+    readonly property bool justDone: !running && lv.state === "done" && now - (lv.ended || 0) < 20
     readonly property bool finished: !running && (lv.state === "done" || lv.state === "failed")
     readonly property bool failed: !running && lv.state === "failed"
     readonly property bool hasUpdate: !!st.update
@@ -91,7 +96,7 @@ Item {
             onStreamFinished: {
                 page.checking = false
                 try { page.st = JSON.parse(text.trim().split("\n").pop()) } catch (e) {}
-                page.ctl.status = page.st.update ? I18n.t("Update V%1 is available", page.st.latest) : I18n.t("Up to date")
+                page.ctl.status = page.st.update ? I18n.t("A new Reimagined version is available") : I18n.t("Up to date")
             }
         }
         onExited: page.checking = false
@@ -100,7 +105,8 @@ Item {
 
     Process {
         id: liveP
-        command: ["bash", "-c", "cat \"$HOME/.cache/rice/update-live.json\" 2>/dev/null; printf '\\n\\x1e\\n'; tail -n 400 \"$HOME/.cache/rice/update-live.log\" 2>/dev/null"]
+        // an update that was killed (the computer was turned off) is a failed one, not one that runs for ever
+        command: ["bash", "-c", "f=\"$HOME/.cache/rice/update-live.json\"; p=$(sed -n 's/.*\"pid\": \\([0-9]*\\).*/\\1/p' \"$f\" 2>/dev/null); if grep -q '\"state\": \"running\"' \"$f\" 2>/dev/null && ! kill -0 \"${p:-1}\" 2>/dev/null && ! [ -d \"/proc/${p:-0}\" ]; then sed 's/\"state\": \"running\"/\"state\": \"failed\"/' \"$f\"; else cat \"$f\" 2>/dev/null; fi; printf '\\n\\x1e\\n'; tail -n 400 \"$HOME/.cache/rice/update-live.log\" 2>/dev/null"]
         running: true
         stdout: StdioCollector {
             onStreamFinished: {
@@ -111,7 +117,8 @@ Item {
                 page.lv = o
                 if (page.starting && (o.state === "running" || (o.started && o.started >= page.startedAt))) page.starting = false
                 page.steps = page.parse(cut >= 0 ? text.substring(cut + 1) : "")
-                if (was === "running" && o.state !== "running") { stateP.running = true; page.ctl.status = o.state === "done" ? I18n.t("Updated") : I18n.t("The update did not finish") }
+                if (o.state === "ask" && page.startedAt > 0) page.starting = false
+                if (was === "running" && o.state !== "running" && o.state !== "ask") { stateP.running = true; page.ctl.status = o.state === "done" ? I18n.t("Updated") : I18n.t("The update did not finish") }
             }
         }
     }
@@ -123,7 +130,7 @@ Item {
         onTriggered: { page.now = Math.floor(Date.now() / 1000); if (!liveP.running) liveP.running = true }
     }
     // the button press: the update starts, and after a reload Settings comes back to this page by itself
-    function update(withPackages) {
+    function update(withPackages, yes) {
         if (page.running) return
         if (withPackages) {
             Quickshell.execDetached(["bash", "-c", "t=\"$HOME/.local/bin/rice-term\"; [ -x \"$t\" ] || t=\"${TERMINAL:-kitty}\"; exec \"$t\" -e \"$HOME/.local/bin/rice-update\""])
@@ -132,13 +139,9 @@ Item {
         page.startedAt = Math.floor(Date.now() / 1000)
         page.starting = true
         page.steps = []
-        Quickshell.execDetached([page.bin, "gui"])
+        said = yes === true
+        Quickshell.execDetached([page.bin, "gui"].concat(yes === true ? ["--ok"] : []))
         startGuard.restart()
-    }
-    // a command in your terminal, which stays open at the end so you can read what happened
-    function inTerminal(cmd) {
-        Quickshell.execDetached(["bash", "-c", "t=\"$HOME/.local/bin/rice-term\"; [ -x \"$t\" ] || t=\"${TERMINAL:-kitty}\"; exec \"$t\" -e bash -c "
-            + JSON.stringify(cmd + "; echo; read -r -p 'Press Enter to close ' _")])
     }
     Timer { id: startGuard; interval: 15000; onTriggered: page.starting = false }
 
@@ -154,8 +157,7 @@ Item {
             color: page.failed ? M3.alpha(M3.error, 0.16) : M3.primaryContainer
             clip: true
             Behavior on color { ColorAnimation { duration: 300 } }
-            Rectangle { width: 240; height: 240; radius: M3.sq ? 0 : (120); x: parent.width - 260; y: -110; color: M3.alpha(M3.primary, 0.14) }
-            Rectangle { width: 120; height: 120; radius: M3.sq ? 0 : (40); rotation: 22; x: parent.width - 150; y: parent.height - 70; color: M3.alpha(M3.primary, 0.10) }
+            RollShapes { running: page.visible; from: 0.5; color: page.failed ? M3.error : M3.primary }
 
             // the big round icon: turns while it updates
             Rectangle {
@@ -168,7 +170,7 @@ Item {
                     anchors.centerIn: parent
                     size: 34
                     // Minimal mode: a plain mark in the square (a round check in a square looked broken)
-                    name: page.running ? "sync" : (page.failed ? (M3.sq ? "priority_high" : "error") : (page.finished && !page.hasUpdate ? (M3.sq ? "check" : "check_circle") : (page.hasUpdate ? "system_update_alt" : (M3.sq ? "done_all" : "verified"))))
+                    name: page.running ? "sync" : page.asks ? "help" : page.justDone ? "celebration" : (page.failed ? (M3.sq ? "priority_high" : "error") : (page.finished && !page.hasUpdate ? (M3.sq ? "check" : "check_circle") : (page.hasUpdate ? "rocket_launch" : (M3.sq ? "done_all" : "verified"))))
                     glyph: page.running ? "" : (page.failed ? "" : (page.hasUpdate ? "" : ""))
                     color: M3.inkPrimary
                     // V6.01: when it stops it finishes its turn and stands upright again (it used to stay tilted)
@@ -219,16 +221,20 @@ Item {
                 spacing: 6
                 T { kind: "title"; font.pixelSize: 26; font.weight: Font.Medium; color: M3.inkPrimaryC; width: parent.width; wrapMode: Text.WordWrap
                     text: page.running ? I18n.t("Updating...")
+                        : page.asks ? I18n.t("One question first")
                         : page.failed ? I18n.t("The update did not finish")
-                        : page.finished && !page.hasUpdate && page.lv.ended && page.now - page.lv.ended < 3600 ? I18n.t("Updated to V%1", page.st.installed || page.lv.now || "?")
-                        : page.hasUpdate ? I18n.t("V%1 is available", page.st.latest)
+                        : page.justDone || page.finished && !page.hasUpdate && page.lv.ended && page.now - page.lv.ended < 3600 ? I18n.t("Updated to V%1", page.lv.now || page.st.installed || "?")
+                        : page.hasUpdate ? I18n.t("A new Reimagined version is available")
                         : page.checking ? I18n.t("Looking for updates...")
                         : I18n.t("You are up to date") }
                 T { kind: "reading"; font.pixelSize: 13; color: M3.inkPrimaryC; opacity: 0.85; width: parent.width; wrapMode: Text.WordWrap
                     text: page.running ? (page.current ? page.current.t : I18n.t("Getting the newest version from GitHub..."))
+                        : page.asks ? (page.lv.why === "package" ? I18n.t("You installed from a package. The update downloads the project with git to ~/shadows-shell and installs from there. Your settings stay.")
+                                                                 : I18n.t("This version also changes the installer (%1 files). It runs with your files, so say yes only if you trust this project's GitHub.", page.lv.count))
+                        : page.justDone ? I18n.t("Settings closes now. Open it again to see what is new.")
                         : page.failed ? I18n.t("Nothing is broken: what was done stays, the rest keeps your old files. Try again, or look at the steps below.")
-                        : page.hasUpdate ? (page.st.installed !== page.st.latest ? I18n.t("You have V%1.", page.st.installed) : I18n.t("%1 new changes on GitHub.", page.st.changes))
-                        : I18n.t("DarkShadow's Shell V%1", page.st.installed || "?") + (page.st.checked ? "  ·  " + I18n.t("checked %1", page.ago(page.st.checked)) : "") }
+                        : page.hasUpdate ? (page.st.installed !== page.st.latest ? "V" + page.st.installed + "  \u2192  V" + page.st.latest : I18n.t("%1 new changes on GitHub.", page.st.changes))
+                        : I18n.t("DarkShadowShell Reimagined V%1", page.st.installed || "?") + (page.st.checked ? "  ·  " + I18n.t("checked %1", page.ago(page.st.checked)) : "") }
                 // the progress line while it runs
                 Item {
                     width: parent.width; height: page.running ? 22 : 0
@@ -244,9 +250,12 @@ Item {
                 Row {
                     spacing: 8
                     topPadding: 6
-                    Btn { visible: !page.running && (page.hasUpdate || page.failed); primary: true; sym: "download"; icon: ""
+                    Btn { visible: page.asks; primary: true; sym: "check"; icon: "\uf00c"; text: I18n.t("Yes, update"); onClicked: page.update(false, true) }
+                    Btn { visible: page.asks && page.lv.why !== "package"; sym: "difference"; icon: "\uf03a"; text: I18n.t("See the changes"); onClicked: Quickshell.execDetached(["xdg-open", "https://github.com/shadowww-dev/DarkShadowShell/commits/main"]) }
+                    Btn { visible: page.asks; variant: "text"; text: I18n.t("Not now"); onClicked: page.said = true }
+                    Btn { visible: !page.running && !page.asks && !page.justDone && (page.hasUpdate || page.failed); primary: true; sym: "download"; icon: ""
                         text: page.failed ? I18n.t("Try again") : I18n.t("Update now"); onClicked: page.update(false) }
-                    Btn { visible: !page.running; sym: "refresh"; icon: ""; primary: !page.hasUpdate && !page.failed
+                    Btn { visible: !page.running && !page.asks && !page.justDone; sym: "refresh"; icon: ""; primary: !page.hasUpdate && !page.failed
                         text: page.checking ? I18n.t("Checking...") : I18n.t("Check for updates"); onClicked: page.check() }
                     Btn { visible: page.running; sym: "hourglass_top"; icon: ""; variant: "text"; text: I18n.t("You can close Settings: it keeps going"); onClicked: {} }
                 }
@@ -346,15 +355,7 @@ Item {
             spacing: 6
             Repeater {
                 model: page.st.news || []
-                delegate: Rectangle {
-                    width: parent.width
-                    height: nw.implicitHeight + 22
-                    radius: M3.sq ? 0 : (M3.rM)
-                    color: M3.surfaceC
-                    Rectangle { x: 14; anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: M3.sq ? 0 : (4); color: M3.primary }
-                    T { id: nw; x: 34; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 48; wrapMode: Text.WordWrap
-                        font.pixelSize: 13; text: modelData.replace(/\*\*/g, "") }
-                }
+                delegate: NewsRow { required property string modelData; required property int index; line: modelData; nth: index }
             }
             Btn { text: I18n.t("All changes on GitHub"); sym: "open_in_new"; icon: ""; variant: "text"
                 onClicked: Quickshell.execDetached(["xdg-open", "https://github.com/shadowww-dev/DarkShadowShell/blob/main/CHANGELOG.md"]) }
@@ -381,35 +382,6 @@ Item {
             }
             Btn { id: pkgBtn; anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
                 enabled: !page.running; text: I18n.t("Open"); sym: "open_in_new"; icon: ""; onClicked: page.update(true) }
-        }
-        // V6.83: reinstall and uninstall, each in a terminal (they ask before they change anything)
-        Repeater {
-            model: [
-                { k: "reinstall", icon: "restart_alt", t: I18n.t("Reinstall"), d: I18n.t("Every file fresh, also the ones you changed (they are backed up first).") },
-                { k: "uninstall", icon: "delete_sweep", t: I18n.t("Uninstall"), d: I18n.t("Takes the shell off and puts your old files back. Nothing is deleted: it all goes to one folder.") }
-            ]
-            delegate: Rectangle {
-                width: parent.width
-                height: 70
-                radius: M3.sq ? 0 : (M3.rM)
-                color: M3.surfaceC
-                Rectangle { x: 14; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 40; radius: M3.sq ? 0 : (20)
-                    color: modelData.k === "uninstall" ? M3.errorContainer : M3.secondaryContainer
-                    Icon { anchors.centerIn: parent; name: modelData.icon; glyph: ""; size: 18
-                        color: modelData.k === "uninstall" ? M3.inkErrorC : M3.inkSecondaryC } }
-                Column {
-                    x: 68; anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - 68 - rBtn.width - 28
-                    spacing: 2
-                    T { text: modelData.t; font.pixelSize: 14; font.weight: Font.Medium }
-                    T { text: modelData.d; font.pixelSize: 11; color: M3.inkDim; width: parent.width; elide: Text.ElideRight }
-                }
-                Btn { id: rBtn; anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
-                    enabled: !page.running; text: I18n.t("Open"); sym: "open_in_new"; icon: ""
-                    onClicked: page.inTerminal(modelData.k === "uninstall"
-                        ? "\"$HOME/.local/bin/rice-uninstall\""
-                        : "r=\"$(cat \"$HOME/.config/rice/repo\")\"; cd \"$r\" && ./install.sh --reinstall") }
-            }
         }
     }
 }

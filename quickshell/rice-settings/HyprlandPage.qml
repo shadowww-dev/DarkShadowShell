@@ -4,7 +4,7 @@ import QtQuick
 
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     property int tab: 0
     property bool confirmReset: false
 
@@ -86,7 +86,7 @@ Item {
                 T {
                     id: tabText
                     anchors.centerIn: parent
-                    text: modelData
+                    text: I18n.t(modelData)
                     font.pixelSize: 12
                     color: page.tab === index ? M3.inkPrimary : "#F6F5F4"
                 }
@@ -228,6 +228,7 @@ Item {
             spacing: 10
             T { visible: page.niri; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 12; opacity: 0.75
                 text: I18n.t("niri blurs from version 26.04: the bar, panels, widgets and the terminal get it where they are see-through.") }
+            Pill { label: I18n.t("Glass & blur: everything in one place, with a picture"); onClicked: page.ctl.page = 13 }
             OptionsList { width: parent.width; ctl: page.ctl; specs: page.fit(page.blurSpec) }
         }
     }

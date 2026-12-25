@@ -44,7 +44,6 @@ RK.actions = {
     fullscreen= { "SUPER + SHIFT + F", function() return hl.dsp.window.fullscreen({ mode = "fullscreen" }) end, true },
     maximize  = { "SUPER + CTRL + F",  function() return hl.dsp.window.fullscreen({ mode = "maximized" }) end, true },
     browser   = { "SUPER + B",         exec(BIN .. "rice-browser open"), true },
-    infinite  = { "SUPER + F",         function() return function() if RiceInfinite then RiceInfinite.toggle() end end end },
 }
 
 RK.cur = RK.cur or {}   -- id -> the keys it has now (when not the default)

@@ -24,7 +24,9 @@ def load():
         j = json.load(open(CFG))
     except Exception:
         j = {}
-    return {"engine": j.get("engine") if j.get("engine") in ("shell", "swaync") else "swaync", "dnd": j.get("dnd") is True,
+    # swaync only where you chose it and it is installed; the shell shows notifications everywhere else
+    own = "swaync" if j.get("engine") == "swaync" and shutil.which("swaync") else "shell"
+    return {"engine": own, "dnd": j.get("dnd") is True,
             "shellOnce": j.get("shellOnce") is True}
 
 
@@ -96,6 +98,8 @@ def main(a):
             c["shellOnce"] = True
             save(c)
             engine("shell")
+        else:
+            save(c)         # a config that still says swaync, without swaync: the shell
     elif cmd == "dnd" and len(a) == 3 and a[2] in ("on", "off", "toggle", "state"):
         dnd(a[2])
     else:

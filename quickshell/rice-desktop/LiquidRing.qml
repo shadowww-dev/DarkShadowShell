@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 
-// V6.10 Vibe: the music as a soft ring that swells around a circle (the cover on the lock screen, the Orb style
+// V6.10: the music as a soft ring that swells around a circle (the cover on the lock screen, the Orb style
 // of the visualizer widget). The low notes at the top, the high ones down both sides, so it stays even.
 // take(bands) feeds it one cava frame (CavaFeed.bands: 64 levels 0..100). Drawn by the graphics card (a Shape).
 Item {

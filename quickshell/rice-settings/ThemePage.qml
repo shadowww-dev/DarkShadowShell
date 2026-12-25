@@ -2,7 +2,7 @@ import QtQuick
 
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
 
     property string peekKey: ""
     readonly property var shown: {

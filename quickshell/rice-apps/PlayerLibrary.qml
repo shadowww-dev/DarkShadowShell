@@ -39,6 +39,7 @@ Item {
 
     // songs
     ListView {
+        SmoothWheel { flick: songs }
         id: songs
         visible: lb.mode === "songs"
         anchors.top: head.bottom; anchors.bottom: parent.bottom
@@ -55,6 +56,7 @@ Item {
 
     // albums
     GridView {
+        SmoothWheel { flick: albums }
         id: albums
         visible: lb.mode === "albums"
         anchors.top: head.bottom; anchors.bottom: parent.bottom
@@ -78,6 +80,7 @@ Item {
 
     // an album
     ListView {
+        SmoothWheel { flick: albumL }
         id: albumL
         visible: lb.mode === "album" && lb.album !== null
         anchors.top: head.bottom; anchors.bottom: parent.bottom
@@ -121,6 +124,7 @@ Item {
 
     // artists
     GridView {
+        SmoothWheel { flick: artists }
         id: artists
         visible: lb.mode === "artists"
         anchors.top: head.bottom; anchors.bottom: parent.bottom
@@ -142,6 +146,7 @@ Item {
     }
     // an artist
     ListView {
+        SmoothWheel { flick: artistL }
         id: artistL
         visible: lb.mode === "artist"
         anchors.top: head.bottom; anchors.bottom: parent.bottom
@@ -175,7 +180,8 @@ Item {
                 }
             }
             T { x: 12; role: "title"; text: "Albums" }
-            ListView {
+            ListView { id: sw23;
+                SmoothWheel { flick: sw23; horizontal: true }
                 width: parent.width; height: 210
                 orientation: ListView.Horizontal
                 spacing: 4
@@ -195,6 +201,7 @@ Item {
 
     // videos
     GridView {
+        SmoothWheel { flick: videos }
         id: videos
         visible: lb.mode === "videos"
         anchors.top: head.bottom; anchors.bottom: parent.bottom

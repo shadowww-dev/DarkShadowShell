@@ -207,7 +207,7 @@ PanelWindow {
             const ok = r.saveToFile(sn.outFile)
             sn.open = false; sn.t = 0
             Quickshell.execDetached(["bash", "-c", "rm -f \"$1\"; " + (ok ? "\"$HOME/.local/bin/rice-hotcorner\" shot-done \"$2\" \"$3\""
-                : "notify-send -a \"DarkShadow's Shell\" 'Screenshot failed' 'The picture could not be written'"), "snip", sn.pic, sn.outFile, what])
+                : "notify-send -a \"DarkShadowShell Reimagined\" 'Screenshot failed' 'The picture could not be written'"), "snip", sn.pic, sn.outFile, what])
         }, Qt.size(pw, ph))
     }
 

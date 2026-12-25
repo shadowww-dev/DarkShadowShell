@@ -3,10 +3,10 @@ import Quickshell.Io
 import QtQuick
 
 // Settings > System > Languages: the language of this app. The choice is kept (settings-app.json) and applies at once.
-// The words are in I18nData.qml; a text without a translation stays in English.
+// The words are in lang/<code>.json; a text without a translation stays in English.
 Item {
     id: page
-    property var ctl
+    property var ctl: Prefs.win
     readonly property var all: I18n.langs
     // Japanese, Korean and Chinese need their letters: rice-fonts cjk downloads Noto Sans for that language
     // (about 13 MB, no password), then Settings and the shell start again so they see the new font
