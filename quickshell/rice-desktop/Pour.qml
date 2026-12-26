@@ -28,22 +28,22 @@ PanelWindow {
         pre = true
         Qt.callLater(function() { if (pw.pre) { pw.open = true; goT.restart() } })
     }
-    function hide() { pre = false; if (!open) return; open = false; goT.stop(); if (hug) t = P.turn(t, false, give); run(0, 280) }
+    function hide() { pre = false; if (!open) return; open = false; goT.stop(); if (hug) t = P.turn(t, false, give); run(0, Look.ms(280)) }
     NumberAnimation { id: tA; target: pw; property: "t"; easing.type: Easing.Linear }
-    Timer { id: goT; interval: 30; onTriggered: pw.run(1, 480) }
+    Timer { id: goT; interval: 30; onTriggered: pw.run(1, Look.ms(480)) }
     function run(v, ms) { tA.stop(); tA.from = t; tA.to = v; tA.duration = Math.max(1, ms * Math.abs(v - t)); tA.start(); Look.hush(ms + 80) }
     // out of the bar (pour.js); without the Flow bar the whole card comes down and grows the last bit
-    readonly property real give: 0.6
+    readonly property real give: Math.min(1.1, 0.6 * Look.give)
     readonly property real kh: hug ? P.high(t, open, give) : 1
-    readonly property real kw: hug ? P.wide(t, open, give, 0.42) : 1
-    readonly property real fit: P.fit(kw, kh)
+    readonly property real kw: hug ? P.wide(t, open, give, 0.42 + 0.55 * Look.broad) : 1
+    readonly property real fit: P.fit(kw, kh, Look.broad)
     readonly property real soft: hug ? 1 : open ? P.back(t, 0.5) : 1 - Math.pow(1 - t, 2)
 
     // where it lies on the screen
     readonly property rect spot: { const w = screen ? screen.width : 1920, h = screen ? screen.height : 1080; return Qt.rect((w - cardW) / 2, up ? h - edge - off - cardH : edge + off, cardW, cardH) }
     screen: Mon.screen
     visible: open || (t > 0.005 && !closeT.done)
-    Timer { id: closeT; property bool done: false; interval: 600; running: !pw.open; onRunningChanged: if (running) done = false; onTriggered: done = true }
+    Timer { id: closeT; property bool done: false; interval: 900; running: !pw.open; onRunningChanged: if (running) done = false; onTriggered: done = true }
     // V9.1.3: (the timer is still "done" from the last time: the window went away and came back at the start of every close)
     Connections { target: pw; function onOpenChanged() { if (pw.open) closeT.done = false } }
     color: "transparent"
@@ -86,7 +86,7 @@ PanelWindow {
                 id: hold
                 x: (shape.width - width) / 2; y: pw.up ? shape.height - height : 0
                 width: pw.cardW; height: pw.cardH
-                opacity: pw.hug ? P.seen(pw.fit, pw.open) : 1; scale: pw.fit
+                opacity: pw.hug ? P.seen(pw.kw, pw.kh, pw.open, Look.broad) : 1; scale: pw.fit
                 transformOrigin: pw.up ? Item.Bottom : Item.Top
             }
         }

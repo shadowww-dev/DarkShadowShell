@@ -8,8 +8,10 @@ function back(x, s) { const p = clamp(x) - 1; return 1 + (s + 1) * p * p * p + s
 function high(t, out, give) { return out ? back(t / 0.88, give) : 1 - Math.pow(1 - clamp(t), 2.2) }
 // the width: from `part` of it to all of it, a moment after the height
 function wide(t, out, give, part) { return part + (1 - part) * (out ? back((t - 0.05) / 0.95, give * 0.6) : 1 - Math.pow(1 - clamp(t), 2.6)) }
-function fit(w, h) { return Math.max(0.01, Math.min(1, w, h)) }
-function seen(k, out) { return clamp(out ? (k - 0.42) / 0.36 : (k - 0.5) / 0.42) }
+// (a style whose cards start wide, `broad`, does not shrink the inside with the height: it would lie small in a wide card. There it
+// is seen a little later instead)
+function fit(w, h, broad) { return Math.max(0.01, Math.min(1, w, h + (1 - h) * broad * 0.95)) }
+function seen(w, h, out, broad) { const k = Math.min(1, w, h) - 0.2 * broad; return clamp(out ? (k - 0.42) / (0.36 - 0.1 * broad) : (k - 0.5) / (0.42 - 0.16 * broad)) }
 // it turns round on its way: the t of the other direction with the same height, so nothing jumps
 function turn(t, out, give) {
     const h = clamp(high(t, !out, give))

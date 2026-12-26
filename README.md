@@ -205,7 +205,7 @@ The installer (full screen, with arrows, Enter or the mouse; `--classic` for the
 | **Launcher** | the built-in DarkShadow Launcher: 5 themes (Shadow, Graphite, Midnight, Rose, Paper), layouts list / grid / full-width bar / split (wallpaper on the left), position top, center or bottom, width, rows, corner radius, transparency, blur, font size, icons |
 | **Cursors** | Bibata and every cursor theme you have (XCursor and Hyprcursor), size and live preview |
 | **Appearance** | Colors (every color role of your theme), Fonts (typography: text size, heavier headings, rounded letters, the Material 3 type scale), Components (switch icons, corner shape, slider thickness, wavy progress) |
-| **Motion** | Hyprland animation styles (calm, lively, bouncy, snappy, minimal) and speed, spring and easing graphs, durations, a shape you can throw |
+| **Motion** | six motion styles for windows, workspaces and the shell's cards (Stream, Drop, Bloom, Comet, Jelly, Feather), each with a small desktop that plays it, their speed, spring and easing graphs, durations, a shape you can throw |
 | **Keyboard** | up to four layouts, the one in use, the keys that switch them, search over every layout |
 | **Game hub** | `SUPER + G`: FPS with their last minute, CPU, GPU, RAM and ping with graphs, gaming mode, overlay, screenshot, record, microphone, power mode, Do Not Disturb, the volume of every app and your games, over what you play; its transparency and blur in Settings > Gaming |
 | **Welcome intro** | once after installing: night falls over the desktop, a few words, the atom draws itself in, and "Take a look" opens it up again and Settings starts a short tour (it lights up one part at a time). Play it again with `rice-welcome show`, only the tour: `rice-welcome tour` |

@@ -33,6 +33,9 @@ jobs:
       - name: Hot corner helpers
         run: |
           python3 tests/hotcorner.py
+      - name: Motion styles
+        run: |
+          python3 tests/motion.py
       - name: Widgets and workspaces
         run: |
           python3 tests/busy.py

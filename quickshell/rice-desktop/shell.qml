@@ -223,6 +223,7 @@ ShellRoot {
     // desktop.json is read as soon as it changes (no more starting a program 5 times a second to look at it);
     // the flat flag and the accent color every 3 seconds
     // V4.98 Minimal mode (rice-minimal): square corners and plain frames
+    Trigger { path: root.home + "/.config/rice/hypr.json"; every: 3000; onContent: function(t) { Look.moveLike(t) } }
     Trigger { path: root.home + "/.config/rice/minimal.json"; every: 3000
         onContent: function(t) {
             let j = {}

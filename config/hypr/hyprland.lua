@@ -158,31 +158,26 @@ hl.config({
 })
 
 -- Default curves and animations, see https://wiki.hypr.land/Configuring/Advanced-and-Cool/Animations/
-  hl.curve("smooth", { type = "bezier", points = { { 0.22, 1 }, { 0.1, 1.1 } } })
-  hl.curve("quick", { type = "bezier", points = { { 0.15, 0.85 }, { 0.25, 1.0 } } })
-  hl.curve("overshot", { type = "bezier", points = { { 0.05, 0.9 }, { 0.1, 1.08 } } })
-  hl.curve("linearish", { type = "bezier", points = { { 0.3, 0.0 }, { 0.7, 1.0 } } })
-  hl.curve("easeOutQuint", { type = "bezier", points = { { 0.23, 1 }, { 0.32, 1 } } })
+  -- the motion style Stream (Settings > Motion has more; all of them are in bin/hypr-set)
+  hl.curve("ds-place", { type = "spring", mass = 1, stiffness = 420, dampening = 41 })
+  hl.curve("ds-stream", { type = "bezier", points = { { 0.16, 1 }, { 0.3, 1 } } })
+  hl.curve("ds-leave", { type = "bezier", points = { { 0.4, 0 }, { 0.9, 0.5 } } })
+  hl.curve("ds-fade", { type = "bezier", points = { { 0.3, 0 }, { 0.4, 1 } } })
+  hl.animation({ leaf = "windows", enabled = true, speed = 4, bezier = "ds-stream", style = "popin 88%" })
+  hl.animation({ leaf = "windowsIn", enabled = true, speed = 4, bezier = "ds-stream", style = "popin 88%" })
+  hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.8, bezier = "ds-leave", style = "popin 92%" })
+  hl.animation({ leaf = "windowsMove", enabled = true, speed = 4, spring = "ds-place" })
+  hl.animation({ leaf = "workspaces", enabled = true, speed = 4.5, bezier = "ds-stream", style = "slidefade 35%" })
+  hl.animation({ leaf = "specialWorkspace", enabled = true, speed = 4, bezier = "ds-stream", style = "slidefadevert 20%" })
+  hl.animation({ leaf = "layers", enabled = true, speed = 2.4, bezier = "ds-stream", style = "fade" })
+  hl.animation({ leaf = "layersIn", enabled = true, speed = 3, bezier = "ds-stream", style = "popin 94%" })
+  hl.animation({ leaf = "layersOut", enabled = true, speed = 1.6, bezier = "ds-leave", style = "popin 95%" })
+  hl.animation({ leaf = "fade", enabled = true, speed = 2.4, bezier = "ds-fade" })
+  hl.animation({ leaf = "fadeIn", enabled = true, speed = 1.8, bezier = "ds-fade" })
+  hl.animation({ leaf = "fadeOut", enabled = true, speed = 1.6, bezier = "ds-fade" })
+  hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = 1.8, bezier = "ds-fade" })
+  hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.4, bezier = "ds-fade" })
 
-  -- WINDOWS
-  hl.animation({ leaf = "windows", enabled = true, speed = 4, bezier = "smooth", style = "popin 95%" })
-  hl.animation({ leaf = "windowsIn", enabled = true, speed = 4, bezier = "smooth", style = "popin 85%" })
-  hl.animation({ leaf = "windowsOut", enabled = true, speed = 3, bezier = "quick", style = "popin 90%" })
-  hl.animation({ leaf = "windowsMove", enabled = true, speed = 3, bezier = "quick" })
-
-  -- WORKSPACES
-  hl.animation({ leaf = "workspaces", enabled = true, speed = 5, bezier = "smooth", style = "slidefade 20%" })
-  hl.animation({ leaf = "specialWorkspace", enabled = true, speed = 3, bezier = "smooth", style = "slidefadevert 5%" })
-
-  -- LAYERS
-  hl.animation({ leaf = "layers", enabled = true, speed = 3, bezier = "quick", style = "fade" })
-  hl.animation({ leaf = "layersIn", enabled = true, speed = 3, bezier = "quick", style = "popin 95%" })
-  hl.animation({ leaf = "layersOut", enabled = true, speed = 3, bezier = "quick", style = "popin 95%" })
-  hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = 3, bezier = "linearish" })
-  hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 3, bezier = "linearish" })
-
-  -- FADE
-  hl.animation({ leaf = "fade", enabled = true, speed = 4, bezier = "smooth" })
 -- Ref https://wiki.hypr.land/Configuring/Basics/Workspace-Rules/
 -- "Smart gaps" / "No gaps when only"
 -- uncomment all if you wish to use that.

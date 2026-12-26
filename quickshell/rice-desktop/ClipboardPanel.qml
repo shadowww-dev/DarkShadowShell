@@ -13,7 +13,7 @@ PanelWindow {
     id: cb
     property bool open: false
     property real t: 0
-    Behavior on t { NumberAnimation { duration: cb.open ? (520) : 200; easing.type: Easing.Linear } }
+    Behavior on t { NumberAnimation { duration: Look.ms(cb.open ? 520 : 200); easing.type: Easing.Linear } }
     function ease(p) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 4) }
     readonly property real et: ease(t)
     onOpenChanged: {
@@ -107,7 +107,7 @@ PanelWindow {
 
     // ---------- the window ----------
     visible: open || (t > 0.01 && !closeT.done)
-    Timer { id: closeT; property bool done: false; interval: 600; running: !cb.open; onRunningChanged: if (running) done = false; onTriggered: done = true }
+    Timer { id: closeT; property bool done: false; interval: 900; running: !cb.open; onRunningChanged: if (running) done = false; onTriggered: done = true }
     // V9.1.3: (the timer is still "done" from the last time: the window went away and came back at the start of every close)
     Connections { target: cb; function onOpenChanged() { if (cb.open) closeT.done = false } }
     NiriBlur { win: cb; items: [card]; radius: Look.sq ? 0 : (card.radius); on: cb.open && cb.t > 0.98 }

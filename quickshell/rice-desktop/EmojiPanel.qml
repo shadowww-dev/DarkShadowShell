@@ -11,7 +11,7 @@ PanelWindow {
     screen: Mon.screen
     property bool open: false
     property real t: 0
-    Behavior on t { NumberAnimation { duration: ep.open ? 420 : 170; easing.type: Easing.OutCubic } }
+    Behavior on t { NumberAnimation { duration: Look.ms(ep.open ? 420 : 170); easing.type: Easing.OutCubic } }
     onOpenChanged: { t = open ? 1 : 0; if (open) { find.text = ""; q = ""; build(); list.positionViewAtBeginning(); sel = 0; focusT.restart() } }
     NPal { id: pal; theme: "shell"; alpha: Look.panel; cardAlpha: Look.tiles }
     Trigger { name: "emoji-open"; fresh: true; onFired: function(o) { const w = o.split(" ")[1] || "toggle"; ep.open = w === "open" ? true : w === "close" ? false : !ep.open; if (ep.open) Sfx.play("click") } }

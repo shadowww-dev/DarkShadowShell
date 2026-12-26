@@ -30,7 +30,7 @@ Scope {
     // the window is put on the screen first; the animation starts a moment later, once the compositor shows it.
     // When it has faded out, the window goes away again (nothing over your games)
     property bool shown: false
-    Timer { id: goT; interval: 60; onTriggered: if (dm.shown) { dm.open = true; Look.hush(660); dm.animTo(1, 620) } }
+    Timer { id: goT; interval: 60; onTriggered: if (dm.shown) { dm.open = true; Look.hush(660); dm.animTo(1, Look.ms(620)) } }
     onTChanged: if (!open && !goT.running && t < 0.005) shown = false
     function quart(p) { p = Math.max(0, Math.min(1, p)); return 1 - Math.pow(1 - p, 4) }
     function back(p) { p = Math.max(0, Math.min(1, p)); const c = 1.25; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2) }

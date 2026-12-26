@@ -1,28 +1,28 @@
 import Quickshell
+import Quickshell.Io
 import QtQuick
 
-// Settings > Motion: how windows move (Hyprland's animations, with spring styles) and how Settings itself moves.
-// Moved here from Hyprland > Animations.
+// Settings > Motion: how windows, workspaces and the shell's own cards move, and how Settings itself moves.
+// V9.1.4: six new styles. Each one is shown as a small desktop that plays it with its real numbers (MotionScene.qml).
 Item {
     id: page
     property var ctl: Prefs.win
     readonly property var ha: ctl ? ctl.ha : ({})
-    // styles that are gone (V5.02) show as the one that took their place
-    readonly property var oldStyles: ({ bouncy: "expressive", lively: "pop", fluid: "emphasized", snappy: "calm", minimal: "calm" })
-    readonly property string style: oldStyles[ha.style] || ha.style || "calm"
-
-    // a little stage that plays the chosen feeling: a shape that travels, grows and changes its corners
-    property bool flip: false
-    Timer { interval: 1500; running: page.visible; repeat: true; onTriggered: page.flip = !page.flip }
-
-    // bz: the curve the little previews play (x1, y1, x2, y2 of a cubic Bezier), dur: how long
+    readonly property bool niri: !!Quickshell.env("NIRI_SOCKET")
+    readonly property bool moves: ha.enabled !== false
+    readonly property string style: styles.some(function(x) { return x.k === ha.style }) ? ha.style : "stream"
+    // pose: the moment of a window's way in that the still picture shows
     readonly property var styles: [
-        { k: "calm", n: "Calm", d: "Smooth curves, no bounce", sym: "waves", g: "", bz: [0.65, 0, 0.35, 1], dur: 520 },
-        { k: "emphasized", n: "Emphasized", d: "Material 3: windows grow in on a long, soft landing", sym: "trending_flat", g: "", bz: [0.05, 0.7, 0.1, 1], dur: 560 },
-        { k: "expressive", n: "Expressive", d: "Material 3 expressive: a lively landing with a little overshoot", sym: "auto_awesome", g: "", bz: [0.38, 1.21, 0.22, 1], dur: 600 },
-        { k: "glide", n: "Glide", d: "Windows and panels slide in from the edge", sym: "swipe_right", g: "", bz: [0.2, 0, 0, 1], dur: 680 },
-        { k: "pop", n: "Pop", d: "Windows spring up from small with one soft bounce", sym: "bubble_chart", g: "", bz: [0.34, 1.56, 0.64, 1], dur: 460 }
+        { k: "stream", n: "Stream", d: "Windows rise and settle like water", sym: "water", pose: 34 },
+        { k: "drop", n: "Drop", d: "Windows fall in from above and give a little", sym: "water_drop", pose: 96 },
+        { k: "bloom", n: "Bloom", d: "Windows open out of a thin line", sym: "local_florist", pose: 52 },
+        { k: "comet", n: "Comet", d: "In from the nearest edge in a blink: the quickest", sym: "rocket_launch", pose: 26 },
+        { k: "jelly", n: "Jelly", d: "Soft: windows swell up and swing once", sym: "bubble_chart", pose: 58 },
+        { k: "feather", n: "Feather", d: "Hardly anything moves: the lightest, good for the battery", sym: "air", pose: 60 }
     ]
+    property string wall: ""
+    Process { running: true; command: ["bash", "-c", "\"$HOME/.local/bin/rice-walls\" state 2>/dev/null"]
+        stdout: StdioCollector { onStreamFinished: { try { const j = JSON.parse(text), w = j.still || j.current || ""; page.wall = /\.(png|jpe?g|webp)$/i.test(w) ? "file://" + w : "" } catch (e) { } } } }
     // Material 3 motion tokens (expressive springs, the standard ones when Settings > Feel is Standard)
     readonly property var springs: M3.bouncy ? [
         { n: "Spatial fast", z: 0.6, k: 800 }, { n: "Spatial default", z: 0.8, k: 380 }, { n: "Spatial slow", z: 0.8, k: 200 },
@@ -49,94 +49,108 @@ Item {
     function cur() { for (let i = 0; i < styles.length; i++) if (styles[i].k === style) return styles[i]; return styles[0] }
 
     PageScroll {
+        id: scroll
         anchors.fill: parent
 
-        // ---------- the stage ----------
+        // ---------- the stage: the style you have, playing ----------
         Rectangle {
             id: stage
             width: parent.width
-            height: 170
-            radius: M3.sq ? 0 : (M3.rXL)
-            color: M3.primaryContainer
-            clip: true
+            readonly property bool wide: width > 620
             readonly property var st: page.cur()
+            height: wide ? 292 : scene.height + words.implicitHeight + 66
+            radius: M3.sq ? 0 : M3.rXL
+            color: M3.primaryContainer
             Column {
-                x: 26; anchors.verticalCenter: parent.verticalCenter
-                width: parent.width * 0.45
-                spacing: 6
-                T { text: I18n.t("MOTION"); font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 1.2; color: M3.alpha(M3.inkPrimaryC, 0.75) }
-                T { kind: "title"; text: I18n.t(stage.st.n); font.pixelSize: 30; font.weight: Font.Medium; color: M3.inkPrimaryC }
-                T { kind: "reading"; text: I18n.t(stage.st.d) + I18n.t(". Windows, workspaces and pop-ups move like this."); width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 12; color: M3.alpha(M3.inkPrimaryC, 0.85) }
-            }
-            // the track the shape runs on
-            Item {
-                id: track
-                x: parent.width * 0.5; width: parent.width * 0.5 - 30
-                height: parent.height
-                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 6; radius: M3.sq ? 0 : (3); color: M3.alpha(M3.inkPrimaryC, 0.12) }
-                Rectangle {
-                    id: ball
-                    readonly property real big: page.flip ? 64 : 44
-                    width: big; height: big
-                    radius: M3.sq ? 0 : (page.flip ? big / 2 : 14)
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: page.flip ? track.width - width : 0
-                    color: M3.primary
-                    // it travels and grows on the style's own curve (Pop also grows from small)
-                    scale: stage.st.k === "pop" ? (page.flip ? 1 : 0.55) : 1
-                    Behavior on x { NumberAnimation { duration: stage.st.dur; easing.type: Easing.BezierSpline; easing.bezierCurve: stage.st.bz.concat([1, 1]) } }
-                    Behavior on width { NumberAnimation { duration: stage.st.dur; easing.type: Easing.BezierSpline; easing.bezierCurve: stage.st.bz.concat([1, 1]) } }
-                    Behavior on height { NumberAnimation { duration: stage.st.dur; easing.type: Easing.BezierSpline; easing.bezierCurve: stage.st.bz.concat([1, 1]) } }
-                    Behavior on scale { NumberAnimation { duration: stage.st.dur; easing.type: Easing.BezierSpline; easing.bezierCurve: stage.st.bz.concat([1, 1]) } }
-                    Behavior on radius { NumberAnimation { duration: stage.st.dur; easing.type: Easing.OutCubic } }
+                id: words
+                x: 26; y: stage.wide ? (parent.height - height) / 2 : scene.height + 44
+                width: stage.wide ? parent.width - scene.width - 72 : parent.width - 52
+                spacing: 8
+                Row { spacing: 10
+                    Icon { anchors.verticalCenter: parent.verticalCenter; name: stage.st.sym; glyph: ""; size: 26; color: M3.primary; filled: true }
+                    T { kind: "title"; text: I18n.t(stage.st.n); font.pixelSize: 30; font.weight: Font.Medium; color: M3.inkPrimaryC } }
+                T { kind: "reading"; text: I18n.t(stage.st.d); width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: M3.alpha(M3.inkPrimaryC, 0.9) }
+                T { kind: "reading"; visible: page.niri; text: I18n.t("On niri a style is how quick and how springy things move; the ways in are Hyprland's."); width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 12; color: M3.alpha(M3.inkPrimaryC, 0.75) }
+                Item { width: 1; height: 4 }
+                // what it is playing right now; a click goes there
+                Flow {
+                    width: parent.width; spacing: 6
+                    Repeater {
+                        model: ["Open", "Close", "Workspace"]
+                        delegate: Rectangle {
+                            required property var modelData
+                            required property int index
+                            readonly property bool on: scene.act === index
+                            width: at.implicitWidth + 26; height: 32; radius: M3.sq ? 0 : (on ? 16 : 10)
+                            color: on ? M3.primary : M3.alpha(M3.inkPrimaryC, am.containsMouse ? 0.18 : 0.1)
+                            Behavior on radius { NumberAnimation { duration: M3.d(220) } }
+                            Behavior on color { ColorAnimation { duration: 160 } }
+                            T { id: at; anchors.centerIn: parent; text: I18n.t(modelData); font.pixelSize: 12; font.weight: Font.DemiBold; color: parent.on ? M3.inkPrimary : M3.inkPrimaryC }
+                            MouseArea { id: am; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (page.moves) scene.jump(index) }
+                        }
+                    }
                 }
+            }
+            Rectangle {
+                id: scene0
+                x: stage.wide ? parent.width - width - 20 : 20; y: 20
+                width: scene.width + 12; height: scene.height + 12
+                color: M3.surfaceLowest
+                radius: M3.sq ? 0 : 20
+                MotionScene {
+                    id: scene
+                    x: 6; y: 6
+                    height: Math.round(width * 0.575); width: Math.min(420, stage.wide ? stage.width * 0.52 : stage.width - 52)
+                    style: page.style; wall: page.wall; pct: page.ha.speed !== undefined ? page.ha.speed : 100
+                    pose: 5000
+                    playing: page.moves && page.visible && Prefs.shown !== false && scroll.body.contentY < stage.height
+                }
+                // the edge of the screen lies over its corners
+                Rectangle { anchors.fill: parent; radius: parent.radius; color: "transparent"; border.width: 6; border.color: M3.surfaceLowest }
             }
         }
 
-        // ---------- windows ----------
-        SectionTitle { text: I18n.t("Windows"); sub: (Quickshell.env("NIRI_SOCKET") ? "niri" : I18n.t("Hyprland")) + I18n.t(": opening and closing windows, switching workspaces, pop-ups.") }
-        ToggleRow {
-            label: I18n.t("Animations")
-            desc: I18n.t("Off: everything appears at once")
-            checked: page.ha.enabled !== false
-            onToggled: function(v) { page.ctl.setAnim("enabled", v) }
-        }
-        Flow {
-            id: flow
+        // ---------- the styles ----------
+        SectionTitle { text: I18n.t("Style"); sub: I18n.t("Point at one to see it play. Windows, workspaces and the shell's own cards (the launcher, the bar's cards, the control center) move like it.") }
+        Grid {
+            id: grid
             width: parent.width
+            columns: width > 640 ? 3 : 2
             spacing: 10
+            opacity: page.moves ? 1 : 0.5
+            Behavior on opacity { NumberAnimation { duration: 200 } }
             Repeater {
                 model: page.styles
                 delegate: Rectangle {
                     id: tile
+                    required property var modelData
                     readonly property bool on: page.style === modelData.k
-                    width: (flow.width - 40) / 5 < 120 ? (flow.width - 20) / 3 : (flow.width - 40) / 5
-                    height: 124
+                    width: (grid.width - (grid.columns - 1) * 10) / grid.columns
+                    height: tsc.height + 96
                     radius: M3.sq ? 0 : (tm.pressed ? M3.rM : M3.rL)
                     color: on ? M3.secondaryContainer : (tm.containsMouse ? M3.surfaceHigh : M3.surfaceC)
-                    border.width: on ? 2 : 0
-                    border.color: M3.primary
+                    border.width: on ? 2 : 0; border.color: M3.primary
                     Behavior on color { ColorAnimation { duration: 160 } }
                     Behavior on radius { NumberAnimation { duration: 160 } }
-                    // a small dot that plays this style while you point at it
-                    Item {
-                        x: 14; y: 16; width: parent.width - 28; height: 26
-                        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4; radius: M3.sq ? 0 : (2); color: M3.alpha(M3.ink, 0.1) }
-                        Rectangle {
-                            width: 18; height: 18; radius: M3.sq ? 0 : (9)
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: tile.on ? M3.primary : M3.inkDim
-                            x: (tm.containsMouse || tile.on) && page.flip ? parent.width - width : 0
-                            Behavior on x { NumberAnimation { duration: modelData.dur; easing.type: Easing.BezierSpline; easing.bezierCurve: modelData.bz.concat([1, 1]) } }
-                        }
+                    MotionScene {
+                        id: tsc
+                        x: 12; y: 12; width: parent.width - 24; height: Math.round(width * 0.56)
+                        style: tile.modelData.k; wall: page.wall; pose: tile.modelData.pose; pct: scene.pct
+                        playing: tm.containsMouse && page.moves
                     }
-                    Icon { x: 14; y: 54; name: modelData.sym; glyph: modelData.g; size: 18; color: tile.on ? M3.primary : M3.inkDim; filled: tile.on }
-                    T { x: 40; y: 55; text: I18n.t(modelData.n); font.pixelSize: 14; font.weight: Font.Medium }
-                    T { x: 14; y: 82; width: parent.width - 28; text: I18n.t(modelData.d); wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
-                        font.pixelSize: 11; color: M3.inkDim }
-                    MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.ctl.setAnimStyle(modelData.k) }
+                    Rectangle { x: 6; y: 6; width: tsc.width + 12; height: tsc.height + 12; radius: M3.sq ? 0 : 18; color: "transparent"; border.width: 6; border.color: tile.color }
+                    Icon { x: 16; y: tsc.height + 22; name: tile.on ? "check_circle" : tile.modelData.sym; glyph: ""; size: 20; color: tile.on ? M3.primary : M3.inkDim; filled: tile.on }
+                    T { x: 44; y: tsc.height + 24; text: I18n.t(tile.modelData.n); font.pixelSize: 15; font.weight: Font.DemiBold }
+                    T { x: 16; y: tsc.height + 48; width: parent.width - 32; text: I18n.t(tile.modelData.d); wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight; font.pixelSize: 12; color: M3.inkDim }
+                    MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("select"); page.ctl.setAnimStyle(tile.modelData.k) } }
                 }
             }
+        }
+        ToggleRow {
+            label: I18n.t("Animations")
+            desc: I18n.t("Off: everything appears at once")
+            checked: page.moves
+            onToggled: function(v) { page.ctl.setAnim("enabled", v) }
         }
         SliderRow {
             label: I18n.t("Speed")
@@ -147,7 +161,7 @@ Item {
         }
 
         // ---------- spring physics ----------
-        SectionTitle { text: I18n.t("Spring physics"); sub: I18n.t("Motion in Settings is made of springs: stiffness and damping instead of a duration and a curve. Spatial springs may bounce, effects never do.") }
+        SectionTitle { text: I18n.t("Settings itself"); sub: I18n.t("Motion in Settings is made of springs: stiffness and damping instead of a duration and a curve. Spatial springs may bounce, effects never do.") }
         SegRow {
             label: I18n.t("Feel")
             desc: I18n.t("Expressive springs a little, Standard glides")

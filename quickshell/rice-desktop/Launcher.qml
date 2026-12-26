@@ -441,7 +441,7 @@ PanelWindow {
     // ---------- window ----------
     visible: open || (m3.t > 0.005 && !closeT.done)
     // if the closing animation ever stalls (the compositor sent no frames for a moment), it still goes away
-    Timer { id: closeT; property bool done: false; interval: 600; running: !open; onRunningChanged: if (running) done = false; onTriggered: done = true }
+    Timer { id: closeT; property bool done: false; interval: 900; running: !open; onRunningChanged: if (running) done = false; onTriggered: done = true }
     // V9.1.3: (the timer is still "done" from the last time: the window went away and came back at the start of every close)
     Connections { target: ln; function onOpenChanged() { if (ln.open) closeT.done = false } }
     // niri: blur behind the card (Hyprland blurs this layer with its own rule)

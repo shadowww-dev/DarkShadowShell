@@ -42,15 +42,15 @@ Item {
     // ---------- opening and closing: t runs evenly, the shape eases on its own ----------
     property real t: 0
     NumberAnimation { id: tA; target: m3; property: "t"; easing.type: Easing.Linear }
-    Timer { id: goT; interval: 30; onTriggered: m3.run(1, m3.hug ? 480 : 420) }
+    Timer { id: goT; interval: 30; onTriggered: m3.run(1, Look.ms(m3.hug ? 480 : 420)) }
     function run(v, ms) { tA.stop(); tA.from = t; tA.to = v; tA.duration = Math.max(1, ms * Math.abs(v - t)); tA.start(); Look.hush(ms + 80) }
-    Connections { target: ln; function onOpenChanged() { if (ln.open) { Look.hush(560); goT.restart() } else { goT.stop(); if (m3.hug) m3.t = P.turn(m3.t, false, m3.give); m3.run(0, m3.hug ? 280 : 220) } } }
+    Connections { target: ln; function onOpenChanged() { if (ln.open) { Look.hush(560); goT.restart() } else { goT.stop(); if (m3.hug) m3.t = P.turn(m3.t, false, m3.give); m3.run(0, Look.ms(m3.hug ? 280 : 220)) } } }
     function quart(x) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 4) }
     // out of the bar (pour.js); in the middle of the screen the whole card grows the last bit
-    readonly property real give: 0.6
+    readonly property real give: Math.min(1.1, 0.6 * Look.give)
     readonly property real kh: hug ? P.high(t, ln.open, give) : 1
-    readonly property real kw: hug ? P.wide(t, ln.open, give, 0.42) : 1
-    readonly property real fit: P.fit(kw, kh)
+    readonly property real kw: hug ? P.wide(t, ln.open, give, 0.42 + 0.55 * Look.broad) : 1
+    readonly property real fit: P.fit(kw, kh, Look.broad)
     readonly property real soft: hug || side ? 1 : ln.open ? P.back(t, 0.5) : 1 - Math.pow(1 - t, 2)
 
     Item {
@@ -84,7 +84,7 @@ Item {
                 id: card
                 x: (shape.width - width) / 2; y: m3.up ? shape.height - height : 0
                 width: m3.cw; height: m3.fullH
-                opacity: m3.hug ? P.seen(m3.fit, ln.open) : 1; scale: m3.fit
+                opacity: m3.hug ? P.seen(m3.kw, m3.kh, ln.open, Look.broad) : 1; scale: m3.fit
                 transformOrigin: m3.up ? Item.Bottom : Item.Top
 
                 // ---------- the search ----------

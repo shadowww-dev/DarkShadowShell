@@ -83,20 +83,13 @@ SPEC = {
 }
 
 # (leaf, speed, bezier, style) - wartości z twojego hyprland.lua
-ANIMS = [
-    ("windows", 4, "smooth", "popin 95%"),
-    ("windowsIn", 4, "smooth", "popin 85%"),
-    ("windowsOut", 3, "quick", "popin 90%"),
-    ("windowsMove", 3, "quick", None),
-    ("workspaces", 5, "smooth", "slidefade 20%"),
-    ("specialWorkspace", 3, "smooth", "slidefadevert 5%"),
-    ("layers", 3, "quick", "fade"),
-    ("layersIn", 3, "quick", "popin 95%"),
-    ("layersOut", 3, "quick", "popin 95%"),
-    ("fadeLayersIn", 3, "linearish", None),
-    ("fadeLayersOut", 3, "linearish", None),
-    ("fade", 4, "smooth", None),
-]
+# every animation the shell sets, in the order Hyprland inherits them; a motion style (MOTION) fills in the rest
+LEAVES = {
+    "windows": None, "windowsIn": None, "windowsOut": None, "windowsMove": None, "workspaces": None, "specialWorkspace": None,
+    "layers": (2.4, "bezier", "ds-stream", "fade"), "layersIn": None, "layersOut": None,
+    "fade": (2.4, "bezier", "ds-fade", None), "fadeIn": None, "fadeOut": None,
+    "fadeLayersIn": (1.8, "bezier", "ds-fade", None), "fadeLayersOut": (1.4, "bezier", "ds-fade", None),
+}
 
 MODS = [(64, "SUPER"), (4, "CTRL"), (8, "ALT"), (1, "SHIFT")]
 EXEC = re.compile(r"^(\s*)(--\s*)?(hl\.exec_cmd\(.*\))\s*$")
@@ -160,87 +153,103 @@ def mon_rate(x):
     return (("%.3f" if NIRI else "%.2f") % float(x)).rstrip("0").rstrip(".")
 
 
-# Motion styles (Settings > Motion). calm = the curves of hyprland.lua; the others are Material 3 motion (V5.02):
-#   name: {leaf: (speed, curve kind, curve name, style)}
-SPRINGS = {
-    "ds-soft": (1, 150, 19),        # mass, stiffness, dampening: settles without a wobble
-    "ds-expr": (1, 320, 27),        # Material 3 expressive, spatial: quick, a hint of overshoot (damping ~0.75)
-    "ds-expr-soft": (1, 240, 28),   # Material 3 expressive, slower parts: no overshoot to speak of
-    "ds-pop": (1, 280, 21),         # a springy pop: one small bounce, then still
+# Motion styles (Settings > Motion), V9.1.4: six of our own. Each one says how windows come, go and move and how workspaces change:
+#   leaf: (speed in tenths of a second, curve kind, curve name, style)
+# The pictures in Settings play exactly these numbers (quickshell/rice-settings/motion.js; tests/motion.py compares the two).
+# They are short on purpose: what moves is soon at its place, and only the last bit is soft. Fades never use a spring
+SPRINGS = {                             # mass, stiffness, dampening
+    "ds-place": (1, 420, 41),           # to its new place, without a wobble
+    "ds-drop": (1, 260, 25),            # falls and gives a little when it lands
+    "ds-rail": (1, 300, 32),            # a workspace that rolls in
+    "ds-jelly": (1, 320, 20),           # soft: one round swing
+    "ds-jelly-ws": (1, 280, 26),        # the same for a whole workspace, less of it
+    "ds-swift": (1, 900, 60),           # at once
 }
-# Material 3's easing curves (the public motion tokens)
 BEZIERS = {
-    "md-emph": ((0.05, 0.7), (0.1, 1.0)),       # emphasized decelerate
-    "md-accel": ((0.3, 0.0), (0.8, 0.15)),      # emphasized accelerate
-    "md-std": ((0.2, 0.0), (0.0, 1.0)),         # standard
-    "md-menu": ((0.1, 1.0), (0.0, 1.0)),        # a long soft landing for menus
-    "md-xfast": ((0.42, 1.67), (0.21, 0.9)),    # expressive fast spatial
-    "md-xdef": ((0.38, 1.21), (0.22, 1.0)),     # expressive default spatial
-    "md-xfx": ((0.34, 0.8), (0.34, 1.0)),       # expressive effects
+    "ds-stream": ((0.16, 1.0), (0.3, 1.0)),     # quickly off, a long soft landing
+    "ds-petal": ((0.22, 0.9), (0.2, 1.0)),      # opens evenly and comes to rest
+    "ds-comet": ((0.08, 0.9), (0.1, 1.0)),      # there in a blink, the tail takes its time
+    "ds-leave": ((0.4, 0.0), (0.9, 0.5)),       # away
+    "ds-fade": ((0.3, 0.0), (0.4, 1.0)),        # in and out of sight
 }
 MOTION = {
-    "calm": None,
-    # Emphasized: Material 3 emphasized motion. Windows grow out of a smaller size on a long, soft landing and
-    # leave quickly; workspaces slide; menus land softly. No bounce
-    "emphasized": {
-        "windows": (4.5, "bezier", "md-emph", "popin 60%"), "windowsIn": (4.5, "bezier", "md-emph", "popin 60%"),
-        "windowsOut": (2.5, "bezier", "md-accel", "popin 80%"), "windowsMove": (4, "bezier", "md-emph", None),
-        "workspaces": (5, "bezier", "md-emph", "slide"), "specialWorkspace": (5, "bezier", "md-emph", "slidefadevert 15%"),
-        "layers": (3, "bezier", "md-emph", "fade"), "layersIn": (3, "bezier", "md-menu", "popin 93%"),
-        "layersOut": (2, "bezier", "md-accel", "popin 94%"), "fadeLayersIn": (2.5, "bezier", "md-std", None),
-        "fadeLayersOut": (2, "bezier", "md-accel", None), "fade": (3, "bezier", "md-std", None),
+    # Stream: windows rise out of the desktop and settle like water
+    "stream": {
+        "windows": (4, "bezier", "ds-stream", "popin 88%"), "windowsIn": (4, "bezier", "ds-stream", "popin 88%"),
+        "windowsOut": (1.8, "bezier", "ds-leave", "popin 92%"), "windowsMove": (4, "spring", "ds-place", None),
+        "workspaces": (4.5, "bezier", "ds-stream", "slidefade 35%"), "specialWorkspace": (4, "bezier", "ds-stream", "slidefadevert 20%"),
+        "fadeIn": (1.8, "bezier", "ds-fade", None), "fadeOut": (1.6, "bezier", "ds-fade", None),
+        "layersIn": (3, "bezier", "ds-stream", "popin 94%"), "layersOut": (1.6, "bezier", "ds-leave", "popin 95%"),
     },
-    # Expressive: Material 3 expressive spatial curves: windows open with a little overshoot, things you move follow
-    # quickly and land with life, workspaces slide; closing stays short
-    "expressive": {
-        "windows": (5, "bezier", "md-xdef", "popin 80%"), "windowsIn": (5, "bezier", "md-xdef", "popin 80%"),
-        "windowsOut": (2.5, "bezier", "md-accel", "popin 90%"), "windowsMove": (4.5, "bezier", "md-xfast", None),
-        "workspaces": (5.5, "bezier", "md-xdef", "slide"), "specialWorkspace": (5, "bezier", "md-xdef", "slidevert"),
-        "layers": (3, "bezier", "md-xfx", "fade"), "layersIn": (4, "bezier", "md-xdef", "popin 90%"),
-        "layersOut": (2, "bezier", "md-accel", "popin 95%"), "fadeLayersIn": (3, "bezier", "md-xfx", None),
-        "fadeLayersOut": (2, "bezier", "md-accel", None), "fade": (3, "bezier", "md-xfx", None),
+    # Drop: windows fall in from above and give a little, workspaces roll up and down
+    "drop": {
+        "windows": (5, "spring", "ds-drop", "slide top"), "windowsIn": (5, "spring", "ds-drop", "slide top"),
+        "windowsOut": (2.4, "bezier", "ds-leave", "slide bottom"), "windowsMove": (4, "spring", "ds-drop", None),
+        "workspaces": (5, "spring", "ds-rail", "slidevert"), "specialWorkspace": (5, "spring", "ds-rail", "slidevert"),
+        "fadeIn": (1.4, "bezier", "ds-fade", None), "fadeOut": (2.2, "bezier", "ds-fade", None),
+        "layersIn": (4, "bezier", "ds-stream", "slide"), "layersOut": (2, "bezier", "ds-leave", "slide"),
     },
-    # Glide: windows slide in from the nearest edge and back out, workspaces glide up and down, panels slide in
-    "glide": {
-        "windows": (5, "bezier", "md-emph", "slide"), "windowsIn": (5, "bezier", "md-emph", "slide"),
-        "windowsOut": (3, "bezier", "md-accel", "slide"), "windowsMove": (5, "spring", "ds-soft", None),
-        "workspaces": (6, "bezier", "md-emph", "slidefadevert 30%"), "specialWorkspace": (5, "bezier", "md-emph", "slidevert"),
-        "layers": (4, "bezier", "md-emph", "slide"), "layersIn": (4, "bezier", "md-emph", "slide"),
-        "layersOut": (2.5, "bezier", "md-accel", "slide"), "fadeLayersIn": (3, "bezier", "md-std", None),
-        "fadeLayersOut": (2, "bezier", "md-accel", None), "fade": (4, "bezier", "md-std", None),
+    # Bloom: windows open out of a thin line and close into it, workspaces rise
+    "bloom": {
+        "windows": (4.2, "bezier", "ds-petal", "gnomed"), "windowsIn": (4.2, "bezier", "ds-petal", "gnomed"),
+        "windowsOut": (2.2, "bezier", "ds-leave", "gnomed"), "windowsMove": (4.2, "bezier", "ds-petal", None),
+        "workspaces": (4.5, "bezier", "ds-petal", "slidefadevert 25%"), "specialWorkspace": (4.2, "bezier", "ds-petal", "slidefadevert 15%"),
+        "fadeIn": (2.4, "bezier", "ds-fade", None), "fadeOut": (2.2, "bezier", "ds-fade", None),
+        "layersIn": (3.2, "bezier", "ds-petal", "popin 90%"), "layersOut": (1.8, "bezier", "ds-leave", "popin 94%"),
     },
-    # Pop: windows spring up from small with one soft bounce, workspaces slide on a spring; quick and playful
-    "pop": {
-        "windows": (6, "spring", "ds-pop", "popin 45%"), "windowsIn": (6, "spring", "ds-pop", "popin 45%"),
-        "windowsOut": (2, "bezier", "md-accel", "popin 70%"), "windowsMove": (6, "spring", "ds-expr", None),
-        "workspaces": (7, "spring", "ds-expr-soft", "slidefade 12%"), "specialWorkspace": (5, "spring", "ds-expr-soft", "slidefadevert 10%"),
-        "layers": (3, "bezier", "md-std", "fade"), "layersIn": (5, "spring", "ds-pop", "popin 85%"),
-        "layersOut": (2, "bezier", "md-accel", "popin 92%"), "fadeLayersIn": (2.5, "bezier", "md-std", None),
-        "fadeLayersOut": (2, "bezier", "md-accel", None), "fade": (3, "bezier", "md-std", None),
+    # Comet: windows shoot in from the nearest edge and brake late; the quickest one
+    "comet": {
+        "windows": (3.2, "bezier", "ds-comet", "slide"), "windowsIn": (3.2, "bezier", "ds-comet", "slide"),
+        "windowsOut": (1.7, "bezier", "ds-leave", "slide"), "windowsMove": (3, "spring", "ds-swift", None),
+        "workspaces": (3.4, "bezier", "ds-comet", "slide"), "specialWorkspace": (3.2, "bezier", "ds-comet", "slidevert"),
+        "fadeIn": (1, "bezier", "ds-fade", None), "fadeOut": (1.6, "bezier", "ds-fade", None),
+        "layersIn": (2.6, "bezier", "ds-comet", "slide"), "layersOut": (1.5, "bezier", "ds-leave", "slide"),
+    },
+    # Jelly: windows swell up and swing once, what you move wobbles into its place
+    "jelly": {
+        "windows": (6, "spring", "ds-jelly", "popin 72%"), "windowsIn": (6, "spring", "ds-jelly", "popin 72%"),
+        "windowsOut": (1.8, "bezier", "ds-leave", "popin 78%"), "windowsMove": (6, "spring", "ds-jelly", None),
+        "workspaces": (6, "spring", "ds-jelly-ws", "slide"), "specialWorkspace": (6, "spring", "ds-jelly-ws", "slidevert"),
+        "fadeIn": (1.6, "bezier", "ds-fade", None), "fadeOut": (1.6, "bezier", "ds-fade", None),
+        "layersIn": (3.4, "bezier", "ds-stream", "popin 85%"), "layersOut": (1.6, "bezier", "ds-leave", "popin 90%"),
+    },
+    # Feather: nearly nothing moves, things come and go in a breath. The fewest frames: good for a weak graphics card or battery
+    "feather": {
+        "windows": (2, "bezier", "ds-stream", "popin 97%"), "windowsIn": (2, "bezier", "ds-stream", "popin 97%"),
+        "windowsOut": (1.3, "bezier", "ds-leave", "popin 98%"), "windowsMove": (2, "bezier", "ds-stream", None),
+        "workspaces": (2, "bezier", "ds-fade", "fade"), "specialWorkspace": (2, "bezier", "ds-fade", "fade"),
+        "fadeIn": (1.6, "bezier", "ds-fade", None), "fadeOut": (1.3, "bezier", "ds-fade", None),
+        "layersIn": (1.6, "bezier", "ds-stream", "fade"), "layersOut": (1.2, "bezier", "ds-leave", "fade"),
     },
 }
+DEF_STYLE = "stream"
+# styles that are gone show and play as the one that took their place (up to V9.1.3 and older)
+OLD_STYLES = {"calm": "stream", "emphasized": "stream", "expressive": "jelly", "glide": "comet", "pop": "jelly",
+              "bouncy": "jelly", "lively": "jelly", "fluid": "stream", "snappy": "comet", "minimal": "feather"}
 
 
-def spring_lines():
-    return (['hl.curve("%s", { type = "spring", mass = %d, stiffness = %d, dampening = %d })' % (n, m, k, d)
-             for n, (m, k, d) in SPRINGS.items()]
+def anim_style(v):
+    v = OLD_STYLES.get(v, v)
+    return v if v in MOTION else DEF_STYLE
+
+
+def curve_lines(pct=100):
+    # Hyprland does not look at the speed of a spring: the spring itself has to be quicker (stiffness with the square of it, the
+    # damping along with it, so it swings the same). Until V9.1.3 the Speed slider did nothing to these
+    k = pct / 100.0
+    return (['hl.curve("%s", { type = "spring", mass = %d, stiffness = %s, dampening = %s })' % (n, m, lua(round(st * k * k, 1)), lua(round(d * k, 2)))
+             for n, (m, st, d) in SPRINGS.items()]
             + ['hl.curve("%s", { type = "bezier", points = { { %s, %s }, { %s, %s } } })'
                % (n, lua(float(a[0])), lua(float(a[1])), lua(float(b[0])), lua(float(b[1]))) for n, (a, b) in BEZIERS.items()])
 
 
-# styles that are gone: Bouncy (V3.97 and older), and Lively, Fluid, Snappy and Minimal (V5.01 and older)
-OLD_STYLES = {"bouncy": "expressive", "lively": "pop", "fluid": "emphasized", "snappy": "calm", "minimal": "calm"}
-
-
-def anim_lines(pct, style="calm"):
-    out = []
-    style = OLD_STYLES.get(style, style)
-    plan = MOTION.get(style)
-    if plan:
-        out += spring_lines()
-    for leaf, sp, bz, st0 in ANIMS:
-        kind, curve, st = "bezier", bz, st0
-        if plan and leaf in plan:
+def anim_lines(pct, style=DEF_STYLE):
+    out = curve_lines(pct)
+    plan = MOTION[anim_style(style)]
+    for leaf in LEAVES:
+        if leaf not in plan:
+            sp, kind, curve, st = LEAVES[leaf]
+        else:
             sp, kind, curve, st = plan[leaf]
         spd = round(sp * 100.0 / pct, 2)
         stx = (', style = "%s"' % st) if st else ""
@@ -275,6 +284,16 @@ def load():
     return s
 
 
+def old_lines():
+    """the animations hyprland.lua was shipped with until V9.1.3, unchanged"""
+    try:
+        t = open(os.path.expanduser("~/.config/hypr/hyprland.lua")).read()
+    except Exception:
+        return False
+    return ('leaf = "windowsIn", enabled = true, speed = 4, bezier = "smooth", style = "popin 85%"' in t
+            and 'leaf = "workspaces", enabled = true, speed = 5, bezier = "smooth", style = "slidefade 20%"' in t)
+
+
 def generate(s):
     L = ["-- generated by rice-settings (hypr-set). Change it from the Settings window (SUPER + U)."]
     for k, v in s["opts"].items():
@@ -287,8 +306,10 @@ def generate(s):
     a = s["anim"]
     if "enabled" in a:
         L.append("pcall(hl.config, { animations = { enabled = %s } })" % lua(bool(a["enabled"])))
-    if (a.get("speed") and int(a["speed"]) != 100) or a.get("style", "calm") != "calm":
-        for ln in anim_lines(int(a.get("speed") or 100), a.get("style", "calm")):
+    # nothing chosen: a new hyprland.lua already has Stream. One from before V9.1.4 with the old lines (it stays yours at an
+    # update) gets it from here; your own lines there are left alone
+    if (a.get("speed") and int(a["speed"]) != 100) or a.get("style") or old_lines():
+        for ln in anim_lines(int(a.get("speed") or 100), a.get("style")):
             L.append("pcall(function() %s end)" % ln)
     if "shadow_int" in s:
         L.append("pcall(hl.config, %s)" % shadow_lua(s["shadow_int"]))
@@ -432,7 +453,7 @@ def cmd_state():
         "borders": {"mode": b.get("mode", "wallpaper"), "active": b.get("active", "#F6F5F4"),
                     "inactive": b.get("inactive", "#444444")},
         "anim": {"enabled": s["anim"].get("enabled", True), "speed": int(s["anim"].get("speed", 100)),
-                 "style": OLD_STYLES.get(s["anim"].get("style", "calm"), s["anim"].get("style", "calm"))},
+                 "style": anim_style(s["anim"].get("style"))},
     }))
 
 
@@ -550,7 +571,7 @@ def cmd_anim_speed(v):
     s = load()
     s["anim"]["speed"] = pct
     save(s)
-    for ln in anim_lines(pct, s["anim"].get("style", "calm")):
+    for ln in anim_lines(pct, s["anim"].get("style")):
         ev(ln)
 
 
@@ -1268,7 +1289,7 @@ def cmd_kbd_remember():
 
 def cmd_regen():
     """Writes rice-settings.lua again from hypr.json (after an update put the shipped one in its place)"""
-    if os.path.exists(ST):
+    if os.path.exists(ST) or old_lines():
         s = load()
         os.makedirs(os.path.dirname(OUT), exist_ok=True)
         open(OUT, "w").write(generate(s))

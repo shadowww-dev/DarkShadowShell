@@ -47,7 +47,7 @@ Item {
 
     // the two that take turns
     property Item leaf: la
-    readonly property int glide: 420
+    readonly property int glide: Look.ms(420)
     property var later: null                    // [kind, x, fromW]: it folds first and opens there
     function toggle(k, x) {
         if (open && (later ? later[0] : kind) === k) { close(); return }
@@ -68,13 +68,13 @@ Item {
         other.put(1); other.kind = ""
         leaf.put(0); leaf.kind = k; kind = k
         moving = false; ax = x; moving = true
-        if (open) { tAnim.stop(); folding = false; t = 0; tAnim.to = 1; tAnim.duration = 480; tAnim.start() } else open = true
+        if (open) { tAnim.stop(); folding = false; t = 0; tAnim.to = 1; tAnim.duration = Look.ms(480); tAnim.start() } else open = true
     }
     function close() { later = null; fold.stop(); open = false; folding = false }
     SequentialAnimation {
         id: fold
         ScriptAction { script: { tAnim.stop(); pop.t = P.turn(pop.t, false, pop.give); pop.folding = true } }
-        NumberAnimation { target: pop; property: "t"; to: 0.02; duration: 200 }
+        NumberAnimation { target: pop; property: "t"; to: 0.02; duration: Look.ms(200) }
         ScriptAction { script: { const l = pop.later; pop.later = null; if (l && pop.open) { pop.fromW = l[2]; pop.start(l[0], l[1]) } } }
     }
 
@@ -85,18 +85,18 @@ Item {
     onOpenChanged: {
         Look.hush(open ? 560 : 360); tAnim.stop()
         if (t > 0.01) t = P.turn(t, open, give)
-        tAnim.to = open ? 1 : 0; tAnim.duration = Math.max(1, open ? 480 * (1 - t) : 280 * t); tAnim.start()
+        tAnim.to = open ? 1 : 0; tAnim.duration = Math.max(1, open ? Look.ms(480) * (1 - t) : Look.ms(280) * t); tAnim.start()
     }
     NumberAnimation { id: tAnim; target: pop; property: "t"; easing.type: Easing.Linear }
     visible: t > 0.01
     // it pours (pour.js): down out of the module and out to both sides, and it settles with a little give
-    readonly property real give: 0.8
+    readonly property real give: Math.min(1.3, 0.8 * Look.give)
     property bool folding: false
     readonly property bool pours: open && !folding
-    readonly property real part: Math.min(0.9, Math.max(fromW / width, 0.38))
+    readonly property real part: Math.min(0.97, Math.max(fromW / width, 0.38 + 0.62 * Look.broad))
     readonly property real kh: P.high(t, pours, give)
     readonly property real kw: P.wide(t, pours, give, part)          // of its full width
-    readonly property real fit: P.fit(kw, kh)
+    readonly property real fit: P.fit(kw, kh, Look.broad)
     readonly property real k1: Math.max(0, Math.min(1, t))
 
     readonly property int pad: 16
@@ -167,7 +167,7 @@ Item {
                 id: content
                 x: (shape.width - width) / 2; y: pop.down ? 0 : shape.height - height
                 width: pop.width; height: pop.height
-                opacity: P.seen(pop.fit, pop.pours); scale: pop.fit
+                opacity: P.seen(pop.kw, pop.kh, pop.pours, Look.broad); scale: pop.fit
                 transformOrigin: pop.down ? Item.Top : Item.Bottom
                 CardLeaf { id: la; pop: pop }
                 CardLeaf { id: lb; pop: pop; off: 1 }

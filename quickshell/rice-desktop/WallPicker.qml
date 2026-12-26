@@ -20,7 +20,7 @@ PanelWindow {
     id: wp
     property bool open: false
     property real t: 0
-    Behavior on t { NumberAnimation { duration: wp.open ? (620) : 220; easing.type: Easing.Linear } }
+    Behavior on t { NumberAnimation { duration: Look.ms(wp.open ? 620 : 220); easing.type: Easing.Linear } }
     function ease(p) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 4) }
     function clamp01(p) { return Math.max(0, Math.min(1, p)) }
     readonly property real et: ease(t)
@@ -32,7 +32,7 @@ PanelWindow {
 
     visible: open || (t > 0.01 && !closeT.done)
     // if the closing animation ever stalls (the compositor sent no frames for a moment), it still goes away
-    Timer { id: closeT; property bool done: false; interval: 600; running: !open; onRunningChanged: if (running) done = false; onTriggered: done = true }
+    Timer { id: closeT; property bool done: false; interval: 900; running: !open; onRunningChanged: if (running) done = false; onTriggered: done = true }
     // V9.1.3: (the timer is still "done" from the last time: the window went away and came back at the start of every close)
     Connections { target: wp; function onOpenChanged() { if (wp.open) closeT.done = false } }
     NiriBlur { win: wp; items: [bar]; radius: Look.sq ? 0 : (bar.radius); on: wp.open && wp.et > 0.97 }

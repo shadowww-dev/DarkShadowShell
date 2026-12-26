@@ -1,5 +1,13 @@
 # Changelog
 
+## V9.1.4: new ways to move
+- **Six new motion styles, all our own** (Settings > Motion): **Stream** (windows rise and settle like water), **Drop** (they fall in from above and give a little), **Bloom** (they open out of a thin line), **Comet** (in from the nearest edge in a blink), **Jelly** (one soft swing) and **Feather** (hardly anything moves: the lightest). Stream is the new standard.
+- **You see what you get.** Every style is a small desktop with your wallpaper that plays a window opening, closing and a change of workspace, with the numbers Hyprland really gets.
+- **The shell moves along**: the launcher, the cards of the bar, the game hub, the control center and the notifications take the pace of your style, and the cards that pour out of the bar its bounce too.
+- **Short, and soft at the end**: windows are at their place sooner, so there are fewer frames to draw.
+- **The Speed slider works for springs.** Hyprland does not look at the speed of a spring, so with Pop and Glide a part of the motion always took the same time.
+- Calm, Emphasized, Expressive, Glide and Pop are gone. What you had becomes the closest new one; themes with an old style still work.
+
 ## V9.1.3: clean moves, one color, and a clock you pull
 - **The bar no longer jumps when a card opens.** In V9.1.2 its window grew for every card, and Hyprland squeezed the whole bar for a moment each time. It keeps one size again, and so do the control center, the game hub and the notifications.
 - **The launcher, the cards of the bar and the game hub open and close cleanly.** Their contents were cut at the sides while the card was still narrow; now they grow and shrink with it, and are only seen once there is room.

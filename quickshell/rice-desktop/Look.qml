@@ -32,6 +32,22 @@ Singleton {
     property bool calm: false
     function hush(ms) { calmT.interval = Math.max(ms, calmT.running ? 120 : 0); calm = true; calmT.restart() }
     Timer { id: calmT; onTriggered: look.calm = false }
+    // V9.1.4: the motion style (Settings > Motion) is the shell's too: how much its cards give when they land, how wide they
+    // are when they start (0: as narrow as they get, 1: all of their width) and how long they take
+    property string motion: "stream"
+    property real motionPct: 100
+    readonly property var feel: ({ stream: [1, 0, 1], drop: [1.5, 0, 1.05], bloom: [0.5, 0.85, 1.05], comet: [0.2, 0.3, 0.72], jelly: [1.9, 0, 1.12], feather: [0, 0.9, 0.55] })[motion] || [1, 0, 1]
+    readonly property real give: feel[0]
+    readonly property real broad: feel[1]
+    function ms(n) { return Math.max(1, Math.round(n * feel[2] * 100 / motionPct)) }
+    // what stands in hypr.json (shell.qml reads it)
+    function moveLike(t) {
+        try {
+            const a = JSON.parse(t).anim || {}, old = { calm: "stream", emphasized: "stream", fluid: "stream", expressive: "jelly", pop: "jelly", bouncy: "jelly", lively: "jelly", glide: "comet", snappy: "comet", minimal: "feather" }
+            motion = old[a.style] || a.style || "stream"
+            motionPct = a.enabled === false ? 5000 : Math.max(50, Math.min(200, Number(a.speed) || 100))       // off: everything is there at once
+        } catch (e) { }
+    }
     // V4.98 Minimal mode (Settings > Look & Feel; rice-minimal): square corners everywhere and plain frames.
     // sq: every corner square. frame: "double" (a color frame with a dark line outside), "single", "thin" (one quiet line)
     property bool sq: false
