@@ -490,6 +490,16 @@ def fingerprint():
 QS = HOME + "/.config/quickshell"
 LOCKQS = QS + "/rice-lockscreen"
 ACTIVE = HOME + "/.cache/rice/lock-active"
+
+
+def desktop_back():
+    """nothing is locked any more: the desktop opens (rice-desktop/Arrive.qml), also after hyprlock had to take over"""
+    try:
+        with open(HOME + "/.cache/rice/arrive", "w") as f:
+            f.write("%f go\n" % time.time())
+    except OSError:
+        pass
+
 SHOT = HOME + "/.cache/rice/lock-shot.png"
 FALLBACK = HOME + "/.cache/rice/lock-fallback"
 # the parts it shares with the desktop shell (copied from rice-desktop when they are newer)
@@ -598,6 +608,13 @@ def lock_now(preview=False, test=False):
         hyprlock()
         return
     rc = p.wait()
+    try:
+        after_lock(rc)
+    finally:
+        desktop_back()
+
+
+def after_lock(rc):
     # "Keyboard not working?" on the lock screen: it quit without unlocking, hyprlock takes the lock over
     if os.path.exists(FALLBACK):
         for f in (ACTIVE, FALLBACK):

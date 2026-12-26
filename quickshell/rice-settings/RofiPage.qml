@@ -233,6 +233,12 @@ Item {
                 current: ["drawer", "spotlight", "side"].indexOf(page.v("layout", "drawer")) >= 0 ? page.v("layout", "drawer") : "drawer"
                 onChosen: function(x) { page.setv("layout", x) }
             }
+            ToggleRow {
+                label: I18n.t("Grows out of the bar")
+                desc: I18n.t("With the Flow bar it pours out of its middle, like the battery or the Bluetooth card")
+                dflt: true; checked: page.v("from_bar", true) === true
+                onToggled: function(x) { page.setv("from_bar", x ? "on" : "off") }
+            }
             SegRow {
                 label: I18n.t("Position")
                 desc: I18n.t("Where the launcher opens on the screen")

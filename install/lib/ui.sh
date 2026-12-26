@@ -40,9 +40,9 @@ ATOM=(
   '       $1⠈⠓⠖⠋'
 )
 banner() {
-  if [ "$IS_TTY" != 1 ]; then printf '\n  DarkShadowShell Reimagined  V%s\n\n' "${RICE_VERSION:-}"; return 0; fi
+  if [ "$IS_TTY" != 1 ]; then printf '\n  DarkShadowShell Reimagined  V%s\n\n' "${RICE_LABEL:-}"; return 0; fi
   local i l plain pad side
-  side=("" "" "" "${CB}${CW}DarkShadowShell${C0}" "${CA}Reimagined${C0} ${CG3}V${RICE_VERSION:-}${C0}" ""
+  side=("" "" "" "${CB}${CW}DarkShadowShell${C0}" "${CA}Reimagined${C0} ${CG3}V${RICE_LABEL:-}${C0}" ""
         "${CG2}Hyprland and niri, drawn with Quickshell${C0}" "" "" "" "" "" "")
   printf '\n'
   for i in "${!ATOM[@]}"; do

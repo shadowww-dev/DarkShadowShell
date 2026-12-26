@@ -26,6 +26,12 @@ Singleton {
     // windows cover the desktop (rice-busy): the widgets' decorative motion pauses (nobody sees it, and the
     // compositor does not have to redraw the desktop under the windows)
     property bool covered: false
+    // V9.1.2: a menu, a card or a notification is on its way in or out: for that half second everything that only
+    // decorates (the visualizer, the waves, a song title that runs by, turning shapes) holds still. Every window of the
+    // shell shares one thread, so each of them took frames away from the one you are looking at
+    property bool calm: false
+    function hush(ms) { calmT.interval = Math.max(ms, calmT.running ? 120 : 0); calm = true; calmT.restart() }
+    Timer { id: calmT; onTriggered: look.calm = false }
     // V4.98 Minimal mode (Settings > Look & Feel; rice-minimal): square corners everywhere and plain frames.
     // sq: every corner square. frame: "double" (a color frame with a dark line outside), "single", "thin" (one quiet line)
     property bool sq: false

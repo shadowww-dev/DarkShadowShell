@@ -4,7 +4,7 @@ which is not used any more; apply also takes the old Rofi theme out of rofi's co
 
   rice-rofi state            JSON for the settings app and the launcher
   rice-rofi set KEY VALUE    change one option (theme, layout, position, width, radius,
-                             transparency, opacity, blur, icons, font_size, lines)
+                             transparency, opacity, blur, icons, from_bar, font_size, lines)
   rice-rofi apply            write the blur rules of the launcher, the bar and its menus (rice-rofi.lua)
   rice-rofi reset            back to defaults
   rice-rofi restore          put the original rofi/Hyprland files back
@@ -31,12 +31,12 @@ MARK = "/* rice-rofi */"
 
 DEFAULTS = {
     "theme": "wallpaper", "layout": "drawer", "position": "center", "width": 620, "radius": 18,
-    "transparency": True, "opacity": 0.82, "blur": True, "icons": True, "font_size": 13, "lines": 8,
+    "transparency": True, "opacity": 0.82, "blur": True, "icons": True, "from_bar": True, "font_size": 13, "lines": 8,
 }
 RANGES = {"width": (360, 1200), "radius": (0, 32), "opacity": (0.3, 1.0), "font_size": (9, 20), "lines": (3, 14)}
 # V4.91: the launcher's styles (the old list, grid, bar, split and classic become the drawer)
 CHOICES = {"layout": ["drawer", "spotlight", "side"], "position": ["top", "center", "bottom"]}
-BOOLS = ("transparency", "blur", "icons")
+BOOLS = ("transparency", "blur", "icons", "from_bar")
 
 # bg = window, alt = input/field, sel = selected row, fg = text, dim = secondary text
 THEMES = {

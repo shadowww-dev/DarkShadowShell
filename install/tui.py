@@ -30,6 +30,16 @@ HOME = os.path.expanduser("~")
 RICE = HOME + "/.config/rice"
 BIN = HOME + "/.local/bin"
 GIT = os.path.exists(ROOT + "/.git")
+
+
+def label(v):
+    """9.12 in the file VERSION is shown as 9.1.2 (bin/rice-update label says why)"""
+    m = re.match(r"^(\d+)\.(\d)(\d)$", v)
+    if not m or int(m.group(1)) < 9 or m.group(2) + m.group(3) == "00":
+        return v
+    return m.group(1) + "." + m.group(2) + ("." + m.group(3) if m.group(3) != "0" else "")
+
+
 DRY = any(a in ("-n", "--dry-run") for a in sys.argv[1:])
 
 # ---------------------------------------------------------------- words
@@ -354,8 +364,8 @@ for e in "${EXTRAS[@]}"; do echo "extra $(extra_field "$e" 0) $(extra_field "$e"
 
 class Computer:
     def __init__(self):
-        self.version = read(ROOT + "/VERSION").lstrip("vV") or "?"
-        self.have = read(RICE + "/version").lstrip("vV")
+        self.version = label(read(ROOT + "/VERSION").lstrip("vV")) or "?"
+        self.have = label(read(RICE + "/version").lstrip("vV"))
         self.user = os.environ.get("USER") or out(["id", "-un"])
         self.family, self.name, self.atomic, self.pk, self.niri_pk, self.ex = "other", "Linux", False, {"arch": [], "fedora": []}, [], {}
         for ln in out(["bash", "-c", ASK, "_", ROOT], 20).split("\n"):
@@ -1362,7 +1372,7 @@ class App:
         y = self.top + 2
         head = "The dry run is over" if good and DRY else ("Reimagined is up to date" if self.ch.mode == "update" else "Reimagined is installed") if good else "You stopped it" if w.stop else "Something went wrong"
         s.put(rx, y, T(head), INK if good else BAD, None, True)
-        s.put(rx, y + 1, "V%s · %d:%02d" % (read(ROOT + "/VERSION").lstrip("vV"), w.took // 60, w.took % 60), FAINT)
+        s.put(rx, y + 1, "V%s · %d:%02d" % (label(read(ROOT + "/VERSION").lstrip("vV")), w.took // 60, w.took % 60), FAINT)
         y += 3
         if good:
             wm = dict((a, b) for a, b, _ in self.WMS)[self.ch.wm]

@@ -15,7 +15,7 @@ Item {
         command: ["bash", "-c", [
             ". /etc/os-release 2>/dev/null; echo \"os=${PRETTY_NAME:-Linux}\"",
             "echo \"kernel=$(uname -r)\"",
-            "echo \"version=$(cat \"$HOME/.config/rice/version\" 2>/dev/null)\"",
+            "echo \"version=$(\"$HOME/.local/bin/rice-update\" label 2>/dev/null)\"",
             "v=$(\"$HOME/.local/bin/rice-wm\" version 2>/dev/null); echo \"wm=${v%% *}\"; echo \"hypr=${v#* }\"",
             "echo \"qs=$(qs --version 2>/dev/null | head -1 | sed 's/^quickshell *//I')\"",
             "echo \"cpu=$(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)\"",

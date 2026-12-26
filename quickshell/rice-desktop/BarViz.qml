@@ -75,7 +75,6 @@ Item {
             width: d; height: d; radius: Look.sq ? 0 : d / 2
             color: Qt.tint(bv.color, Qt.rgba(bv.color2.r, bv.color2.g, bv.color2.b, index / Math.max(1, bv.count - 1) * 0.8))
             opacity: 0.5 + 0.5 * v
-            Behavior on d { NumberAnimation { duration: 110; easing.type: Easing.OutQuad } }
         }
     }
     Repeater {
@@ -83,6 +82,8 @@ Item {
         delegate: Rectangle {
             readonly property real v: bv.levels[index] !== undefined ? bv.levels[index] : 0
             readonly property real len: Math.max(4, bv.thick * (0.12 + 0.88 * v))
+            // (V9.1.2: no animation between two levels: 30 steps a second are smooth at this size, and an animation redrew the
+            // whole bar on every frame of the screen, 144 or 240 times a second on a fast one)
             // centred across the bar, so they grow both ways from the middle
             x: bv.vertical ? (bv.thick - len) / 2 : index * 6
             y: bv.vertical ? index * 6 : (bv.thick - len) / 2
@@ -91,10 +92,6 @@ Item {
             radius: Look.sq ? 0 : (2)
             color: bv.color
             opacity: 0.45 + 0.55 * v
-            Behavior on width { enabled: bv.vertical; NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
-            Behavior on height { enabled: !bv.vertical; NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
-            Behavior on x { enabled: bv.vertical; NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
-            Behavior on y { enabled: !bv.vertical; NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
         }
     }
 }

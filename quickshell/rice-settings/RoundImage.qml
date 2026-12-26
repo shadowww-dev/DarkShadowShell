@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 
 Item {
     id: ri
@@ -19,19 +18,17 @@ Item {
         sourceSize.width: ri.res
         sourceSize.height: ri.res
     }
-    Item {
-        id: msk
+    readonly property bool ok: img.status === Image.Ready
+    ShaderEffect {
         anchors.fill: parent
-        visible: false
-        layer.enabled: true
-        Rectangle { anchors.fill: parent; radius: M3.sq ? 0 : (ri.cornerRadius) }
-    }
-    MultiEffect {
-        anchors.fill: parent
-        source: img
-        maskEnabled: true
-        maskSource: msk
-        visible: img.status === Image.Ready
+        visible: ri.ok
+        fragmentShader: Qt.resolvedUrl("round.frag.qsb")
+        property var source: img
+        property real r: M3.sq ? 0 : Math.min(ri.cornerRadius, width / 2, height / 2)
+        property size size: Qt.size(width, height)
+        readonly property real pa: img.implicitHeight > 0 ? img.implicitWidth / img.implicitHeight : 1
+        readonly property real wa: height > 0 ? width / height : 1
+        property point sc: pa > wa ? Qt.point(wa / pa, 1) : Qt.point(1, pa / wa)
     }
     Rectangle {
         anchors.fill: parent

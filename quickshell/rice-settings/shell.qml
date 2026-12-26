@@ -297,7 +297,10 @@ FloatingWindow {
     // the profile picture changed (Account and the sidebar read it again)
     property int faceRev: 0
     function pickFace() { faceBox.show() }
-    readonly property int railW: 80
+    readonly property bool slim: width < 900                  // a small window: the side is only the signs
+    readonly property int railW: slim ? 82 : 252
+    readonly property int railStep: 48
+    Binding { target: M3; property: "group"; value: win.curRailIdx }
     // rice-effects: blur and transparency are off right now
     property bool flat: false
     // Hyprland's blur off (its own setting, not the shell's): the window stays nearly solid, so the desktop's widgets
@@ -464,7 +467,7 @@ FloatingWindow {
     // the tour: where a group's stop on the rail is, and where an item is (in the window's card)
     function railRect(idx) {
         const i = railOf(idx)
-        return { x: navFlick.x + 2, y: navFlick.y + i * 58 - navFlick.contentY, w: navFlick.width - 4, h: 58 }
+        return { x: navFlick.x + 2, y: navFlick.y + i * railStep - 2 - navFlick.contentY, w: navFlick.width - 4, h: 50 }
     }
     function rectOf(item, pad) {
         const p = item.mapToItem(card, 0, 0), d = pad || 0
@@ -677,7 +680,7 @@ FloatingWindow {
         anchors.fill: parent
         // solid while blur and transparency are off (gaming mode)
         // see-through enough that the blur behind it shows (Hyprland: its window blur; niri: a window rule)
-        color: win.flat ? M3.surface : M3.alpha(M3.surface, win.noBlur ? 0.96 : win.glass)
+        color: win.flat ? M3.surface : M3.alpha(M3.surface, win.noBlur ? 0.97 : Math.min(1, win.glass + 0.04))
         Behavior on color { ColorAnimation { duration: 300 } }
         focus: true
         Keys.onEscapePressed: win.closeNow()
@@ -686,51 +689,44 @@ FloatingWindow {
         NumberAnimation on scale { from: 0.965; to: 1; duration: 560; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1] }
 
 
-        // ================= navigation rail =================
-        // one stop per group; the pages of a group are tabs under the title
-        Rectangle {
-            id: railBg
-            x: 0; y: 0
-            width: win.railW
-            height: parent.height
-            color: "transparent"
-        }
+        // ================= the side: you, the search, the groups =================
+        // V9.1.2: a whole column with names, every group with its own color (a small window: only the signs)
+        Item { id: railBg; x: 0; y: 0; width: win.railW; height: parent.height }
 
-        // the pages sit on a rounded pane beside the rail (Material 3 on a big screen: the rail on the
-        // window, the content on a lighter container with large corners)
+        // the page lies on a big rounded pane beside it, with its name on top
         Rectangle {
             id: pane
             x: win.railW
-            y: 88
+            y: 14
             width: parent.width - x - 14
-            height: parent.height - y - 14
-            radius: M3.sq ? 0 : (Math.round(30 * M3.shapeK))
-            color: win.flat ? M3.surfaceLow : M3.alpha(M3.surfaceLow, win.noBlur ? 0.97 : Math.min(1, win.glass + 0.02))
-            border.width: 1
-            border.color: M3.alpha(M3.outlineVariant, 0.55)
+            height: parent.height - 28
+            radius: M3.sq ? 0 : (Math.round(32 * M3.shapeK))
+            color: win.flat ? M3.surfaceLow : M3.alpha(M3.surfaceLow, win.noBlur ? 0.98 : Math.min(1, win.glass + 0.08))
+            border.width: M3.sq ? 1 : 0
+            border.color: M3.outlineVariant
+            Behavior on color { ColorAnimation { duration: 300 } }
         }
 
-        // you: your picture (click: Home, right click: change it)
+        // you: your picture and your name (a click changes the picture)
         Item {
             id: profile
-            x: (win.railW - width) / 2
-            y: 18
-            width: 52
-            height: 52
-            // your shape (from the theme) behind your letter; it turns when you point at it. It turned all the time before,
-            // also hidden under a picture, so the whole window was drawn on every frame of the screen, on every page
+            x: win.slim ? (win.railW - width) / 2 : 20
+            y: 22
+            width: 46
+            height: 46
             Blob {
                 anchors.fill: parent
                 kind: Prefs.accentShape
-                color: M3.primaryContainer
+                color: M3.primary
                 rotation: avm.containsMouse ? 120 : 0
                 Behavior on rotation { NumberAnimation { duration: 900; easing.type: Easing.OutBack } }
             }
-            T { anchors.centerIn: parent; text: win.userName.length ? win.userName[0].toUpperCase() : "?"; font.pixelSize: 20; font.bold: true; color: M3.inkPrimaryC }
+            T { anchors.centerIn: parent; text: win.userName.length ? win.userName[0].toUpperCase() : "?"; font.pixelSize: 19; font.bold: true; color: M3.inkPrimary }
             RoundImage {
                 id: avImg
                 anchors.fill: parent
                 source: "file://" + win.home + "/.face"
+                visible: ok
             }
             Rectangle {
                 anchors.fill: parent
@@ -738,168 +734,149 @@ FloatingWindow {
                 color: Qt.rgba(0, 0, 0, 0.5)
                 opacity: avm.containsMouse ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 160 } }
-                T { anchors.centerIn: parent; kind: "icon"; text: ""; font.pixelSize: 15 }
+                Icon { anchors.centerIn: parent; name: "edit"; glyph: "\uf040"; size: 17; color: "white" }
             }
             scale: avm.pressed ? 0.94 : (avm.containsMouse ? 1.05 : 1)
             Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
-            MouseArea {
-                id: avm
-                anchors.fill: parent
-                hoverEnabled: true
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                cursorShape: Qt.PointingHandCursor
-                onClicked: faceBox.show()
-            }
         }
+        Column {
+            visible: !win.slim
+            x: profile.x + profile.width + 13; anchors.verticalCenter: profile.verticalCenter; width: win.railW - x - 14; spacing: 1
+            T { kind: "title"; width: parent.width; elide: Text.ElideRight; text: win.userName.length ? win.userName[0].toUpperCase() + win.userName.slice(1) : ""; font.pixelSize: 17; font.weight: Font.Bold }
+            T { width: parent.width; elide: Text.ElideRight; text: "DarkShadowShell"; font.pixelSize: 12; color: M3.inkDim }
+        }
+        MouseArea { id: avm; x: profile.x; y: profile.y; width: win.slim ? 46 : win.railW - 40; height: 46; hoverEnabled: true; acceptedButtons: Qt.LeftButton | Qt.RightButton; cursorShape: Qt.PointingHandCursor; onClicked: faceBox.show() }
         Timer { id: faceReload; interval: 400; onTriggered: { avImg.source = ""; avImg.source = "file://" + win.home + "/.face" } }
 
         Flickable {
             id: navFlick
             x: 0
-            y: 90
+            y: win.slim ? 86 : 144
             width: win.railW
-            height: parent.height - 90 - 12
+            height: parent.height - y - 14
             contentWidth: width
             contentHeight: railCol.height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             WheelScroll { flick: navFlick }
+            // where you are: one pill that glides from group to group and takes its color
+            Rectangle {
+                x: win.slim ? (win.railW - width) / 2 : 12
+                width: win.slim ? 54 : win.railW - 24; height: 46
+                radius: M3.sq ? 0 : (win.slim ? 18 * M3.shapeK : 23 * M3.shapeK)
+                color: M3.tone.box
+                y: win.curRailIdx * win.railStep
+                Behavior on y { NumberAnimation { duration: M3.d(M3.bouncy ? 460 : 340); easing.type: M3.bouncy ? Easing.OutBack : Easing.OutCubic; easing.overshoot: 0.9 * Prefs.bounce } }
+                Behavior on color { ColorAnimation { duration: 260 } }
+            }
             Column {
                 id: railCol
                 width: win.railW
-                spacing: 2
                 Repeater {
                     model: win.rail
                     delegate: Item {
                         id: ri
+                        required property var modelData
+                        required property int index
                         readonly property bool on: win.curRailIdx === index
-                        // a thin line after Home and before About (the rail in groups)
-                        readonly property bool gapAfter: index === 0 || (index + 1 < win.rail.length && win.rail[index + 1].gid === "about")
+                        readonly property var tn: M3.tones[index]
                         width: win.railW
-                        height: 52 + (gapAfter ? 13 : 0)
-                        Rectangle { visible: ri.gapAfter; anchors.horizontalCenter: parent.horizontalCenter; y: 57; width: 28; height: 1; color: M3.outlineVariant }
-                        // the indicator: a pill that grows out of the middle; the open one a softer square
+                        height: win.railStep
+                        Rectangle { x: 12; width: parent.width - 24; height: 46; radius: M3.sq ? 0 : 23 * M3.shapeK; color: M3.surfaceC; opacity: rim.containsMouse && !ri.on && !win.slim ? 1 : 0; Behavior on opacity { NumberAnimation { duration: 140 } } }
                         Rectangle {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: 4
-                            width: ri.on ? 52 : (rim.containsMouse ? 48 : 24)
-                            height: ri.on ? 44 : 40
-                            radius: M3.sq ? 0 : (ri.on ? 16 * M3.shapeK : 20)
-                            Behavior on radius { NumberAnimation { duration: M3.d(360); easing.type: M3.springy; easing.overshoot: 1.4 * Prefs.bounce } }
-                            Behavior on height { NumberAnimation { duration: M3.d(300); easing.type: Easing.OutCubic } }
-                            color: ri.on ? M3.secondaryContainer : M3.surfaceHigh
-                            opacity: ri.on || rim.containsMouse ? 1 : 0
-                            Behavior on width { NumberAnimation { duration: M3.d(M3.bouncy ? 420 : 320); easing.type: M3.bouncy ? Easing.OutBack : Easing.OutCubic; easing.overshoot: 1.5 * Prefs.bounce } }
-                            Behavior on opacity { NumberAnimation { duration: 160 } }
-                            Behavior on color { ColorAnimation { duration: 200 } }
+                            id: chip
+                            x: win.slim ? (win.railW - width) / 2 : 19; y: 6
+                            width: 34; height: 34
+                            radius: M3.sq ? 0 : (ri.on ? 17 : 11 * M3.shapeK)
+                            color: ri.on ? ri.tn.c : ri.tn.box
+                            scale: rim.pressed ? 0.9 : (rim.containsMouse && !ri.on ? 1.08 : 1)
+                            Behavior on radius { NumberAnimation { duration: M3.d(340); easing.type: M3.springy; easing.overshoot: 1.6 * Prefs.bounce } }
+                            Behavior on color { ColorAnimation { duration: 220 } }
+                            Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                            Icon { anchors.centerIn: parent; name: ri.modelData.sym; glyph: ri.modelData.icon; size: 19; color: ri.on ? ri.tn.ink : ri.tn.inkBox }
                         }
-                        Icon {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: 4; height: ri.on ? 44 : 40
-                            name: modelData.sym
-                            glyph: modelData.icon
-                            size: 21
-                            filled: ri.on
-                            color: ri.on ? M3.inkSecondaryC : M3.inkDim
-                            Behavior on color { ColorAnimation { duration: 200 } }
-                        }
-                        MouseArea { id: rim; width: parent.width; height: 52; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.goRail(index)
-                            onContainsMouseChanged: if (containsMouse) { win.railTip = index; win.railTipY = ri.mapToItem(card, 0, 4).y } else if (win.railTip === index) win.railTip = -1 }
+                        T { visible: !win.slim; x: 66; y: 0; height: 46; verticalAlignment: Text.AlignVCenter; width: parent.width - x - 20; elide: Text.ElideRight; text: I18n.t(ri.modelData.name)
+                            font.pixelSize: 14; font.weight: ri.on ? Font.Bold : Font.Medium; color: ri.on ? ri.tn.inkBox : M3.ink }
+                        MouseArea { id: rim; width: parent.width; height: 46; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.goRail(ri.index)
+                            onContainsMouseChanged: if (containsMouse && win.slim) { win.railTip = ri.index; win.railTipY = ri.mapToItem(card, 0, 4).y } else if (win.railTip === ri.index) win.railTip = -1 }
                     }
                 }
             }
         }
 
-        // the name of a rail item, beside it while the pointer is on it
+        // a small window: the name of a group beside it while the pointer is on it
         Rectangle {
             readonly property var it: win.railTip >= 0 && win.railTip < win.rail.length ? win.rail[win.railTip] : null
             visible: it !== null
             x: win.railW - 4
-            y: win.railTipY + 4
+            y: win.railTipY + 2
             z: 50
             height: 36
             width: tipT.implicitWidth + 28
             radius: M3.sq ? 0 : (18)
             color: M3.inverseSurface
-            T { id: tipT; anchors.centerIn: parent; text: parent.it ? I18n.t(parent.it.name) : ""; font.pixelSize: 13; font.weight: Font.Medium
-                color: "#1b1c1d" }
+            T { id: tipT; anchors.centerIn: parent; text: parent.it ? I18n.t(parent.it.name) : ""; font.pixelSize: 13; font.weight: Font.Medium; color: M3.surface }
         }
 
-        // ================= header: where you are, search, close =================
-        Rectangle {
-            id: backBtn
-            x: win.railW + 14
-            y: 24
-            width: 48; height: 48; radius: M3.sq ? 0 : (bkm.pressed ? 16 : 24)
-            Behavior on radius { NumberAnimation { duration: 160 } }
-            color: bkm.containsMouse ? M3.surfaceHighest : M3.surfaceHigh
-            opacity: win.page === 0 && win.hist.length === 0 ? 0.35 : 1
-            Icon { anchors.centerIn: parent; name: "arrow_back"; glyph: "\uf060"; size: 20; color: M3.ink }
-            MouseArea { id: bkm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.goBack() }
+        // ================= the top of the pane: what this is, back, close =================
+        Item {
+            id: headSign
+            x: pane.x + 22; y: pane.y + 20; width: 56; height: 56
+            Blob { anchors.fill: parent; kind: Prefs.accentShape; color: M3.tone.c; rotation: win.curRailIdx * 45; Behavior on rotation { NumberAnimation { duration: M3.d(700); easing.type: Easing.OutBack; easing.overshoot: 1.2 } } }
+            Icon { anchors.centerIn: parent; name: win.curRail.sym; glyph: win.curRail.icon; size: 26; color: M3.tone.ink }
         }
-        // where you are: Home > the group (a click on Home goes there)
-        Row {
+        Column {
             id: overline
-            x: backBtn.x + backBtn.width + 16
-            y: 18
-            spacing: 6
-            T { text: I18n.t("Home").toUpperCase(); font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1.2; color: hm1.containsMouse ? M3.primary : M3.ink
-                MouseArea { id: hm1; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.page = 0 } }
-            T { visible: win.curRailIdx > 0; text: "\u203a"; font.pixelSize: 13; font.weight: Font.Bold; color: M3.inkDim }
-            T { visible: win.curRailIdx > 0; text: I18n.t(win.curRail.name).toUpperCase(); font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1.2; color: M3.ink }
-        }
-        T {
-            id: pageTitle
-            kind: "title"
-            x: overline.x - 2
-            y: 34
-            text: win.pages[win.page] ? I18n.t(win.pages[win.page].name) : ""
-            font.pixelSize: 36
-            font.weight: Font.Medium
-            width: Math.max(80, searchBox.x - x - 20)
-            elide: Text.ElideRight
-        }
-
-        Rectangle {
-            id: closeBtn
-            width: 40
-            height: 40
-            radius: M3.sq ? 0 : (20)
-            anchors.right: parent.right
-            anchors.rightMargin: 18
-            y: 22
-            color: closeMouse.containsMouse ? M3.surfaceHighest : M3.surfaceHigh
-            Behavior on color { ColorAnimation { duration: 140 } }
-            Icon { anchors.centerIn: parent; name: "close"; glyph: "\u00d7"; size: 19; color: M3.ink }
-            MouseArea {
-                id: closeMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: win.closeNow()
+            x: headSign.x + headSign.width + 16
+            anchors.verticalCenter: headSign.verticalCenter
+            width: Math.max(80, (win.slim ? searchBox.x : backBtn.x) - x - 16)
+            T {
+                id: pageTitle
+                kind: "title"
+                text: win.pages[win.page] ? I18n.t(win.pages[win.page].name) : ""
+                font.pixelSize: 29
+                font.weight: Font.Bold
+                width: parent.width
+                elide: Text.ElideRight
             }
+            T { kind: "reading"; text: win.curRail.caption || ""; width: parent.width; elide: Text.ElideRight; font.pixelSize: 13; color: M3.inkDim }
         }
+        component HeadBtn: Rectangle {
+            id: hbn
+            property string sym: ""
+            property string gl: ""
+            signal hit()
+            width: 44; height: 44; radius: M3.sq ? 0 : (hbm.pressed ? 14 : 22)
+            color: hbm.containsMouse ? M3.surfaceHighest : M3.surfaceHigh
+            Behavior on radius { NumberAnimation { duration: 160 } }
+            Behavior on color { ColorAnimation { duration: 140 } }
+            Icon { anchors.centerIn: parent; name: hbn.sym; glyph: hbn.gl; size: 20; color: M3.ink }
+            MouseArea { id: hbm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: hbn.hit() }
+        }
+        HeadBtn { id: closeBtn; anchors.right: pane.right; anchors.rightMargin: 20; y: pane.y + 20; sym: "close"; gl: "\u00d7"; onHit: win.closeNow() }
+        HeadBtn { id: backBtn; anchors.right: closeBtn.left; anchors.rightMargin: 8; y: closeBtn.y; sym: "arrow_back"; gl: "\uf060"; onHit: win.goBack()
+            opacity: win.page === 0 && win.hist.length === 0 ? 0.35 : 1 }
 
         // ---------- search anything (a search bar; results drop down under it) ----------
         Rectangle {
             id: searchBox
-            anchors.right: closeBtn.left
-            anchors.rightMargin: 10
-            y: 22
-            width: Math.min(250, Math.max(160, parent.width * 0.22))
-            height: 40
-            radius: M3.sq ? 0 : (20)
+            x: win.slim ? backBtn.x - width - 8 : 14
+            y: win.slim ? backBtn.y + 1 : 84
+            width: win.slim ? Math.max(120, Math.min(210, parent.width * 0.24)) : win.railW - 28
+            height: win.slim ? 42 : 46
+            radius: M3.sq ? 0 : (height / 2)
             color: searchIn.activeFocus ? M3.surfaceHighest : M3.surfaceHigh
+            border.width: searchIn.activeFocus ? 2 : 0; border.color: M3.primary
             Behavior on color { ColorAnimation { duration: 160 } }
-            Icon { name: "search"; glyph: "\uf002"; size: 17; x: 12; anchors.verticalCenter: parent.verticalCenter; color: searchIn.activeFocus ? M3.primary : M3.inkDim }
+            Icon { name: "search"; glyph: "\uf002"; size: 19; x: 15; anchors.verticalCenter: parent.verticalCenter; color: searchIn.activeFocus ? M3.primary : M3.inkDim }
             TextInput {
                 id: searchIn
                 objectName: "searchIn"
-                x: 42; width: parent.width - 74
+                x: 46; width: parent.width - 80
                 anchors.verticalCenter: parent.verticalCenter
                 color: M3.ink
                 font.family: Fonts.family("body")
-                font.pixelSize: 13
+                font.pixelSize: 14
                 clip: true
                 selectByMouse: true
                 onTextChanged: { if (activeFocus) Sfx.play("type"); win.runSearch(text) }
@@ -910,18 +887,19 @@ FloatingWindow {
                 Keys.onEscapePressed: { text = ""; card.forceActiveFocus() }
             }
             T {
-                x: 42; anchors.verticalCenter: parent.verticalCenter
+                x: 46; anchors.verticalCenter: parent.verticalCenter
                 visible: searchIn.text.length === 0
+                width: parent.width - 56; elide: Text.ElideRight
                 text: I18n.t("Search settings")
-                color: M3.inkDim; font.pixelSize: 13
+                color: M3.inkDim; font.pixelSize: 14
             }
             Rectangle {
                 visible: searchIn.text.length > 0
-                width: 24; height: 24; radius: M3.sq ? 0 : (12)
-                anchors.right: parent.right; anchors.rightMargin: 9
+                width: 26; height: 26; radius: M3.sq ? 0 : (13)
+                anchors.right: parent.right; anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
                 color: clrM.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
-                T { anchors.centerIn: parent; text: "×"; font.pixelSize: 15; color: M3.inkDim }
+                T { anchors.centerIn: parent; text: "×"; font.pixelSize: 16; color: M3.inkDim }
                 MouseArea { id: clrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: searchIn.text = "" }
             }
             MouseArea { anchors.fill: parent; z: -1; cursorShape: Qt.IBeamCursor; onClicked: searchIn.forceActiveFocus() }
@@ -932,9 +910,9 @@ FloatingWindow {
             id: tabs
             readonly property var list: win.curRail.pages
             visible: list.length > 1
-            x: pane.x + 14
-            y: pane.y + 12
-            width: pane.width - 28
+            x: pane.x + 18
+            y: pane.y + 90
+            width: pane.width - 36
             height: visible ? 44 : 0
             // many tabs (or a narrow window): they scroll sideways, the open one is kept in view
             Flickable {
@@ -965,7 +943,8 @@ FloatingWindow {
                 y: 4
                 height: 36
                 radius: M3.sq ? 0 : (18)
-                color: M3.secondaryContainer
+                color: M3.tone.c
+                Behavior on color { ColorAnimation { duration: 240 } }
                 onItChanged: Qt.callLater(function() { tabFlick.keep(tabPill.it) })
                 Behavior on x { NumberAnimation { duration: M3.d(M3.bouncy ? 440 : 340); easing.type: M3.bouncy ? Easing.OutBack : Easing.OutCubic; easing.overshoot: 1.2 * Prefs.bounce } }
                 Behavior on width { NumberAnimation { duration: M3.d(M3.bouncy ? 440 : 340); easing.type: M3.bouncy ? Easing.OutBack : Easing.OutCubic; easing.overshoot: 1.2 * Prefs.bounce } }
@@ -974,7 +953,7 @@ FloatingWindow {
                 id: tabRow
                 x: 0
                 height: 44
-                spacing: 2
+                spacing: 6
                 Repeater {
                     model: tabs.list
                     delegate: Item {
@@ -982,7 +961,7 @@ FloatingWindow {
                         readonly property bool on: win.page === modelData
                         width: tbt.implicitWidth + 36
                         height: 44
-                        Rectangle { x: 0; y: 4; width: parent.width; height: 36; radius: M3.sq ? 0 : (18); color: tbm.containsMouse && !tb.on ? M3.surfaceHigh : "transparent"
+                        Rectangle { x: 0; y: 4; width: parent.width; height: 36; radius: M3.sq ? 0 : (18); color: tb.on ? "transparent" : tbm.containsMouse ? M3.surfaceHighest : M3.surfaceC
                             Behavior on color { ColorAnimation { duration: 140 } } }
                         T {
                             id: tbt
@@ -990,7 +969,7 @@ FloatingWindow {
                             text: I18n.t(win.pages[modelData].name)
                             font.pixelSize: 14
                             font.weight: tb.on ? Font.DemiBold : Font.Medium
-                            color: tb.on ? M3.inkSecondaryC : M3.inkDim
+                            color: tb.on ? M3.tone.ink : M3.inkDim
                             Behavior on color { ColorAnimation { duration: 180 } }
                         }
                         MouseArea { id: tbm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.page = modelData }
@@ -1003,7 +982,7 @@ FloatingWindow {
         Item {
             id: pagesHolder
             x: pane.x
-            y: tabs.visible ? pane.y + 62 : pane.y + 10
+            y: tabs.visible ? pane.y + 140 : pane.y + 90
             width: pane.width
             height: pane.y + pane.height - y - 8
             clip: true
@@ -1067,9 +1046,9 @@ FloatingWindow {
             Behavior on p { NumberAnimation { duration: resultBox.open ? 380 : 180; easing.type: resultBox.open ? Easing.OutBack : Easing.InCubic; easing.overshoot: 1.1 } }
             visible: p > 0.01
             opacity: Math.min(1, p * 1.5)
-            transformOrigin: Item.TopRight; scale: 0.88 + 0.12 * p
+            transformOrigin: win.slim ? Item.TopRight : Item.TopLeft; scale: 0.88 + 0.12 * p
             z: 50
-            x: searchBox.x + searchBox.width - width
+            x: win.slim ? searchBox.x + searchBox.width - width : searchBox.x
             y: searchBox.y + searchBox.height + 8 - (1 - p) * 14
             width: 400
             readonly property real wantH: Math.min(parent.height - searchBox.y - searchBox.height - 28, win.results.length ? resultList.contentHeight + 16 : 116)

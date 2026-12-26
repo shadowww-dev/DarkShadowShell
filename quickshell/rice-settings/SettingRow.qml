@@ -63,13 +63,13 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: 40; height: 40
             radius: M3.sq ? 0 : (row.lit ? 20 : 12 * M3.shapeK)
-            color: row.lit ? M3.primaryContainer : M3.surfaceHighest
+            color: row.lit ? M3.tone.c : M3.tone.box
             Behavior on radius { NumberAnimation { duration: M3.d(320); easing.type: M3.springy; easing.overshoot: 1.6 * Prefs.bounce } }
             Behavior on color { ColorAnimation { duration: 200 } }
             Icon {
                 anchors.centerIn: parent
                 name: row.sym; glyph: row.icon; size: 19
-                color: row.lit ? M3.inkPrimaryC : M3.inkDim
+                color: row.lit ? M3.tone.ink : M3.tone.inkBox
                 Behavior on color { ColorAnimation { duration: 200 } }
             }
         }

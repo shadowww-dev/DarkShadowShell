@@ -22,7 +22,7 @@ Item {
     // a page you left is let go after a while (its pictures, lists and helpers), and right away when Settings is
     // closed; it is made again when you come back. Not while something it started still runs. All the pages you had
     // opened stayed in memory before: 270 MB after a walk through them
-    property int keepFor: 45000
+    property int keepFor: 6000
     readonly property bool home: idx === 0
     function working() {
         const it = ld.item

@@ -14,7 +14,8 @@ PanelWindow {
     screen: Mon.screen
     id: ln
     property bool open: false
-    onOpenChanged: if (!open) { ctx = null; qs = false }
+    onOpenChanged: if (!open) { ctx = null; qs = false; restT.restart() } else restT.stop()
+    property var bar: null                    // the bar it can pour out of (shell.qml)
 
     // ---------- settings (rice-rofi state) ----------
     property var rs: ({})
@@ -64,6 +65,7 @@ PanelWindow {
     // shell crashed the next time the launcher showed them (V4.85)
     onAppsChanged: Qt.callLater(recompute)
     property var results: []
+    property var homeList: []                 // all the apps, before you type: made while it is closed, so opening makes nothing
     function sub(s, q) {            // letters of q appear in s in order
         let i = 0
         for (let k = 0; k < s.length && i < q.length; k++) if (s[k] === q[i]) i++
@@ -147,7 +149,7 @@ PanelWindow {
         // the drawer and the side sheet before you type: the grid goes A to Z (the most used are the big icons above it)
         const az = lay !== "spotlight" && q === ""
         if (az) { freqList = list.slice().sort(function(a, b) { return b.s - a.s }).filter(function(x) { return x.s > 0 }).slice(0, 8).map(function(x) {
-                      return { kind: "app", name: x.e.name, sub: "", icon: x.e.icon || "", id: x.e.id } }) }
+                      return appRow(x.e) }) }
         list.sort(function(a, b) { return !az && b.s !== a.s ? b.s - a.s : (a.e.name || "").localeCompare(b.e.name || "") })
         const c = q !== "" ? calc(query) : null
         if (c !== null) out.push({ kind: "calc", name: "= " + c, sub: Tr.t("Press Enter to copy the result"), val: c })
@@ -157,18 +159,34 @@ PanelWindow {
             const cvr = Conv.parse(query)
             if (cvr) out.push({ kind: "calc", name: "= " + cvr.text, sub: cvr.from + "  ·  " + Tr.t("Press Enter to copy the result"), val: cvr.val })
         }
-        for (let i = 0; i < list.length && i < 80; i++)
-            out.push({ kind: "app", name: list[i].e.name, sub: list[i].e.genericName || list[i].e.comment || "", icon: list[i].e.icon || "", id: list[i].e.id })
+        for (let i = 0; i < list.length && (az || i < 80); i++) out.push(appRow(list[i].e))
+        // V9.1.2: what the shell can do, and the pages of Settings ("lock", "next wallpaper", "wi-fi")
+        if (q.length >= 2) {
+            const dl = []
+            for (const d of doDefs) {
+                const nm = Tr.t(d[1]), sc = Math.max(score({ name: nm }, q), score({ name: d[1] }, q), d[2] !== "" && (" " + d[2]).indexOf(" " + q) >= 0 ? 500 : -1)
+                if (sc >= 400) dl.push({ s: sc, r: { kind: "do", name: nm, sub: d[4] ? Tr.t("Settings") : Tr.t("DarkShadowShell"), sym: d[0], cmd: d[3] } })
+            }
+            dl.sort(function(a, b) { return b.s - a.s })
+            // the very name of one of them: before the apps that only have the letters somewhere
+            const top = dl.length > 0 && dl[0].s >= 895 && (out.length === 0 || out[0].kind !== "app" || list[0].s < 700)
+            const at = top ? out.findIndex(function(x) { return x.kind === "app" }) : -1
+            const rows = dl.slice(0, 5).map(function(x) { return x.r })
+            if (top) out.splice.apply(out, [at < 0 ? out.length : at, 0].concat(rows)); else rows.forEach(function(x) { out.push(x) })
+        }
         // files in your home (rice-find files), after a few letters; "/" in front: only files
         const fq = query.trim().replace(/^\//, "").trim()
         if (fq === filesFor) for (let i = 0; i < files.length; i++)
             out.push({ kind: "file", name: files[i].name, sub: files[i].where, path: files[i].path, dir: files[i].dir })
         if (q !== "") out.push({ kind: "web", name: Tr.t("Search the web for") + " \"" + query.trim() + "\"", sub: "DuckDuckGo", q: query.trim() })
         if (query.trim().indexOf("/") === 0) { for (let i = out.length - 1; i >= 0; i--) if (out[i].kind !== "file") out.splice(i, 1) }
+        if (q === "" && lay !== "spotlight") homeList = out
         results = out
         resetScroll()
         cur = 0
     }
+    function appRow(e) { return { kind: "app", name: e.name, sub: e.genericName || e.comment || "", icon: e.icon || "", id: e.id } }
+    onLayChanged: recompute()
     onQueryChanged: { recompute(); fileT.restart() }
 
     // ---------- V4.90: Material: the filter chips, the icon style, the keys ----------
@@ -176,15 +194,15 @@ PanelWindow {
     property var freqList: []           // Material: the apps you use most and your favorites
     onCatChanged: recompute()
     readonly property var catDefs: [
-        { id: "fav", name: "Favorites", c: [] },
-        { id: "net", name: "Internet", c: ["Network", "WebBrowser", "Email", "Chat", "InstantMessaging"] },
-        { id: "media", name: "Media", c: ["AudioVideo", "Audio", "Video", "Music", "Player"] },
-        { id: "games", name: "Games", c: ["Game"] },
-        { id: "dev", name: "Development", c: ["Development", "IDE", "TextEditor"] },
-        { id: "gfx", name: "Graphics", c: ["Graphics", "Photography", "2DGraphics", "3DGraphics"] },
-        { id: "office", name: "Office", c: ["Office", "Education"] },
-        { id: "sys", name: "System", c: ["System", "Settings", "Monitor", "PackageManager"] },
-        { id: "util", name: "Utilities", c: ["Utility", "Accessories", "FileManager", "TerminalEmulator", "Archiving"] }
+        { id: "fav", name: "Favorites", sym: "star", c: [] },
+        { id: "net", name: "Internet", sym: "language", c: ["Network", "WebBrowser", "Email", "Chat", "InstantMessaging"] },
+        { id: "media", name: "Media", sym: "play_circle", c: ["AudioVideo", "Audio", "Video", "Music", "Player"] },
+        { id: "games", name: "Games", sym: "sports_esports", c: ["Game"] },
+        { id: "dev", name: "Development", sym: "code", c: ["Development", "IDE", "TextEditor"] },
+        { id: "gfx", name: "Graphics", sym: "palette", c: ["Graphics", "Photography", "2DGraphics", "3DGraphics"] },
+        { id: "office", name: "Office", sym: "description", c: ["Office", "Education"] },
+        { id: "sys", name: "System", sym: "settings", c: ["System", "Settings", "Monitor", "PackageManager"] },
+        { id: "util", name: "Utilities", sym: "handyman", c: ["Utility", "Accessories", "FileManager", "TerminalEmulator", "Archiving"] }
     ]
     function inCat(e, id, fav) {
         if (id === "fav") return fav
@@ -197,7 +215,7 @@ PanelWindow {
     }
     // the chips: All, then only those that have apps (Favorites once you have some)
     readonly property var cats: {
-        const out = [{ id: "", name: "All" }]
+        const out = [{ id: "", name: "All", sym: "apps" }]
         for (let k = 0; k < catDefs.length; k++) {
             const d = catDefs[k]
             if (d.id === "fav") { if (favs.length > 0) out.push(d); continue }
@@ -208,7 +226,7 @@ PanelWindow {
     readonly property int mcols: m3 ? m3.cols : 6
     // the grid before you type moves by rows with up and down
     readonly property bool gridNow: lay !== "spotlight" && query.trim() === ""
-    function groupName(k) { return ({ calc: "Result", app: "Apps", file: "Files", web: "The web", emoji: "Emoji" })[k] || "" }
+    function groupName(k) { return ({ calc: "Result", app: "Apps", file: "Files", web: "The web", emoji: "Emoji", do: "What the shell can do" })[k] || "" }
     function fileIcon(r) {
         const ext = (String(r.name).split(".").pop() || "").toLowerCase()
         const m = { png: "image-x-generic", jpg: "image-x-generic", jpeg: "image-x-generic", webp: "image-x-generic", gif: "image-x-generic",
@@ -226,13 +244,16 @@ PanelWindow {
         const ctrl = (e.modifiers & Qt.ControlModifier) !== 0
         const grid = gridNow, cols = mcols
         if (e.key === Qt.Key_Escape) { if (ctx || qs) { ctx = null; qs = false } else if (cat !== "" && query === "") cat = ""; else hide(); e.accepted = true }
-        else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { activate(results[cur]); e.accepted = true }
+        else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { if (act > 0 && !gridNow) doAct(act); else activate(results[cur]); e.accepted = true }
         else if (ctrl && e.key === Qt.Key_D) { toggleFav(results[cur]); e.accepted = true }
         else if (lay !== "spotlight" && ctrl && e.key === Qt.Key_Tab) { const i = cats.findIndex(function(c) { return c.id === cat }); cat = cats[(i + 1) % cats.length].id; e.accepted = true }
         else if (e.key === Qt.Key_Down || (e.key === Qt.Key_Tab && !(e.modifiers & Qt.ShiftModifier)) || (ctrl && (e.key === Qt.Key_J || e.key === Qt.Key_N))) { move(grid && e.key === Qt.Key_Down ? cols : (grid && e.key !== Qt.Key_Tab ? cols : 1)); e.accepted = true }
         else if (e.key === Qt.Key_Up || e.key === Qt.Key_Backtab || (ctrl && (e.key === Qt.Key_K || e.key === Qt.Key_P))) { move(grid && e.key !== Qt.Key_Backtab ? -cols : -1); e.accepted = true }
         else if (grid && e.key === Qt.Key_Right && inp.cursorPosition === inp.text.length) { move(1); e.accepted = true }
         else if (grid && e.key === Qt.Key_Left && inp.cursorPosition === 0) { move(-1); e.accepted = true }
+        // while you type: right and left go through what you can do with the chosen one
+        else if (!grid && e.key === Qt.Key_Right && inp.cursorPosition === inp.text.length && acts.length > 1) { act = Math.min(acts.length - 1, act + 1); e.accepted = true }
+        else if (!grid && e.key === Qt.Key_Left && act > 0) { act--; e.accepted = true }
         else if (e.key === Qt.Key_PageDown) { move(grid ? cols * 3 : nlines); e.accepted = true }
         else if (e.key === Qt.Key_PageUp) { move(grid ? -cols * 3 : -nlines); e.accepted = true }
     }
@@ -264,20 +285,25 @@ PanelWindow {
         } }
     }
     Connections { target: Conv; function onRatesChanged() { if (ln.open && ln.query !== "") ln.recompute() } }
-    onUsageChanged: if (open) recompute()
+    onUsageChanged: stale = true
 
     // ---------- opening and closing ----------
     function show() {
         hoverAt = Qt.point(-1, -1)
-        query = ""
-        cat = ""
-        rsProc.running = true
-        usageProc.running = true
-        open = true
-        recompute()
-        focusTimer.restart()
+        settle()
+        rest()
+        // the clear sheet behind it first (Catch.qml), so it lies below
+        pre = true
+        Qt.callLater(function() { if (ln.pre) { ln.open = true; focusTimer.restart() } })
     }
-    function hide() { open = false }
+    property bool pre: false
+    function hide() { pre = false; open = false }
+    // V9.1.2: back to the start once it is closed (what you used most may have changed), so the next opening only shows what
+    // is there already. It read its files and made every icon again in the middle of its way in
+    property bool stale: true
+    function rest() { if (query !== "") query = ""; if (cat !== "") cat = ""; if (stale) { recompute(); stale = false } else { cur = 0; resetScroll() } }
+    Timer { id: settleT; interval: 420; onTriggered: ln.show() }
+    Timer { id: restT; interval: 320; onTriggered: ln.rest() }
     // V6.11 (issue #34): a result is picked by pointing only when the pointer really moves. The list changes under
     // a pointer that stands still while you type, and that gave hover events too, so Enter opened whatever happened
     // to be under it. hoverAt: where the pointer was last; (-1, -1) right after opening.
@@ -305,9 +331,57 @@ PanelWindow {
             // an emoji: on the clipboard, then typed into the window you were in (wtype, when it is here)
             else if (r.kind === "emoji") Quickshell.execDetached(["bash", "-c", "printf %s \"$1\" | wl-copy; command -v wtype >/dev/null 2>&1 && { sleep 0.25; wtype -s 120 -- \"$1\"; }", "_", r.val])
             else if (r.kind === "web") Quickshell.execDetached(["xdg-open", "https://duckduckgo.com/?q=" + encodeURIComponent(r.q)])
+            else if (r.kind === "do") Quickshell.execDetached(["bash", "-c", "sleep 0.2; PATH=\"$HOME/.local/bin:$PATH\"; " + r.cmd])
             else if (r.kind === "file") Quickshell.execDetached(["xdg-open", r.path])
         } catch (e) { console.warn("launcher: could not start " + r.name + ": " + e) }
     }
+    // ---------- V9.1.2: what you can do with the chosen one (the card on the right; the right arrow goes through it) ----------
+    property int act: 0
+    readonly property var acts: {
+        const r = results.length > cur ? results[cur] : null, o = []
+        if (!r || !open) return o
+        if (r.kind === "app") {
+            o.push({ sym: "open_in_new", name: Tr.t("Open"), k: "open" })
+            const e = entryOf(r.id), l = e && e.actions ? e.actions : []
+            for (let i = 0; i < l.length && i < 4; i++) o.push({ sym: "bolt", name: String(l[i].name), k: "entry", id: String(l[i].id) })
+            o.push({ sym: "star", name: isFav(r.id) ? Tr.t("Remove from favorites") : Tr.t("Add to favorites"), k: "fav" })
+            o.push({ sym: "keep", name: onDock(r) ? Tr.t("Unpin from the dock") : Tr.t("Pin to the dock"), k: "pin" })
+        } else if (r.kind === "file") {
+            o.push({ sym: "open_in_new", name: Tr.t("Open"), k: "open" }, { sym: "folder_open", name: Tr.t("Open its folder"), k: "dir" }, { sym: "content_copy", name: Tr.t("Copy its path"), k: "path" })
+            if (/\.(png|jpe?g|webp|gif|bmp)$/i.test(r.name)) o.push({ sym: "wallpaper", name: Tr.t("Use as wallpaper"), k: "wall" })
+        } else o.push({ sym: r.kind === "calc" ? "content_copy" : r.kind === "emoji" ? "keyboard" : r.kind === "web" ? "travel_explore" : "play_arrow",
+                        name: r.kind === "calc" ? Tr.t("Copy") : r.kind === "emoji" ? Tr.t("Type it") : r.kind === "web" ? Tr.t("Search") : Tr.t("Do it"), k: "open" })
+        return o
+    }
+    function doAct(i) {
+        const a = acts[i], r = results[cur]
+        if (!a || !r) return
+        if (a.k === "open") activate(r)
+        else if (a.k === "fav") toggleFav(r)
+        else if (a.k === "pin") { togglePin(r); Sfx.play("click") }
+        else if (a.k === "entry") { hide(); const e = entryOf(r.id), x = e && e.actions ? e.actions.find(function(y) { return String(y.id) === a.id }) : null; if (x) { x.execute(); bump(r.id) } }
+        else if (a.k === "dir") { hide(); Quickshell.execDetached(["xdg-open", r.dir && typeof r.dir === "string" ? r.dir : r.path.replace(/\/[^\/]*$/, "")]) }
+        else if (a.k === "path") { hide(); Quickshell.execDetached(["bash", "-c", "printf %s \"$1\" | wl-copy", "_", r.path]) }
+        else if (a.k === "wall") { hide(); Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/rice-walls", "set", r.path]) }
+    }
+    // [sign, name, more words (English and Polish), command, a page of Settings]
+    readonly property var doDefs: [
+        ["lock", "Lock", "screen zablokuj ekran blokada", "rice-lock now"], ["bedtime", "Suspend", "sleep uspij spij", "rice-services session suspend"],
+        ["restart_alt", "Restart the computer", "reboot restart uruchom ponownie zrestartuj", "rice-services session reboot"], ["power_settings_new", "Shut down", "poweroff off wylacz komputer zamknij", "rice-services session poweroff"],
+        ["logout", "Log out", "exit wyloguj", "rice-services session logout"],
+        ["screenshot_region", "Take a screenshot", "print zrzut ekranu screen snip", "rice-hotcorner shot region"], ["videocam", "Record the screen", "video nagraj nagrywanie ekranu", "rice-hotcorner record region"],
+        ["wallpaper", "Change the wallpaper", "background tapeta tapety", "rice-dashboard wallpaper"], ["shuffle", "Next wallpaper", "random nastepna tapeta losowa", "rice-walls next"],
+        ["widgets", "Edit the desktop", "widgets edit mode widzety edytuj pulpit", "desktop-set edit on"], ["sports_esports", "Gaming mode", "game tryb gry", "rice-effects gaming toggle"],
+        ["speed", "Performance overlay", "fps hud nakladka wydajnosc", "rice-hud toggle perf"], ["dock_to_right", "Game panel", "gaming hub pasek panel gier", "rice-gamebar"],
+        ["do_not_disturb_on", "Do not disturb", "dnd silent nie przeszkadzac", "rice-cc dnd toggle"], ["content_paste", "Clipboard", "copy schowek historia", "rice-clip toggle"],
+        ["mood", "Emoji", "smile buzki", "rice-emoji"], ["keyboard", "All the keys", "keybinds shortcuts skroty klawisze", "rice-keymap show"], ["grid_view", "Task view", "workspaces overview okna przeglad", "rice-taskview overview"],
+        ["settings", "Settings", "preferences ustawienia opcje", "rice-settings 0", true], ["toolbar", "Bar", "panel top pasek", "rice-settings 2", true], ["search", "Launcher", "menu apps", "rice-settings 7", true],
+        ["palette", "Color theme", "colours kolory motyw", "rice-settings 8", true], ["blur_on", "Glass & blur", "transparency rozmycie przezroczystosc szklo", "rice-settings 13", true], ["style", "Themes", "motywy style", "rice-settings 34", true],
+        ["notifications", "Notifications", "powiadomienia", "rice-settings 10", true], ["lock_clock", "Idle & Lockscreen", "ekran blokady bezczynnosc", "rice-settings 11", true], ["widgets", "Widgets", "widzety", "rice-settings 12", true],
+        ["dock_to_bottom", "Dock", "dok", "rice-settings 14", true], ["animation", "Motion", "animations animacje ruch", "rice-settings 20", true], ["text_fields", "Fonts", "czcionki", "rice-settings 19", true],
+        ["monitor", "Monitors", "display screen resolution ekrany monitory", "rice-settings 28", true], ["keyboard", "Keyboard", "layout klawiatura uklad", "rice-settings 23", true], ["keyboard_command_key", "Keybinds", "shortcuts skroty", "rice-settings 30", true],
+        ["translate", "Languages", "jezyk", "rice-settings 31", true], ["system_update_alt", "Update Center", "aktualizacja aktualizacje upgrade", "rice-settings 35", true], ["info", "About", "o systemie informacje", "rice-settings 17", true]
+    ]
     function move(d) { if (results.length > 0) cur = Math.max(0, Math.min(results.length - 1, cur + d)) }
 
     // ---------- V4.87: a menu on the right click (open, favorite, pin to the dock) and quick settings (the gear) ----------
@@ -357,33 +431,63 @@ PanelWindow {
         onContent: function(t) { if (!rsProc.running) rsProc.running = true } }
     Process {
         id: usageProc
+        running: true
         command: ["bash", "-c", "cat \"$HOME/.cache/rice/launcher-usage.json\" 2>/dev/null"]
-        stdout: StdioCollector { onStreamFinished: { try { ln.usage = JSON.parse(text) } catch (e) { } } }
+        stdout: StdioCollector { onStreamFinished: { try { ln.usage = JSON.parse(text); if (!ln.open) Qt.callLater(ln.rest) } catch (e) { } } }
     }
     // rice-launch writes a line into this file: open it, or close it when it is already open
-    Trigger { name: "launcher-open"; fresh: true; onFired: function(o) { if (ln.open) ln.hide(); else ln.show() } }
+    Trigger { name: "launcher-open"; fresh: true; onFired: function(o) { if (ln.pre) ln.hide(); else ln.show() } }
 
     // ---------- window ----------
-    visible: open || (m3.p > 0.005 && !closeT.done)
+    visible: open || (m3.t > 0.005 && !closeT.done)
     // if the closing animation ever stalls (the compositor sent no frames for a moment), it still goes away
     Timer { id: closeT; property bool done: false; interval: 600; running: !open; onRunningChanged: if (running) done = false; onTriggered: done = true }
     // niri: blur behind the card (Hyprland blurs this layer with its own rule)
-    NiriBlur { win: ln; items: [ln.box]; radius: Look.sq ? 0 : (m3.card.radius); on: ln.open && m3.p > 0.98 }
+    NiriBlur { win: ln; items: [ln.box]; radius: Look.sq ? 0 : 28; on: ln.open && m3.t > 0.98 }
     readonly property Item box: m3.card
     color: "transparent"
-    anchors { top: true; left: true; right: true; bottom: true }
+    // V9.1.2: one piece with the Flow bar (Settings > Launcher > Grows out of the bar): it starts right at the bar's edge
+    readonly property bool onFlow: !!bar && bar.flow && bar.on && !bar.vertical && rs.from_bar !== false && lay !== "side"
+                                   && !(ToplevelManager.activeToplevel && ToplevelManager.activeToplevel.fullscreen)
+    // (it does not change its mind while it is on the screen)
+    property bool hug: false
+    property bool up: false
+    property color hugFill: bar ? bar.flowFill : "#141414"
+    function settle() { hug = onFlow; up = hug ? bar.atBottom : where === "bottom"
+        atTop = sidew || (!up && (hug || where === "top")); atEnd = sidew || (up && (hug || where === "bottom")) }
+    onOnFlowChanged: if (!visible) settle()
+    onWhereChanged: if (!visible) settle()
+    onSidewChanged: settle()
+    Component.onCompleted: settle()
+    readonly property int padX: 26
+    readonly property int padY: 12
+    readonly property int padEdge: hug ? 0 : 6
+    // the window is as big as the card, not as the screen: every frame drew and blurred all of the screen before
+    readonly property bool sidew: lay === "side"
+    property bool atTop: false
+    property bool atEnd: false
+    anchors { left: ln.sidew; top: ln.atTop; bottom: ln.atEnd }
+    readonly property real edge: hug ? (bar.shownBar ? bar.barH + bar.gap * 2 : 0) : (sidew ? 0 : 58)
+    margins { top: ln.edge; bottom: ln.edge }
+    // where it lies on the screen
+    readonly property rect spot: { const w = screen ? screen.width : 1920, h = screen ? screen.height : 1080, c = m3.cw, f = m3.fullMax
+        return sidew ? Qt.rect(0, 0, c + padX, h) : Qt.rect((w - c) / 2, atTop ? edge + padEdge : atEnd ? h - edge - padEdge - f : (h - f) / 2 - 20, c, f + 20) }
+    implicitWidth: m3.cw + 2 * padX
+    implicitHeight: sidew ? 400 : m3.fullMax + padEdge + 34          // (a side sheet is as tall as the screen anyway)
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "rice-launcher"
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    MouseArea { anchors.fill: parent; onClicked: { if (ln.ctx || ln.qs) { ln.ctx = null; ln.qs = false } else ln.hide() } }
+    MouseArea { anchors.fill: parent; onClicked: ln.away() }
+    function away() { if (ctx || qs) { ctx = null; qs = false } else hide() }
 
     LauncherM3 { id: m3; ln: ln; pal: lpal }
 
     property bool noScroll: false
     function resetScroll() { if (m3) m3.reset() }
-    onCurChanged: if (!noScroll) m3.follow()
+    onCurChanged: { act = 0; if (!noScroll) m3.follow() }
+    onResultsChanged: act = 0
 
     // ---------- the right-click menu ----------
     Rectangle {
@@ -391,8 +495,8 @@ PanelWindow {
         visible: ln.ctx !== null
         width: 232
         height: ctxC.implicitHeight + 12
-        x: ln.ctx ? Math.min(ln.width - width - 8, ln.box.x + ln.ctx.x) : 0
-        y: ln.ctx ? Math.min(ln.height - height - 8, ln.box.y + ln.ctx.y) : 0
+        x: ln.ctx ? Math.min(ln.width - width - 8, ln.ctx.x) : 0
+        y: ln.ctx ? Math.max(4, Math.min(ln.height - height - 8, ln.ctx.y)) : 0
         radius: Look.sq ? 0 : (22)
         color: ln.col(ln.th.bg, Math.min(1, ln.alpha + 0.12))
         border.width: 1; border.color: ln.col(ln.th.bd)
@@ -419,9 +523,8 @@ PanelWindow {
         visible: ln.qs && ln.open
         width: 300
         height: qsC.implicitHeight + 28
-        readonly property bool side: ln.box.x + ln.box.width + 12 + width < ln.width - 8
-        x: side ? ln.box.x + ln.box.width + 12 : Math.max(8, ln.box.x + ln.box.width - width)
-        y: side ? Math.max(8, Math.min(ln.height - height - 8, ln.box.y)) : Math.min(ln.height - height - 8, ln.box.y + 84)
+        x: Math.max(8, ln.box.x + ln.box.width - width - 14)
+        y: Math.max(4, Math.min(ln.height - height - 8, ln.box.y + 78))
         radius: Look.sq ? 0 : (28)
         color: ln.col(ln.th.bg, Math.min(1, ln.alpha + 0.12))
         border.width: 1; border.color: ln.col(ln.th.bd)
@@ -435,7 +538,9 @@ PanelWindow {
             DText { text: Tr.t("Launcher"); font.family: ln.ff; font.pixelSize: 16; font.weight: Font.DemiBold; color: ln.col(ln.th.fg) }
             LSeg { title: Tr.t("Style"); value: ln.lay; opts: [["drawer", Tr.t("Drawer")], ["spotlight", Tr.t("Spotlight")], ["side", Tr.t("Side sheet")]]
                 onChosen: function(v) { ln.setv("layout", v) } }
-            LSeg { visible: ln.lay !== "side"; title: Tr.t("Position"); value: ln.where; opts: [["top", Tr.t("Top")], ["center", Tr.t("Center")], ["bottom", Tr.t("Bottom")]]
+            LSeg { visible: ln.lay !== "side" && !!ln.bar && ln.bar.flow; title: Tr.t("Grows out of the bar"); value: ln.rs.from_bar !== false ? "on" : "off"; opts: [["on", Tr.t("Yes")], ["off", Tr.t("No")]]
+                onChosen: function(v) { ln.hide(); ln.setv("from_bar", v === "on" ? "true" : "false"); settleT.restart() } }
+            LSeg { visible: ln.lay !== "side" && !ln.hug; title: Tr.t("Position"); value: ln.where; opts: [["top", Tr.t("Top")], ["center", Tr.t("Center")], ["bottom", Tr.t("Bottom")]]
                 onChosen: function(v) { ln.setv("position", v) } }
             LSeg { title: Tr.t("Icons"); value: ln.icons ? "on" : "off"; opts: [["on", Tr.t("Shown")], ["off", Tr.t("Hidden")]]
                 onChosen: function(v) { ln.setv("icons", v === "on" ? "true" : "false") } }

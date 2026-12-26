@@ -16,6 +16,7 @@ Singleton {
         running: feed.users > 0
         stdout: SplitParser {
             onRead: function(line) {
+                if (Look.calm) return
                 const s = line.split(";"), p = []
                 for (let i = 0; i < s.length; i++) if (s[i].length > 0) p.push(+s[i])
                 if (p.length === 0) return

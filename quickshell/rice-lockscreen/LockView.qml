@@ -97,6 +97,13 @@ FocusScope {
     // the lock screen's own player (LockPlayer.qml): it ticks for the first screen, when music is shown
     LockPlayer { id: pl; running: lv.v("media", true) !== false && lv.first }
 
+    // V9.1.2: the way out: everything melts into the plain wallpaper, and the desktop opens out of that very picture (Arrive.qml)
+    Image { anchors.fill: parent; z: 100; visible: opacity > 0.01 && status === Image.Ready; asynchronous: true; cache: false; fillMode: Image.PreserveAspectCrop; sourceSize.width: Math.max(640, lv.width)
+        property bool soon: false
+        Timer { running: true; interval: 1500; onTriggered: parent.soon = true }
+        source: soon && lv.v("wall", "") !== "" ? "file://" + String(lv.v("wall", "")).split("/").map(encodeURIComponent).join("/") : ""
+        opacity: Math.max(0, Math.min(1, (lv.gone - 0.15) / 0.75)) }
+
     // ---------- the background ----------
     readonly property string bgKind: v("background", "screenshot")
     readonly property string bgPath: bgKind === "screenshot" && v("shot", "") !== "" ? v("shot", "") : v("wall", "")
@@ -122,7 +129,7 @@ FocusScope {
         blur: Math.min(1, lv.v("blur", 3) / 4) * (lv.cards ? lv.ease(lv.t * 1.2) : 1)
         blurMax: 64
         // the wallpaper comes in slowly, a little larger at first
-        opacity: lv.ease(lv.t * 1.4) * (1 - lv.gone)
+        opacity: lv.ease(lv.t * 1.4)
         scale: (lv.cards ? 1.14 - 0.14 * lv.ease(lv.t) : 1.06 - 0.06 * lv.ease(lv.t)) + 0.05 * lv.gone
     }
     // a solid color background in your theme (Background: Color)

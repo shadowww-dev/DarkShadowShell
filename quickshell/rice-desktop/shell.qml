@@ -642,13 +642,18 @@ ShellRoot {
 
     // ---- dashboard (middle of the bar edge, SUPER + W for wallpapers)
     // made when it is first opened, let go after 10 minutes closed (V4.84: it held every app's icon from the start)
-    LazyPanel { name: "launcher-open"; keep: 600000; Launcher { } }
+    // V9.1.2: it is made a few seconds after the start and stays: opening it only shows it
+    LazyPanel { id: launchP; name: "launcher-open"; ready: true; Launcher { bar: root.barRef } }
+    Catch { on: launchP.item !== null && launchP.item.pre; hole: launchP.item ? launchP.item.spot : Qt.rect(0, 0, 0, 0); onHit: launchP.item.away() }
     // SUPER + Tab: every workspace with its windows; ALT + Tab: the window switcher (rice-taskview)
     TaskView { }
     // the clipboard history (SUPER + V)
     LazyPanel { name: "clip-open"; ClipboardPanel { } }
     LazyPanel { name: "walls-open"; WallPicker { } }
     // V9.00: our own animations of a new wallpaper (made for the moment it takes)
+    // V9.1.2: back from the lock screen (the file is there from the start, so the first time is noticed at once too)
+    Component.onCompleted: Quickshell.execDetached(["bash", "-c", "mkdir -p \"$HOME/.cache/rice\"; touch -a \"$HOME/.cache/rice/arrive\""])
+    LazyPanel { name: "arrive"; keep: 20000; Arrive { wallpaper: root.wallpaper; onLockedNow: { Desk.away(); mainBar.hideAway() } onBack: { Desk.comeBack(); mainBar.comeBack() } } }
     LazyPanel { name: "wall-fx"; keep: 8000; WallFx { } }
     Bar { id: mainBar; nf: notifs }
     readonly property var barRef: mainBar
@@ -702,10 +707,12 @@ ShellRoot {
     VolumeOsd { islandTakes: mainBar.islandVolume }
     // V9.00: numbers and keys over your games (Settings > Gaming); two small files are watched, nothing else while off
     Hud { }
-    LazyPanel { name: "gamebar-open"; GamePanel { gb: root.cfg.gamebar ? root.cfg.gamebar : ({}) } }
+    LazyPanel { id: gameP; name: "gamebar-open"; GamePanel { bar: root.barRef; gb: root.cfg.gamebar ? root.cfg.gamebar : ({}) } }
+    Catch { on: gameP.item !== null && gameP.item.pre; dim: 0.28; hole: gameP.item ? gameP.item.spot : Qt.rect(0, 0, 0, 0); onHit: gameP.item.hide() }
     Notifs { id: notifs; islandTakes: mainBar.islandNotifs && notifs.shellMode }
     // made only when opened, let go two minutes after it closed (less memory from the start)
-    LazyPanel { name: "cc-open"; ControlCenter { nf: notifs } }
+    LazyPanel { id: ccP; name: "cc-open"; ready: true; ControlCenter { nf: notifs } }
+    Catch { on: ccP.item !== null && ccP.item.pre; hole: ccP.item ? Qt.rect(ccP.item.sw - 452, 0, 452, 9999) : Qt.rect(0, 0, 0, 0); onHit: ccP.item.away() }
 
     Dock { id: dockObj; dc: root.cfg.dock ? root.cfg.dock : ({}); ic: root.iconCfg; desk: root; editing: root.editing }
 

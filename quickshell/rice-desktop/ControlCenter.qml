@@ -29,7 +29,7 @@ PanelWindow {
     }
     property bool open: false
     property bool edit: false
-    onEditChanged: if (edit) fl.contentY = 0
+    onEditChanged: if (edit) { fl.contentY = 0; roomT.stop(); roomy = true } else roomT.restart()
     property real t: 0
     // t runs evenly in time; every part eases on its own (quick start, long soft landing, like Material 3's
     // emphasized-decelerate), so the panel opens in one smooth wave and closes with a quick, accelerating fade
@@ -39,7 +39,16 @@ PanelWindow {
     readonly property real et: ease(t)
     // each part of the panel comes in a little after the one above it (i = its place, from the top)
     function stg(i) { return ease(Math.max(0, Math.min(1, (cc.t - i * 0.035) / 0.615))) }   // i up to 11
-    onOpenChanged: { t = open ? 1 : 0; if (open) refresh(); else edit = false }
+    onOpenChanged: { Look.hush(open ? 760 : 300); t = open ? 1 : 0; if (open) lateT.restart(); else edit = false }
+    Timer { id: lateT; interval: 420; onTriggered: cc.refresh() }     // V9.1.2: after its way in, not in the middle of it
+    // the clear sheet behind it (Catch.qml) comes first, so it lies below
+    property bool pre: false
+    function show() { if (pre) return; pre = true; Qt.callLater(function() { if (cc.pre) cc.open = true }) }
+    function hide() { pre = false; open = false }
+    onPreChanged: if (!pre && open) open = false
+    function away() { if (edit) edit = false; else hide() }
+    // V9.1.2: the window is as wide as the panel, not as the screen: this is the screen
+    readonly property real sw: screen ? screen.width : 1920
 
     // ---------- colors: Settings > Notifications > Theme and Transparency ----------
     NPal { id: pal; theme: cc.nf ? cc.nf.theme : "shell"; alpha: cc.nf ? Math.min(1, cc.nf.ccAlpha + 0.04) : 0.9; cardAlpha: Look.tiles }
@@ -140,8 +149,8 @@ PanelWindow {
         name: "cc-open"; fresh: true
         onFired: function(o) {
             const w = o.split(" ")[1] || "toggle"
-            if (w === "edit") { cc.open = true; cc.edit = true; return }
-            cc.open = w === "open" ? true : (w === "close" ? false : !cc.open)
+            if (w === "edit") { cc.show(); cc.edit = true; return }
+            if (w === "open" || (w !== "close" && !cc.pre)) cc.show(); else cc.hide()
         }
     }
 
@@ -152,15 +161,19 @@ PanelWindow {
     // niri: blur behind it (Hyprland blurs this layer with its own rule)
     NiriBlur { win: cc; items: [panel]; radius: Look.sq ? 0 : (panel.radius); on: cc.open && cc.et > 0.94 }
     color: "transparent"
-    anchors { top: true; left: true; right: true; bottom: true }
+    anchors { top: true; right: true; bottom: true }
+    implicitWidth: roomy ? sw : 440 + 12 + 50
+    // (the tiles to add lie beside the panel while you edit)
+    property bool roomy: false
+    Timer { id: roomT; interval: 400; onTriggered: cc.roomy = false }
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "rice-cc"
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    MouseArea { anchors.fill: parent; onClicked: if (cc.edit) cc.edit = false; else cc.open = false }
+    MouseArea { anchors.fill: parent; onClicked: cc.away() }
     // the rest of the screen steps back while you edit
     Rectangle { anchors.fill: parent; color: "black"; opacity: cc.edit ? 0.45 : 0; visible: opacity > 0; Behavior on opacity { NumberAnimation { duration: 320 } } }
-    Item { focus: cc.open; Keys.onEscapePressed: if (cc.edit) cc.edit = false; else cc.open = false }
+    Item { focus: cc.open; Keys.onEscapePressed: cc.away() }
 
     // ---------- the panel ----------
     Shadow { x: panel.x; y: panel.y; width: panel.width; height: panel.height; radius: Look.sq ? 0 : (panel.radius); opacity: panel.opacity; scale: panel.scale; transformOrigin: Item.TopRight
@@ -207,8 +220,8 @@ PanelWindow {
                         Behavior on color { ColorAnimation { duration: 160 } }
                         MIcon { anchors.centerIn: parent; size: 19; name: parent.on ? "check" : modelData[0]; glyph: ""; color: parent.on ? cc.inkPrimary : cc.fg }
                         MouseArea { id: hm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: { Sfx.play("click"); if (modelData[1] === 0) { cc.edit = !cc.edit; return } cc.open = false
-                                if (modelData[1] === 1) cc.bin(["rice-settings", "10"]); else cc.bin(["rice-power", String(Math.round(cc.width - 200))]) } }
+                            onClicked: { Sfx.play("click"); if (modelData[1] === 0) { cc.edit = !cc.edit; return } cc.hide()
+                                if (modelData[1] === 1) cc.bin(["rice-settings", "10"]); else cc.bin(["rice-power", String(Math.round(cc.sw - 200))]) } }
                     }
                 }
             }
@@ -370,7 +383,7 @@ PanelWindow {
                                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: cc.bin(["rice-cc", "engine", "shell"]) } }
                             Rectangle { width: u2.implicitWidth + 28; height: 36; radius: Look.sq ? 0 : (18); color: cc.cardHi
                                 Text { id: u2; anchors.centerIn: parent; text: Tr.t("Open swaync"); color: cc.fg; font.family: Fonts.main; font.pixelSize: 13 }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { cc.open = false; cc.sh("swaync-client -t -sw") } } } }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { cc.hide(); cc.sh("swaync-client -t -sw") } } } }
                     }
                 }
             }

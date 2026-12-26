@@ -2,43 +2,34 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Pipewire
-import Quickshell.Widgets
 import QtQuick
 
-// The game bar (SUPER + G): slides in from the left over whatever you play. CPU and GPU in soft shapes with a
-// wavy ring, RAM, ping and heat, screenshot / record / microphone, power mode, gaming mode, Do Not Disturb,
-// volume and brightness. It reads anything only while it is open.
-PanelWindow {
-    screen: Mon.screen
+// The game hub (SUPER + G), made anew for V9.1.2: a wide deck that pours out of the Flow bar, or drops in over a game. The FPS big
+// with their last minute, CPU, GPU, memory and the way to the internet with a graph each; everything you switch while you play;
+// the sound of the game and of every other app apart; and, while nothing runs, your games to start.
+// It reads anything only while it is open.
+Pour {
     id: gp
-    property bool open: false
-    property real t: 0
-    // t runs evenly in time; the panel and each part ease on their own (quick start, long soft landing, like
-    // Material 3's emphasized-decelerate), one after another from the top. Closing is a short accelerating fade.
-    Behavior on t { NumberAnimation { duration: gp.open ? 760 : 260; easing.type: Easing.Linear } }
-    function ease(p) { return 1 - Math.pow(1 - p, 4) }
-    readonly property real et: ease(t)
-    function stg(i) { return ease(Math.max(0, Math.min(1, (gp.t - 0.08 - i * 0.04) / 0.6))) }   // i up to 8
-    onOpenChanged: { t = open ? 1 : 0; if (open) refresh() }
+    WlrLayershell.namespace: "rice-gamebar"
+    pal: np
+    onOpenChanged: if (open) lateT.restart()
+    Timer { id: lateT; interval: 520; onTriggered: gp.refresh() }          // after its way in, not in the middle of it
 
-    // ---------- colors: dark tonal surfaces with the theme color ----------
-    readonly property real hue: Look.accent.hslHue < 0 ? 0.55 : Look.accent.hslHue
-    readonly property bool mono: Look.accent.hslHue < 0 || Look.accent.hslSaturation < 0.1
-    readonly property real sat: mono ? 0 : Math.max(0.35, Math.min(0.85, Look.accent.hslSaturation))
-    readonly property color primary: Qt.hsla(hue, sat, 0.78, 1)
-    readonly property color inkPrimary: Qt.hsla(hue, Math.min(sat, 0.5), 0.13, 1)
-    readonly property color container: Qt.hsla(hue, sat * 0.35, 0.24, 1)
-    readonly property color inkContainer: Qt.hsla(hue, sat * 0.6, 0.88, 1)
     // Settings > Gaming > Game bar: how see-through it is and the blur behind it (desktop.json "gamebar")
     property var gb: ({})
-    readonly property real alpha: Look.flat ? 1 : Math.max(0.2, Math.min(1, gb.opacity !== undefined ? Number(gb.opacity) : 0.9))
     readonly property bool blurOn: !Look.flat && gb.blur !== false
-    readonly property color surface: Qt.hsla(hue, 0.08, 0.085, alpha)
-    readonly property color card: Qt.hsla(hue, 0.1, 0.14, Math.min(1, alpha + 0.1))
-    readonly property color cardHi: Qt.hsla(hue, 0.12, 0.19, Math.min(1, alpha + 0.16))
-    readonly property color fg: "#ECEDEE"
-    readonly property color dim: "#A9ADB2"
-    readonly property color track: Qt.rgba(1, 1, 1, 0.1)
+    NPal { id: np; theme: "shell"; alpha: Math.max(0.2, Math.min(1, gp.gb.opacity !== undefined ? Number(gp.gb.opacity) : 0.9)); cardAlpha: Look.tiles }
+    NiriBlur { win: gp; items: [gp.card]; radius: Look.sq ? 0 : 30; on: gp.open && gp.t > 0.98 && gp.blurOn }
+    readonly property color primary: np.primary
+    readonly property color inkPrimary: np.inkPrimary
+    readonly property color container: np.container
+    readonly property color inkContainer: np.inkContainer
+    readonly property color cards: np.card
+    readonly property color cardHi: np.cardHi
+    readonly property color fg: np.fg
+    readonly property color dim: np.dim
+    // the colors as the cards of the bar name them (CardVol.qml)
+    readonly property var bp: ({ acc: primary, ink: inkPrimary, cont: container, inkCont: inkContainer, chip: cards, fg: fg, dim: dim })
 
     // ---------- data ----------
     // one rice-stats for the whole shell (Stats.qml)
@@ -46,6 +37,7 @@ PanelWindow {
     readonly property bool haveGpu: Stats.haveGpu
     StatsHold { on: gp.open }
     property int ping: -1
+    property var pings: []
     property int fps: -1
     property bool fpsOn: false
     property string profile: ""
@@ -73,7 +65,7 @@ PanelWindow {
     Process {
         id: pingProc
         command: ["bash", "-c", "ping -c1 -W1 1.1.1.1 2>/dev/null | sed -n 's/.*time=\\([0-9.]*\\).*/\\1/p'"]
-        stdout: StdioCollector { onStreamFinished: { const v = parseFloat(text); gp.ping = isNaN(v) ? -1 : Math.round(v) } }
+        stdout: StdioCollector { onStreamFinished: { const v = parseFloat(text); gp.ping = isNaN(v) ? -1 : Math.round(v); if (gp.ping >= 0) gp.pings = gp.pings.concat([gp.ping]).slice(-60) } }
     }
     Process {
         id: fpsProc
@@ -135,352 +127,161 @@ PanelWindow {
         name: "gamebar-open"; fresh: true
         onFired: function(o) {
             const w = o.split(" ")[1] || "toggle"
-            gp.open = w === "open" ? true : (w === "close" ? false : !gp.open)
+            if (w === "open" || (w !== "close" && !gp.pre)) gp.show(); else gp.hide()
         }
     }
 
-    // ---------- the window ----------
-    visible: open || (t > 0.01 && !closeT.done)
-    // if the closing animation ever stalls (the compositor sent no frames for a moment), it still goes away
-    Timer { id: closeT; property bool done: false; interval: 600; running: !open; onRunningChanged: if (running) done = false; onTriggered: done = true }
-    // niri: blur behind it (Hyprland blurs this layer with its own rule)
-    NiriBlur { win: gp; items: [panel]; radius: Look.sq ? 0 : (panel.radius); on: gp.open && gp.et > 0.94 && gp.blurOn }
-    color: "transparent"
-    anchors { top: true; left: true; right: true; bottom: true }
-    exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.namespace: "rice-gamebar"
-    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    // a light dim over the game, click it to close
-    Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.28 * gp.et) }
-    MouseArea { anchors.fill: parent; onClicked: gp.open = false }
-    Item { focus: gp.open; Keys.onEscapePressed: gp.open = false }
+
+    // ---------- the FPS of the last minute ----------
+    property var fpsHist: []
+    onFpsChanged: if (fps >= 0) fpsHist = fpsHist.concat([fps]).slice(-60)
+    readonly property int fpsAvg: fpsHist.length ? Math.round(fpsHist.reduce((a, b) => a + b, 0) / fpsHist.length) : 0
+    readonly property int fpsLow: fpsHist.length ? Math.min.apply(null, fpsHist) : 0
+    readonly property bool playing: !!win && !!win.title
+    // ---------- who makes sound ----------
+    readonly property var apps: Pipewire.nodes.values.filter(function(n) { return Vol.isApp(n) })
+    PwObjectTracker { objects: gp.open ? gp.apps : [] }
+    function label(n) { const p = (n && n.properties) || {}; return p["application.name"] || (n ? n.nickname || n.description || n.name : "") || "?" }
+    // ---------- your games, the ones you play most first ----------
+    property var usage: ({})
+    FileView { path: gp.open ? Quickshell.env("HOME") + "/.cache/rice/launcher-usage.json" : ""; printErrors: false; onLoaded: { try { gp.usage = JSON.parse(text()) } catch (e) { } } }
+    readonly property var games: DesktopEntries.applications.values.filter(function(e) { return !e.noDisplay && (e.categories || []).indexOf("Game") >= 0 })
+        .map(function(e) { return { id: e.id, name: e.name, icon: e.icon || "" } })
+        .sort(function(a, b) { return (gp.usage[b.id] || 0) - (gp.usage[a.id] || 0) || a.name.localeCompare(b.name) }).slice(0, 8)
+    function start(id) { const e = DesktopEntries.applications.values.find(function(x) { return x.id === id }); gp.hide(); if (e) e.execute() }
+    readonly property bool showGames: !playing && games.length > 0
+
+    readonly property int pad: 18
+    readonly property int gap: 12
+    cardW: Math.min(920, (screen ? screen.width : 1920) - 80)
+    cardH: pad + 54 + gap + mid.height + gap + mixer.height + (showGames ? gap + 92 : 0) + pad
 
     // ---------- pieces ----------
-    // a ring gauge: the used part is a wave, the rest a calm track; the heat sits in a chip above
-    component Ring: Item {
-        id: g
-        property string name: "CPU"
-        property real v: 0
-        property int heat: 0
-        property bool na: false
-        width: 150; height: 150
-        Canvas {
-            id: rc
-            anchors.fill: parent
-            property real vv: g.na ? 0 : g.v
-            property real ph: 0
-            Behavior on vv { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
-            Timer { interval: 33; repeat: true; running: gp.open && !g.na; onTriggered: rc.ph = (Date.now() % 2000) / 2000 * Math.PI * 2 }  // ~30 a second (V4.84)
-            onVvChanged: requestPaint(); onPhChanged: requestPaint()
-            renderStrategy: Canvas.Cooperative
-            onPaint: {
-                const c = getContext("2d"); c.reset()
-                const cx = width / 2, cy = height / 2 + 6, r = width / 2 - 14
-                const len = Math.PI * 2 * Math.max(0.005, Math.min(1, vv / 100)), s = -Math.PI / 2
-                c.lineCap = "round"; c.lineWidth = 7
-                c.strokeStyle = gp.track
-                if (vv < 99) { c.beginPath(); c.arc(cx, cy, r, s + len + 0.32, s + Math.PI * 2 - 0.32); c.stroke() }
-                if (g.na) return
-                c.strokeStyle = gp.primary; c.beginPath()
-                const n = Math.max(10, Math.round(len * 18)), amp = (Look.wavy ? 2.6 : 0) * Math.sin(Math.PI * Math.min(1, vv / 100))
-                for (let i = 0; i <= n; i++) { const a = s + len * i / n, rr = r + amp * Math.sin(a * 10 - ph); const x = cx + rr * Math.cos(a), y = cy + rr * Math.sin(a); if (i === 0) c.moveTo(x, y); else c.lineTo(x, y) }
-                c.stroke()
-            }
-        }
-        // the heat chip
-        Rectangle {
-            x: 6; y: 0
-            height: 22; width: hr.implicitWidth + 16; radius: Look.sq ? 0 : (11)
-            color: g.heat >= 85 ? Qt.rgba(1, 0.4, 0.4, 0.25) : gp.card
-            Row { id: hr; anchors.centerIn: parent; spacing: 3
-                MIcon { size: 12; name: "thermostat"; glyph: ""; color: gp.dim; anchors.verticalCenter: parent.verticalCenter }
-                Text { text: g.heat > 0 ? g.heat + "°C" : "–°C"; color: gp.fg; font.family: Fonts.main; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter } }
-        }
-        Column {
-            anchors.centerIn: parent
-            anchors.verticalCenterOffset: 6
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: g.name; color: gp.dim; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.Medium }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: g.na ? Tr.t("N/A") : Math.round(g.v) + "%"; color: gp.fg; font.family: Fonts.numbers; font.pixelSize: 28; font.weight: Font.DemiBold }
-        }
-    }
-    // a small round button
-    component Pip: Rectangle {
-        id: pb
+    // a number with its last two minutes behind it
+    component Meter: Rectangle {
+        id: mt
         property string icon: ""
-        property string glyph: ""
-        property bool on: false
-        property color onColor: gp.primary
-        signal clicked()
-        width: 46; height: 46
-        radius: Look.sq ? 0 : (pm.pressed ? 14 : (on ? 16 : 23))
-        color: on ? onColor : (pm.containsMouse ? gp.cardHi : gp.card)
-        scale: pm.pressed ? 0.92 : 1
-        Behavior on radius { NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 2 } }
-        Behavior on color { ColorAnimation { duration: 160 } }
-        Behavior on scale { NumberAnimation { duration: 120 } }
-        MIcon { anchors.centerIn: parent; size: 19; name: pb.icon; glyph: pb.glyph; color: pb.on ? gp.inkPrimary : gp.fg }
-        MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pb.clicked() }
-    }
-    // a stat card: icon, value, small chip
-    component Stat: Rectangle {
-        property string icon: ""
-        property string glyph: ""
-        property string label: ""
+        property string name: ""
         property string value: ""
-        property string chip: ""
-        width: (body.width - 10) / 2; height: 62; radius: Look.sq ? 0 : (20); color: gp.card
-        Rectangle { x: 12; anchors.verticalCenter: parent.verticalCenter; width: 32; height: 32; radius: Look.sq ? 0 : (11); color: gp.container
-            MIcon { anchors.centerIn: parent; size: 16; name: parent.parent.icon; glyph: parent.parent.glyph; color: gp.inkContainer } }
-        Column { x: 52; anchors.verticalCenter: parent.verticalCenter
-            Text { text: parent.parent.label; color: gp.dim; font.family: Fonts.main; font.pixelSize: 10 }
-            Text { text: parent.parent.value; color: gp.fg; font.family: Fonts.numbers; font.pixelSize: 16; font.weight: Font.DemiBold } }
-        Rectangle { visible: parent.chip !== ""; anchors.right: parent.right; anchors.rightMargin: 10; y: 10
-            width: ct.implicitWidth + 12; height: 20; radius: Look.sq ? 0 : (10); color: gp.cardHi
-            Text { id: ct; anchors.centerIn: parent; text: parent.parent.chip; color: gp.dim; font.family: Fonts.main; font.pixelSize: 10 } }
+        property string sub: ""
+        property var hist: []
+        property bool hot: false
+        property bool na: false
+        width: (mid.meterW - gp.gap) / 2; height: (mid.height - gp.gap) / 2; radius: Look.sq ? 0 : 24; color: gp.cards; clip: true
+        Sparkline { visible: !mt.na; x: 0; width: parent.width; height: parent.height * 0.5; anchors.bottom: parent.bottom; values: mt.hist; color: mt.hot ? "#FF8A80" : gp.primary; opacity: 0.55 }
+        MIcon { x: 14; y: 13; size: 17; name: mt.icon; glyph: ""; color: gp.primary }
+        Text { x: 38; y: 12; text: mt.name; color: gp.dim; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.DemiBold }
+        Text { visible: !mt.na; anchors.right: parent.right; anchors.rightMargin: 14; y: 12; text: mt.sub; color: mt.hot ? "#FF8A80" : gp.dim; font.family: Fonts.numbers; font.pixelSize: 12 }
+        Text { x: 14; y: 34; text: mt.na ? "–" : mt.value; color: gp.fg; font.family: Fonts.numbers; font.pixelSize: 26; font.weight: Font.Bold }
     }
-    // a thick slider with the icon inside, like the volume keys of a phone
-    component Line: Item {
-        id: ln
+    // a switch: round, and it squares up while it is on
+    component Tile: Rectangle {
+        id: tl
         property string icon: ""
-        property string glyph: ""
-        property real v: 0
-        signal moved(real v)
-        width: body.width; height: 44
-        Rectangle {
-            anchors.fill: parent; radius: Look.sq ? 0 : (22); color: gp.card
-            clip: true
-            Rectangle { width: Math.max(44, parent.width * ln.v); height: parent.height; radius: Look.sq ? 0 : (22); color: gp.primary
-                Behavior on width { enabled: !lm.pressed; NumberAnimation { duration: 160 } } }
-            MIcon { x: 14; anchors.verticalCenter: parent.verticalCenter; size: 18; name: ln.icon; glyph: ln.glyph; color: gp.inkPrimary }
-            Text { anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter
-                text: Math.round(ln.v * 100) + "%"; color: ln.v > 0.85 ? gp.inkPrimary : gp.fg; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium }
-        }
-        MouseArea {
-            id: lm; anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-            function at(x) { return Math.max(0, Math.min(1, x / width)) }
-            onPressed: function(m) { ln.moved(at(m.x)) }
-            onPositionChanged: function(m) { if (pressed) ln.moved(at(m.x)) }
-            onWheel: function(e) { ln.moved(Math.max(0, Math.min(1, ln.v + Look.notches(e) * 0.05))) }
-        }
+        property string name: ""
+        property bool on: false
+        property color tone: gp.primary
+        signal hit()
+        width: (mid.tileW - gp.gap * 2) / 3; height: (mid.height - gp.gap * 2) / 3
+        radius: Look.sq ? 0 : (tm.pressed ? 12 : on ? 18 : 28); color: on ? tone : (tm.containsMouse ? gp.cardHi : gp.cards)
+        Behavior on radius { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+        Behavior on color { ColorAnimation { duration: 160 } }
+        Column { anchors.centerIn: parent; spacing: 3
+            MIcon { anchors.horizontalCenter: parent.horizontalCenter; size: 20; name: tl.icon; glyph: ""; color: tl.on ? gp.inkPrimary : gp.fg }
+            Text { width: tl.width - 10; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: tl.name; color: tl.on ? gp.inkPrimary : gp.dim; font.family: Fonts.main; font.pixelSize: 11; font.weight: Font.Medium } }
+        MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("click"); tl.hit() } }
     }
 
-    // ---------- the panel: a slim column on the left ----------
-    Shadow { x: panel.x; y: panel.y; width: panel.width; height: panel.height; radius: Look.sq ? 0 : (panel.radius); opacity: panel.opacity; scale: panel.scale; transformOrigin: Item.Left
-        on: Look.shadows && Look.shadowPanels }
-    Rectangle {
-        id: panel
-        Frame { }      // V4.98 Minimal mode
-        width: 372
-        x: 12 - 72 * (1 - gp.et)
-        scale: 0.94 + 0.06 * gp.et
-        transformOrigin: Item.Left
-        height: Math.min(parent.height - 24, body.implicitHeight + 32)
-        anchors.verticalCenter: parent.verticalCenter
-        radius: Look.sq ? 0 : (30)
-        color: gp.surface
-        border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.06)
-        opacity: Math.min(1, gp.et * 1.5)
-        clip: true
-        MouseArea { anchors.fill: parent }       // clicks on the panel do not close it
+    // ---------- what runs, the time ----------
+    Item {
+        x: gp.pad; y: gp.pad; width: parent.width - 2 * gp.pad; height: 54
+        Blob { width: 54; height: 54; kind: Look.shape; color: gp.primary }
+        MIcon { x: 0; width: 54; anchors.verticalCenter: parent.verticalCenter; size: 25; name: "sports_esports"; glyph: ""; color: gp.inkPrimary }
+        Column { x: 70; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 70 - hr.width - 20
+            Text { width: parent.width; elide: Text.ElideRight; text: gp.playing ? gp.game : Tr.t("Ready to play"); color: gp.fg; font.family: Fonts.title; font.pixelSize: 20; font.weight: Font.Bold }
+            Text { width: parent.width; elide: Text.ElideRight; text: gp.fx.gaming === true ? Tr.t("Gaming mode is on: no blur, animations and shadows") : Tr.t("Gaming mode is off"); color: gp.dim; font.family: Fonts.main; font.pixelSize: 12 } }
+        Row { id: hr; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+            Text { anchors.verticalCenter: parent.verticalCenter; rightPadding: 6; text: gp.two(gp.now.getHours()) + ":" + gp.two(gp.now.getMinutes()); color: gp.fg; font.family: Fonts.numbers; font.pixelSize: 24; font.weight: Font.Bold }
+            Repeater { model: [["settings", 0], ["close", 1]]
+                delegate: Rectangle { required property var modelData; width: 44; height: 44; radius: Look.sq ? 0 : (cm.pressed ? 12 : 22); color: cm.containsMouse ? gp.cardHi : gp.cards; Behavior on radius { NumberAnimation { duration: 200 } }
+                    MIcon { anchors.centerIn: parent; size: 20; name: modelData[0]; glyph: ""; color: gp.fg }
+                    MouseArea { id: cm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { gp.hide(); if (modelData[1] === 0) gp.bin(["rice-settings", "16"]) } } } } }
+    }
 
-        Flickable { id: sw1;
-            SmoothWheel { flick: sw1 }
-            anchors.fill: parent
-            anchors.margins: 16
-            contentHeight: body.implicitHeight
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
-            Column {
-                id: body
-                width: parent.width
-                spacing: 12
+    Item {
+        id: mid
+        x: gp.pad; y: gp.pad + 54 + gp.gap; width: parent.width - 2 * gp.pad; height: 212
+        readonly property real fpsW: Math.round(width * 0.27)
+        readonly property real meterW: Math.round(width * 0.39)
+        readonly property real tileW: width - fpsW - meterW - 2 * gp.gap
 
-                // ---- header: time, status, close
-                Item {
-                    opacity: gp.stg(0); transform: Translate { x: (1 - gp.stg(0)) * -26 }
-                    width: parent.width; height: 40
-                    Rectangle { width: 40; height: 40; radius: Look.sq ? 0 : (14); color: gp.container
-                        MIcon { anchors.centerIn: parent; size: 20; name: "sports_esports"; glyph: ""; color: gp.inkContainer; filled: true } }
-                    Text { x: 50; anchors.verticalCenter: parent.verticalCenter; text: gp.now.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
-                        color: gp.fg; font.family: Fonts.numbers; font.pixelSize: 18; font.weight: Font.DemiBold }
-                    Row {
-                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        spacing: 8
-                        Row { spacing: 3; anchors.verticalCenter: parent.verticalCenter
-                            MIcon { size: 16; name: gp.dnd ? "notifications_off" : "notifications"; glyph: ""; color: gp.dim }
-                            Text { text: gp.notifCount; color: gp.dim; font.family: Fonts.main; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter } }
-                        Rectangle {
-                            width: 34; height: 34; radius: Look.sq ? 0 : (17); color: xm.containsMouse ? gp.cardHi : gp.card
-                            MIcon { anchors.centerIn: parent; size: 18; name: "close"; glyph: ""; color: gp.fg }
-                            MouseArea { id: xm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: gp.open = false }
-                        }
-                    }
-                }
-                Text { width: parent.width; elide: Text.ElideRight; text: gp.game; color: gp.dim; font.family: Fonts.main; font.pixelSize: 12 }
-
-                // ---- CPU and GPU
-                Row {
-                    opacity: gp.stg(1); transform: Translate { x: (1 - gp.stg(1)) * -26 }
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 18
-                    Ring { name: "CPU"; v: gp.st.cpu; heat: gp.st.temp }
-                    Ring { name: "GPU"; v: gp.st.gpu; heat: gp.st.gtemp; na: !gp.haveGpu }
-                }
-
-                // ---- FPS
-                Rectangle {
-                    opacity: gp.stg(2); transform: Translate { x: (1 - gp.stg(2)) * -26 }
-                    width: parent.width; height: 74; radius: Look.sq ? 0 : (22); color: gp.card
-                    Rectangle { x: 14; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 40; radius: Look.sq ? 0 : (14); color: gp.container
-                        MIcon { anchors.centerIn: parent; size: 20; name: "speed"; glyph: "󰓅"; color: gp.inkContainer } }
-                    Column {
-                        x: 66; anchors.verticalCenter: parent.verticalCenter
-                        Text { text: "FPS"; color: gp.dim; font.family: Fonts.main; font.pixelSize: 11 }
-                        Text { text: gp.fps >= 0 ? gp.fps : Tr.t("No data"); color: gp.fg; font.family: Fonts.numbers; font.pixelSize: gp.fps >= 0 ? 26 : 17; font.weight: Font.DemiBold }
-                    }
-                    // turn MangoHud's FPS log on (games started with mangohud)
-                    Rectangle {
-                        anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
-                        width: ft.implicitWidth + 20; height: 30; radius: Look.sq ? 0 : (15)
-                        color: gp.fpsOn ? gp.container : (fm.containsMouse ? gp.cardHi : "transparent")
-                        border.width: gp.fpsOn ? 0 : 1; border.color: Qt.rgba(1, 1, 1, 0.14)
-                        Text { id: ft; anchors.centerIn: parent; text: gp.fpsOn ? Tr.t("MangoHud on") : Tr.t("Use MangoHud"); color: gp.fpsOn ? gp.inkContainer : gp.dim; font.family: Fonts.main; font.pixelSize: 11 }
-                        MouseArea { id: fm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: { gp.bin(["rice-fps", gp.fpsOn ? "off" : "on"]); gp.fpsOn = !gp.fpsOn } }
-                    }
-                }
-
-                // ---- capture: record (with the time), screenshot, microphone, Do Not Disturb
-                Row {
-                    opacity: gp.stg(3); transform: Translate { x: (1 - gp.stg(3)) * -26 }
-                    spacing: 8
-                    Rectangle {
-                        width: body.width - 3 * 46 - 3 * 8; height: 46
-                        radius: Look.sq ? 0 : (rm.pressed ? 14 : 23)
-                        color: gp.recording ? Qt.rgba(1, 0.35, 0.35, 0.22) : (rm.containsMouse ? gp.cardHi : gp.card)
-                        Behavior on color { ColorAnimation { duration: 160 } }
-                        Behavior on radius { NumberAnimation { duration: 200 } }
-                        Row {
-                            anchors.centerIn: parent; spacing: 10
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 14; height: 14; radius: Look.sq ? 0 : (gp.recording ? 3 : 7); color: "#ff5c5c"
-                                Behavior on radius { NumberAnimation { duration: 200 } }
-                            }
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: gp.recording ? gp.recTime : Tr.t("Record")
-                                color: gp.fg; font.family: Fonts.numbers; font.pixelSize: 14; font.weight: Font.Medium }
-                        }
-                        MouseArea { id: rm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (gp.recording) { gp.bin(["rice-hotcorner", "record", "stop"]); gp.recording = false }
-                                else { gp.bin(["rice-hotcorner", "record", "full"]); gp.recStart = Date.now() / 1000 }
-                            } }
-                    }
-                    Pip { icon: "photo_camera"; glyph: ""; onClicked: { gp.open = false; shotT.restart() } }
-                    Pip { icon: gp.micMuted ? "mic_off" : "mic"; glyph: gp.micMuted ? "󰍭" : "󰍬"
-                        on: gp.micMuted; onColor: "#FFB4AB"
-                        onClicked: { gp.bin(["rice-volume", "mic"]); gp.micMuted = !gp.micMuted; gp.later() } }
-                    Pip { icon: gp.dnd ? "notifications_off" : "notifications"; glyph: ""; on: gp.dnd
-                        onClicked: { gp.bin(["rice-cc", "dnd", gp.dnd ? "off" : "on"]); gp.dnd = !gp.dnd; gp.later() } }
-                }
-                Timer { id: shotT; interval: 450; onTriggered: gp.bin(["rice-hotcorner", "shot", "region"]) }
-
-                // ---- RAM and ping
-                Row {
-                    opacity: gp.stg(4); transform: Translate { x: (1 - gp.stg(4)) * -26 }
-                    spacing: 10
-                    Stat { icon: "memory"; glyph: "󰍛"; label: "RAM"; value: gp.st.ram + "%"; chip: gp.st.ramu + " GB" }
-                    Stat { icon: "network_ping"; glyph: "󰄥"; label: Tr.t("Ping"); value: gp.ping >= 0 ? gp.ping + " ms" : "–"; chip: "1.1.1.1" }
-                }
-
-                // ---- performance profile
-                Rectangle {
-                    opacity: gp.stg(5); transform: Translate { x: (1 - gp.stg(5)) * -26 }
-                    width: parent.width; height: perf.implicitHeight + 28; radius: Look.sq ? 0 : (22); color: gp.card
-                    Column {
-                        id: perf
-                        x: 14; y: 14; width: parent.width - 28; spacing: 10
-                        Row { spacing: 8
-                            MIcon { size: 16; name: "bolt"; glyph: "󰓅"; color: gp.primary; anchors.verticalCenter: parent.verticalCenter }
-                            Text { text: gp.havePP ? Tr.t("Performance profile") : Tr.t("Performance profile (power-profiles-daemon not running)"); color: gp.fg; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium } }
-                        Row {
-                            visible: gp.havePP
-                            spacing: 4
-                            Repeater {
-                                model: [{ k: "power-saver", n: "Low", i: "eco", g: "󰌪" }, { k: "balanced", n: "Medium", i: "balance", g: "" }, { k: "performance", n: "High", i: "bolt", g: "󰓅" }]
-                                delegate: Rectangle {
-                                    readonly property bool on: gp.profile === modelData.k
-                                    width: (perf.width - 8) / 3; height: 38
-                                    radius: Look.sq ? 0 : (on ? 19 : 10)
-                                    color: on ? gp.primary : (pm2.containsMouse ? gp.cardHi : Qt.rgba(1, 1, 1, 0.04))
-                                    Behavior on radius { NumberAnimation { duration: 240; easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
-                                    Behavior on color { ColorAnimation { duration: 160 } }
-                                    Row {
-                                        anchors.centerIn: parent; spacing: 5
-                                        MIcon { size: 15; name: modelData.i; glyph: modelData.g; color: parent.parent.on ? gp.inkPrimary : gp.fg; anchors.verticalCenter: parent.verticalCenter }
-                                        Text { text: modelData.n; color: parent.parent.on ? gp.inkPrimary : gp.fg; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
-                                    }
-                                    MouseArea { id: pm2; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: { gp.profile = modelData.k; gp.bin(["rice-services", "profile", modelData.k]); gp.later() } }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // ---- gaming mode
-                Rectangle {
-                    opacity: gp.stg(6); transform: Translate { x: (1 - gp.stg(6)) * -26 }
-                    readonly property bool on: gp.fx.gaming === true
-                    width: parent.width; height: 56; radius: Look.sq ? 0 : (22)
-                    color: on ? gp.container : (gm.containsMouse ? gp.cardHi : gp.card)
-                    Behavior on color { ColorAnimation { duration: 160 } }
-                    MIcon { x: 16; anchors.verticalCenter: parent.verticalCenter; size: 20; name: "sports_esports"; glyph: ""; color: parent.on ? gp.primary : gp.fg; filled: parent.on }
-                    Column { x: 48; anchors.verticalCenter: parent.verticalCenter
-                        Text { text: Tr.t("Gaming mode"); color: gp.fg; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.Medium }
-                        Text { text: parent.parent.on ? Tr.t("On: effects are off") : Tr.t("Turns off blur, animations and shadows"); color: parent.parent.on ? gp.inkContainer : gp.dim; font.family: Fonts.main; font.pixelSize: 11 } }
-                    MouseArea { id: gm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onClicked: { const n = JSON.parse(JSON.stringify(gp.fx)); n.gaming = !parent.on; gp.fx = n; gp.bin(["rice-effects", "gaming", n.gaming ? "on" : "off"]); gp.later() } }
-                }
-
-                // ---- V9.00: the numbers and your keys over the game (Settings > Gaming)
-                Row {
-                    opacity: gp.stg(6); transform: Translate { x: (1 - gp.stg(6)) * -26 }
-                    spacing: 10
-                    Repeater {
-                        model: [{ g: "perf", n: "Overlay", i: "speed" }, { g: "keys", n: "Keys on screen", i: "keyboard" }]
-                        Rectangle {
-                            id: hb
-                            required property var modelData
-                            readonly property bool on: !!(gp.hud[modelData.g] && gp.hud[modelData.g].on)
-                            width: (body.width - 10) / 2; height: 46; radius: Look.sq ? 0 : (hp.pressed ? 14 : (on ? 16 : 23)); color: on ? gp.primary : (hp.containsMouse ? gp.cardHi : gp.card)
-                            Behavior on radius { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                            Behavior on color { ColorAnimation { duration: 160 } }
-                            Row { anchors.centerIn: parent; spacing: 8
-                                MIcon { anchors.verticalCenter: parent.verticalCenter; size: 18; name: hb.modelData.i; glyph: "\uf11c"; color: hb.on ? gp.inkPrimary : gp.fg }
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: Tr.t(hb.modelData.n); color: hb.on ? gp.inkPrimary : gp.fg; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.Medium } }
-                            MouseArea { id: hp; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: gp.bin(["rice-hud", "toggle", hb.modelData.g, hb.on ? "off" : "on"]) }
-                        }
-                    }
-                }
-
-                // ---- volume and brightness
-                Line {
-                    opacity: gp.stg(7); transform: Translate { x: (1 - gp.stg(7)) * -26 }
-                    icon: gp.sink && gp.sink.audio && gp.sink.audio.muted ? "volume_off" : "volume_up"; glyph: "󰕾"
-                    v: Vol.of(gp.sink)
-                    onMoved: function(x) { Vol.set(gp.sink, x) }
-                }
-                Line {
-                    opacity: gp.stg(8); transform: Translate { x: (1 - gp.stg(8)) * -26 }
-                    visible: gp.bright >= 0
-                    icon: "brightness_6"; glyph: "󰃟"
-                    v: gp.bright / 100
-                    onMoved: function(x) { const p = Math.max(1, Math.round(x * 100)); gp.bright = p; gp.sh("brightnessctl -q set " + p + "%") }
-                }
-                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; topPadding: 4; text: Tr.t("SUPER + G or Esc to close"); color: Qt.rgba(1, 1, 1, 0.35); font.family: Fonts.main; font.pixelSize: 11 }
-            }
+        // ---------- the frames ----------
+        Rectangle {
+            width: mid.fpsW; height: parent.height; radius: Look.sq ? 0 : 30; color: gp.container; clip: true
+            Sparkline { visible: gp.fpsHist.length > 1; width: parent.width; height: parent.height * 0.42; anchors.bottom: parent.bottom; values: gp.fpsHist; peak: Math.max(30, Math.max.apply(null, gp.fpsHist.concat([0])) * 1.1); color: gp.primary; opacity: 0.8 }
+            Text { x: 18; y: 15; text: "FPS"; color: gp.primary; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.Bold }
+            Text { x: 16; y: 28; visible: gp.fps >= 0; text: gp.fps; color: gp.inkContainer; font.family: Fonts.numbers; font.pixelSize: 68; font.weight: Font.Black }
+            Text { visible: gp.fps >= 0; anchors.right: parent.right; anchors.rightMargin: 16; y: 16; horizontalAlignment: Text.AlignRight; lineHeight: 1.15
+                text: Tr.t("avg") + " " + gp.fpsAvg + "\n" + Tr.t("low") + " " + gp.fpsLow; color: Qt.alpha(gp.inkContainer, 0.75); font.family: Fonts.numbers; font.pixelSize: 12 }
+            MIcon { visible: gp.fps < 0; x: 16; y: 42; size: 50; name: "speed"; glyph: ""; color: gp.inkContainer }
+            Text { visible: gp.fps < 0; x: 18; y: 108; width: parent.width - 36; wrapMode: Text.WordWrap; text: gp.fpsOn ? Tr.t("Start the game with mangohud to see them") : Tr.t("MangoHud tells how many there are"); color: Qt.alpha(gp.inkContainer, 0.75); font.family: Fonts.main; font.pixelSize: 11 }
+            Rectangle { visible: gp.fps < 0; x: 16; anchors.bottom: parent.bottom; anchors.bottomMargin: 16; width: parent.width - 32; height: 36; radius: Look.sq ? 0 : 18; color: gp.fpsOn ? "transparent" : gp.primary; border.width: gp.fpsOn ? 1 : 0; border.color: Qt.alpha(gp.inkContainer, 0.3)
+                Text { anchors.centerIn: parent; text: gp.fpsOn ? Tr.t("MangoHud on") : Tr.t("Use MangoHud"); color: gp.fpsOn ? gp.inkContainer : gp.inkPrimary; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.DemiBold }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { gp.bin(["rice-fps", gp.fpsOn ? "off" : "on"]); gp.fpsOn = !gp.fpsOn } } }
         }
+        // ---------- the computer ----------
+        Grid {
+            x: mid.fpsW + gp.gap; columns: 2; spacing: gp.gap
+            Meter { icon: "memory"; name: "CPU"; value: Math.round(gp.st.cpu) + "%"; sub: gp.st.temp > 0 ? gp.st.temp + "°" : ""; hot: gp.st.temp >= 88; hist: Stats.hist.cpu || [] }
+            Meter { icon: "developer_board"; name: "GPU"; na: !gp.haveGpu; value: Math.round(gp.st.gpu) + "%"; sub: gp.st.gtemp > 0 ? gp.st.gtemp + "°" : ""; hot: gp.st.gtemp >= 88; hist: Stats.hist.gpu || [] }
+            Meter { icon: "memory_alt"; name: "RAM"; value: Math.round(gp.st.ram) + "%"; sub: gp.st.ramu + " / " + Math.round(gp.st.ramt) + " GB"; hot: gp.st.ram >= 92; hist: Stats.hist.ram || [] }
+            Meter { icon: "network_ping"; name: "Ping"; na: gp.ping < 0; value: gp.ping + " ms"; sub: "1.1.1.1"; hot: gp.ping > 120; hist: gp.pings.map(function(v) { return Math.min(100, v) }) }
+        }
+        // ---------- what you switch ----------
+        Grid {
+            x: mid.fpsW + mid.meterW + 2 * gp.gap; columns: 3; spacing: gp.gap
+            Tile { icon: "sports_esports"; name: Tr.t("Gaming mode"); on: gp.fx.gaming === true
+                onHit: { const n = JSON.parse(JSON.stringify(gp.fx)); n.gaming = !on; gp.fx = n; gp.bin(["rice-effects", "gaming", n.gaming ? "on" : "off"]); gp.later() } }
+            Tile { icon: "speed"; name: Tr.t("Overlay"); on: !!(gp.hud.perf && gp.hud.perf.on); onHit: gp.bin(["rice-hud", "toggle", "perf", on ? "off" : "on"]) }
+            Tile { icon: "keyboard"; name: Tr.t("Keystrokes"); on: !!(gp.hud.keys && gp.hud.keys.on); onHit: gp.bin(["rice-hud", "toggle", "keys", on ? "off" : "on"]) }
+            Tile { icon: gp.recording ? "stop_circle" : "videocam"; name: gp.recording ? gp.recTime : Tr.t("Record"); on: gp.recording; tone: "#FFB4AB"
+                onHit: { if (gp.recording) { gp.bin(["rice-hotcorner", "record", "stop"]); gp.recording = false } else { gp.recStart = Date.now() / 1000; gp.hide(); recT.restart() } } }
+            Tile { icon: "photo_camera"; name: Tr.t("Screenshot"); onHit: { gp.hide(); shotT.restart() } }
+            Tile { icon: gp.micMuted ? "mic_off" : "mic"; name: Tr.t("Microphone"); on: gp.micMuted; tone: "#FFB4AB"; onHit: { gp.bin(["rice-volume", "mic"]); gp.micMuted = !gp.micMuted; gp.later() } }
+            Tile { icon: gp.dnd ? "notifications_off" : "notifications"; name: Tr.t("Silence"); on: gp.dnd; onHit: { gp.bin(["rice-cc", "dnd", gp.dnd ? "off" : "on"]); gp.dnd = !gp.dnd; gp.later() } }
+            Tile { icon: gp.profile === "performance" ? "bolt" : gp.profile === "power-saver" ? "eco" : "balance"; name: !gp.havePP ? Tr.t("Power") : Tr.t(gp.profile === "performance" ? "Full power" : gp.profile === "power-saver" ? "Saving" : "Balanced"); on: gp.profile === "performance"; opacity: gp.havePP ? 1 : 0.45
+                onHit: { if (!gp.havePP) return; const n = on ? "balanced" : gp.profile === "balanced" ? "power-saver" : "performance"; gp.profile = n; gp.bin(["rice-services", "profile", n]); gp.later() } }
+            Tile { icon: "tune"; name: Tr.t("Overlay parts"); onHit: { gp.hide(); gp.bin(["rice-settings", "43"]) } }
+        }
+        Timer { id: shotT; interval: 450; onTriggered: gp.bin(["rice-hotcorner", "shot", "region"]) }
+        Timer { id: recT; interval: 450; onTriggered: gp.bin(["rice-hotcorner", "record", "full"]) }
+    }
+
+    // ---------- the sound of the game, of the others, the brightness ----------
+    Grid {
+        id: mixer
+        x: gp.pad; y: mid.y + mid.height + gp.gap; width: parent.width - 2 * gp.pad; columns: 2; spacing: gp.gap
+        readonly property real cw: (width - gp.gap) / 2
+        CardVol { width: mixer.cw; height: 50; bp: gp.bp; main: true; name: Tr.t("Volume"); v: Vol.of(gp.sink); off: !!(gp.sink && gp.sink.audio && gp.sink.audio.muted); onMoved: function(x) { Vol.set(gp.sink, x) } onHit: if (gp.sink && gp.sink.audio) gp.sink.audio.muted = !gp.sink.audio.muted; onNudged: function(d) { Vol.nudge(gp.sink, d) } }
+        CardVol { visible: gp.bright >= 0; width: mixer.cw; height: 50; bp: gp.bp; name: Tr.t("Brightness"); icon: "brightness_6"; v: gp.bright / 100
+            function put(x) { const p = Math.max(1, Math.min(100, Math.round(x * 100))); gp.bright = p; gp.sh("brightnessctl -q set " + p + "%") }
+            onMoved: function(x) { put(x) } onNudged: function(d) { put(v + d) } }
+        Repeater { model: gp.apps.slice(0, 4)
+            delegate: CardVol { required property var modelData; width: mixer.cw; height: 50; bp: gp.bp; name: gp.label(modelData); icon: "graphic_eq"; v: Vol.of(modelData); off: !!modelData.audio && modelData.audio.muted
+                iconSrc: { const p = modelData.properties || {}; const n = p["application.icon-name"] || p["application.process.binary"] || ""; return n !== "" ? Icons.get(n, true) : "" }
+                onMoved: function(x) { Vol.set(modelData, x) } onHit: if (modelData.audio) modelData.audio.muted = !modelData.audio.muted; onNudged: function(d) { Vol.nudge(modelData, d) } } }
+    }
+
+    // ---------- your games ----------
+    Rectangle {
+        visible: gp.showGames
+        x: gp.pad; y: mixer.y + mixer.height + gp.gap; width: parent.width - 2 * gp.pad; height: 92; radius: Look.sq ? 0 : 28; color: gp.cards
+        Row { anchors.centerIn: parent
+            Repeater { model: gp.showGames ? gp.games : []
+                delegate: Item { id: gm; required property var modelData; width: 106; height: 88
+                    Rectangle { anchors.fill: parent; anchors.margins: 3; radius: Look.sq ? 0 : 22; color: gp.cardHi; opacity: gmm.containsMouse ? 1 : 0; Behavior on opacity { NumberAnimation { duration: 120 } } }
+                    AppIcon { anchors.horizontalCenter: parent.horizontalCenter; y: 9; size: 46; name: gm.modelData.icon; keys: [gm.modelData.id, gm.modelData.name]; colors: np; hover: gmm.containsMouse; pressed: gmm.pressed }
+                    Text { x: 5; y: 62; width: parent.width - 10; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: gm.modelData.name; color: gp.fg; font.family: Fonts.main; font.pixelSize: 11; font.weight: Font.Medium }
+                    MouseArea { id: gmm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: gp.start(gm.modelData.id) } } } }
     }
 }

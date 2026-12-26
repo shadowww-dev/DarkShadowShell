@@ -30,7 +30,7 @@ Scope {
     // the window is put on the screen first; the animation starts a moment later, once the compositor shows it.
     // When it has faded out, the window goes away again (nothing over your games)
     property bool shown: false
-    Timer { id: goT; interval: 90; onTriggered: if (dm.shown) { dm.open = true; dm.animTo(1, 620) } }
+    Timer { id: goT; interval: 60; onTriggered: if (dm.shown) { dm.open = true; Look.hush(660); dm.animTo(1, 620) } }
     onTChanged: if (!open && !goT.running && t < 0.005) shown = false
     function quart(p) { p = Math.max(0, Math.min(1, p)); return 1 - Math.pow(1 - p, 4) }
     function back(p) { p = Math.max(0, Math.min(1, p)); const c = 1.25; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2) }
@@ -46,11 +46,11 @@ Scope {
         if (editing) return
         px = x; py = y
         if (shown && open) return
-        shown = true; hot = -1
-        goT.restart()
+        hot = -1; caught = true
+        Qt.callLater(function() { if (dm.caught) { dm.shown = true; goT.restart() } })
         Sfx.play("click")
     }
-    function close() { goT.stop(); if (open) { open = false; animTo(0, 170) } else shown = false }
+    function close() { caught = false; goT.stop(); if (open) { open = false; Look.hush(220); animTo(0, 170) } else shown = false }
     // Hyprland: the menu's blur and "no layer animation" rules (desktop-set writes them; once, if they are missing)
     Component.onCompleted: if (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE"))
         Quickshell.execDetached(["bash", "-c", "grep -q rice-deskmenu \"$HOME/.config/hypr/rice-dock.lua\" 2>/dev/null || \"$HOME/.local/bin/desktop-set\" dock-blur"])
@@ -114,12 +114,23 @@ Scope {
     }
 
     // ---------- the menu ----------
+    property bool caught: false
+    Catch { on: dm.caught; onHit: dm.close() }
     PanelWindow {
         id: win
         screen: Mon.screen
         visible: dm.shown
         color: "transparent"
-        anchors { top: true; bottom: true; left: true; right: true }
+        // V9.1.2: as big as the menu and its shadow, at its place on the screen
+        readonly property int pad: 34
+        readonly property real sw: screen ? screen.width : 1920
+        readonly property real sh: screen ? screen.height : 1080
+        // the menu opens where you clicked, and always stays on the screen; near the bottom it opens upwards
+        readonly property real atX: Math.round(Math.max(10, Math.min(sw - card.w - 10, dm.px + 4)))
+        readonly property real atY: Math.round(Math.max(10, Math.min(sh - card.fullH - 10, dm.py + 4)))
+        anchors { top: true; left: true }
+        margins { left: atX - pad; top: atY - pad }
+        implicitWidth: card.w + pad * 2; implicitHeight: card.fullH + pad * 2
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "rice-deskmenu"
@@ -127,7 +138,6 @@ Scope {
         // niri: frosted glass behind the card once it has settled (gaming mode and Light mode: none, Look.flat)
         NiriBlur { win: win; items: [card]; radius: Look.sq ? 0 : (card.radius); on: dm.open && dm.t > 0.98 }
 
-        // a click anywhere else closes it
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: dm.close() }
         // the arrows and Enter work too
         Item { focus: dm.shown; Keys.onEscapePressed: dm.close()
@@ -143,14 +153,12 @@ Scope {
             Frame { }      // V4.98 Minimal mode
             readonly property real w: 244
             readonly property real fullH: dm.rowY(dm.rows.length) + 16
-            // it opens where you clicked, and always stays on the screen; near the bottom it opens upwards
-            readonly property real baseY: Math.max(10, Math.min(win.height - fullH - 10, dm.py + 4))
-            readonly property bool up: baseY < dm.py - 20
+            readonly property bool up: win.atY < dm.py - 20
             width: w
             // it unfolds from the edge next to the pointer
             height: 46 + (fullH - 46) * dm.unfold
-            x: Math.max(10, Math.min(win.width - width - 10, dm.px + 4))
-            y: up ? baseY + fullH - height : baseY
+            x: win.pad
+            y: up ? win.pad + fullH - height : win.pad
             clip: true
             radius: Look.sq ? 0 : (26)
             color: pal.surface
@@ -158,7 +166,7 @@ Scope {
             border.color: pal.line
             opacity: dm.fade
             transform: Scale {
-                origin.x: Math.max(0, Math.min(card.width, dm.px - card.x)); origin.y: card.up ? card.height : 0
+                origin.x: Math.max(0, Math.min(card.width, dm.px - win.atX)); origin.y: card.up ? card.height : 0
                 xScale: 0.88 + 0.12 * dm.spring; yScale: 0.92 + 0.08 * dm.spring
             }
             MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }     // clicks inside do not close it

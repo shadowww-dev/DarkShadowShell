@@ -40,38 +40,55 @@ Singleton {
     // the key color, light enough to read on the dark surfaces
     function lift(c, target) { let k = 0; while (k < 0.9 && lum(mix(c, "#ffffff", k)) < target) k += 0.05; return mix(c, "#ffffff", k) }
 
-    readonly property color primary: lift(seed, 0.62)
-    readonly property color inkPrimary: mix(seed, "#000000", 0.82)
-    readonly property color primaryContainer: mix(primary, "#151718", 0.68)
-    readonly property color inkPrimaryC: mix(primary, "#ffffff", 0.55)
-    readonly property color secondaryContainer: mix(primary, "#1b1d1e", 0.8)
-    readonly property color inkSecondaryC: mix(primary, "#ffffff", 0.7)
-    readonly property color tertiary: lift(mix(seed, "#e8a87c", 0.55), 0.6)
+    // V9.1.2: real color instead of grey with a hint of it: every surface takes the hue of your theme, each step a little lighter
+    // and fuller. A grey theme (a black and white wallpaper) stays grey, its groups keep their own soft color
+    readonly property color sc: Qt.color(seed)
+    readonly property bool mono: sc.hslHue < 0 || sc.hslSaturation < 0.08
+    readonly property real hue: mono ? 0.6 : sc.hslHue
+    readonly property real sat: mono ? 0.16 : Math.max(0.34, Math.min(0.72, sc.hslSaturation * 1.1))
+    function hsl(h, s, l) { return Qt.hsla(((h % 1) + 1) % 1, Math.max(0, Math.min(1, s)), l, 1) }
+    readonly property color primary: hsl(hue, mono ? 0.22 : Math.max(0.55, sat), 0.77)
+    readonly property color inkPrimary: hsl(hue, sat * 0.8, 0.12)
+    readonly property color primaryContainer: hsl(hue, sat * 0.8, 0.27)
+    readonly property color inkPrimaryC: hsl(hue, sat, 0.9)
+    readonly property color secondaryContainer: hsl(hue, sat * 0.62, 0.235)
+    readonly property color inkSecondaryC: hsl(hue, sat * 0.9, 0.91)
+    readonly property color tertiary: hsl(hue + 0.15, mono ? 0.3 : 0.58, 0.77)
 
-    // surfaces: near black with a hint of the key color, each container a step lighter
-    readonly property color surface: mix("#111213", seed, 0.035)
-    readonly property color surfaceLow: mix("#17181a", seed, 0.04)
-    readonly property color surfaceC: mix("#1f2023", seed, 0.055)
-    readonly property color surfaceHigh: mix("#292a2e", seed, 0.065)
-    readonly property color surfaceHighest: mix("#333539", seed, 0.075)
-    readonly property color ink: "#E5E3E3"
-    readonly property color inkDim: "#B6B8BA"
-    readonly property color outline: "#8C8F92"
-    readonly property color outlineVariant: "#3B3E42"
+    readonly property color surface: hsl(hue, sat * 0.5, 0.062)
+    readonly property color surfaceLow: hsl(hue, sat * 0.44, 0.092)
+    readonly property color surfaceC: hsl(hue, sat * 0.44, 0.132)
+    readonly property color surfaceHigh: hsl(hue, sat * 0.42, 0.172)
+    readonly property color surfaceHighest: hsl(hue, sat * 0.4, 0.22)
+    readonly property color ink: hsl(hue, sat * 0.4, 0.93)
+    readonly property color inkDim: hsl(hue, sat * 0.24, 0.74)
+    readonly property color outline: hsl(hue, sat * 0.18, 0.57)
+    readonly property color outlineVariant: hsl(hue, sat * 0.34, 0.27)
     readonly property color error: "#FFB4AB"
     // more roles for tonal surfaces
-    readonly property color secondary: mix(primary, "#c8c8c8", 0.45)
-    readonly property color tertiaryContainer: mix(tertiary, "#151718", 0.68)
-    readonly property color inkTertiaryC: mix(tertiary, "#ffffff", 0.6)
+    readonly property color secondary: hsl(hue, sat * 0.45, 0.76)
+    readonly property color tertiaryContainer: hsl(hue + 0.15, mono ? 0.14 : 0.4, 0.26)
+    readonly property color inkTertiaryC: hsl(hue + 0.15, mono ? 0.3 : 0.6, 0.9)
     readonly property color errorContainer: "#93000A"
     readonly property color inkErrorC: "#FFDAD6"
-    readonly property color surfaceLowest: mix("#0c0d0e", seed, 0.03)
-    readonly property color surfaceBright: mix("#38393c", seed, 0.08)
-    readonly property color inverseSurface: "#E3E2E2"
-    readonly property color inversePrimary: mix(seed, "#000000", 0.35)
+    readonly property color surfaceLowest: hsl(hue, sat * 0.5, 0.045)
+    readonly property color surfaceBright: hsl(hue, sat * 0.38, 0.265)
+    readonly property color inverseSurface: hsl(hue, sat * 0.3, 0.9)
+    readonly property color inversePrimary: hsl(hue, sat, 0.36)
     // the little stage behind live previews
     readonly property color stageTop: mix(surfaceHigh, primary, 0.14)
     readonly property color stageBottom: surfaceLow
+
+    // every group of Settings has a color of its own, pulled a little towards the one of your theme so they belong together.
+    // group: the one that is open (shell.qml); tone: its colors, for the badge of a section, the open tab, the sign in the header
+    property int group: 0
+    readonly property var hues: [hue, 0.93, 0.76, 0.5, 0.61, 0.45, 0.07, 0.31, 0.985, 0.13, 0.39]
+    readonly property var tones: hues.map(function(h) {
+        let d = m.hue - h; d -= Math.round(d)
+        const x = m.mono ? h : h + d * 0.16, s = m.mono ? 0.42 : 0.6
+        return { c: m.hsl(x, s, 0.76), ink: m.hsl(x, s * 0.8, 0.13), box: m.hsl(x, s * 0.62, 0.225), inkBox: m.hsl(x, s, 0.86) }
+    })
+    readonly property var tone: tones[Math.max(0, Math.min(tones.length - 1, group))]
 
     // shape: corner sizes
     readonly property real shapeK: Prefs.cornerScale

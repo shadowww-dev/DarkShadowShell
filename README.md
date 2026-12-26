@@ -207,7 +207,7 @@ The installer (full screen, with arrows, Enter or the mouse; `--classic` for the
 | **Appearance** | Colors (every color role of your theme), Fonts (typography: text size, heavier headings, rounded letters, the Material 3 type scale), Components (switch icons, corner shape, slider thickness, wavy progress) |
 | **Motion** | Hyprland animation styles (calm, lively, bouncy, snappy, minimal) and speed, spring and easing graphs, durations, a shape you can throw |
 | **Keyboard** | up to four layouts, the one in use, the keys that switch them, search over every layout |
-| **Game bar** | `SUPER + G`: CPU and GPU with their heat, RAM, ping, screenshot, record, microphone, power mode, gaming mode, Do Not Disturb, volume and brightness over your game; its transparency and blur in Settings > Gaming |
+| **Game hub** | `SUPER + G`: FPS with their last minute, CPU, GPU, RAM and ping with graphs, gaming mode, overlay, screenshot, record, microphone, power mode, Do Not Disturb, the volume of every app and your games, over what you play; its transparency and blur in Settings > Gaming |
 | **Welcome intro** | once after installing: night falls over the desktop, a few words, the atom draws itself in, and "Take a look" opens it up again and Settings starts a short tour (it lights up one part at a time). Play it again with `rice-welcome show`, only the tour: `rice-welcome tour` |
 | **Performance & gaming** | Gaming mode turns off blur, transparency, animations, shadows and gaps while you play, with options to keep any of them, and Do Not Disturb (Settings > Gaming) |
 | **Your settings everywhere** | `./sync.sh` saves your Settings choices to `settings/`, `./install.sh` puts them on your other computers (files you changed there are kept) |
@@ -256,7 +256,7 @@ The installer (full screen, with arrows, Enter or the mouse; `--classic` for the
 | `Print` / `SHIFT + Print` | screenshot of a region / the whole screen |
 | `SUPER + SHIFT + R` | record a region (press again to stop) |
 | `SUPER + A` | control center (quick switches) |
-| `SUPER + G` | game bar |
+| `SUPER + G` | game hub |
 | `SUPER + N` | control center (notifications) |
 | `SUPER + ALT + W` | edit desktop widgets (add, move, resize, style) |
 | `SUPER + ALT + D` | today & system card from the bar's island |
@@ -282,7 +282,7 @@ Bug fixes and small improvements are welcome: see [CONTRIBUTING.md](CONTRIBUTING
 ## Maintainers
 `./sync.sh` copies your current setup from this machine into the repo (paths become `@HOME@`, no username is stored) and scans for secrets. Your choices in Settings go to `settings/`; `./install.sh` applies them on other computers, keeps files you changed there, and `./install.sh --update --use-saved-settings` takes the saved ones anyway.
 
-To release a new version, put the new number in `VERSION` (for example `2.03`) and push. Everyone gets the update notification within a few hours.
+To release a new version, put the new number in `VERSION` (for example `9.13`, which is shown as V9.1.3: shells before V9.1.2 only read numbers with one dot) and push. Everyone gets the update notification within a few hours.
 
 ## Thanks
 **Sarods2D** ([sarodscommits](https://github.com/sarodscommits)): a big part of this shell stands on his work, and it should have said so from the start.

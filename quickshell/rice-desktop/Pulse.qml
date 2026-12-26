@@ -11,7 +11,7 @@ Item {
     width: 0; height: 0
     Timer {
         interval: 66; repeat: true
-        running: pu.running && !Look.covered
+        running: pu.running && !Look.covered && !Look.calm
         onTriggered: pu.t += 0.066
     }
     function lv(i) { return 0.5 + 0.5 * Math.sin(pu.t * (4.2 - i * 0.35) + i * 1.7) }

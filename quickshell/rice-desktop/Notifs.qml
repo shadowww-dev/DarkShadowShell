@@ -114,6 +114,7 @@ Scope {
     property var born: ({})
     function bornAt(n) { const k = n ? n.id : -1; if (born[k] === undefined) born[k] = new Date(); return born[k] }
     function arrive(n) {
+        Look.hush(700)
         born[n.id] = new Date()
         if (osdLike(n)) {
             for (let i = 0; i < pops.length; i++) {
@@ -156,6 +157,7 @@ Scope {
         if (andDismiss && drops.indexOf(key) < 0) drops = drops.concat([key])
         if (leaving.indexOf(key) >= 0) return
         leaving = leaving.concat([key])
+        Look.hush(320)
         goneT.restart()
     }
     Timer {

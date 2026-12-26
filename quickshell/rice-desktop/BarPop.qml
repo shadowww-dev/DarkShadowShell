@@ -53,6 +53,7 @@ Item {
         if (open && t > 0.25) {
             if (Math.abs(x - ax) > areaW * 0.4) { later = [k, x, fromW]; fold.restart(); return }
             // the next one comes in from the side it is on
+            Look.hush(480)
             const dir = x >= ax ? 1 : -1, was = leaf, next = leaf === la ? lb : la
             next.kind = k; next.put(dir)
             leaf = next; kind = k; ax = x
@@ -80,7 +81,7 @@ Item {
     property real fromW: 60
     property real barH: 38
     property real t: 0
-    onOpenChanged: { tAnim.stop(); tAnim.to = open ? 1 : 0; tAnim.duration = open ? 480 : 240; tAnim.start() }
+    onOpenChanged: { Look.hush(open ? 560 : 300); tAnim.stop(); tAnim.to = open ? 1 : 0; tAnim.duration = open ? 480 : 240; tAnim.start() }
     NumberAnimation { id: tAnim; target: pop; property: "t"; easing.type: Easing.Linear }
     visible: t > 0.01
     // it pours: first down out of the module, then out to both sides, and it settles with a little give

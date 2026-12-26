@@ -251,7 +251,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 28 - 270
                     spacing: 6
-                    T { kind: "title"; text: page.greeting() + ", " + page.user; font.pixelSize: 32; font.weight: Font.Medium; color: M3.inkPrimaryC
+                    T { kind: "title"; text: page.greeting() + ", " + (page.user || "").charAt(0).toUpperCase() + (page.user || "").slice(1); font.pixelSize: 32; font.weight: Font.Medium; color: M3.inkPrimaryC
                         width: parent.width; elide: Text.ElideRight }
                     T { text: page.now.toLocaleDateString(I18n.loc, "dddd, d MMMM") + "  \u00b7  " + page.now.toLocaleTimeString(I18n.loc, "HH:mm")
                         color: M3.alpha(M3.inkPrimaryC, 0.8); font.pixelSize: 14 }
@@ -309,7 +309,7 @@ Item {
                             x: 16; anchors.verticalCenter: parent.verticalCenter
                             width: 80; height: 80
                             value: Math.max(0, gc0.g.v)
-                            col: gc0.warn ? M3.error : M3.primary
+                            col: gc0.warn ? M3.error : M3.tones[[3, 2, 5, 7][gc0.index]].c
                             Row { anchors.centerIn: parent
                                 T { text: Math.round(Math.max(0, gc0.g.v)); font.pixelSize: 21; font.weight: Font.DemiBold }
                                 T { text: "%"; font.pixelSize: 11; color: M3.inkDim; anchors.baseline: parent.children[0].baseline } }
@@ -317,8 +317,8 @@ Item {
                         Rectangle {
                             visible: !gc0.ring
                             x: 20; anchors.verticalCenter: parent.verticalCenter
-                            width: 64; height: 64; radius: M3.sq ? 0 : 32; color: M3.secondaryContainer
-                            Icon { anchors.centerIn: parent; name: "swap_vert"; glyph: "\uf07d"; size: 28; color: M3.inkSecondaryC }
+                            width: 64; height: 64; radius: M3.sq ? 0 : 32; color: M3.tones[7].box
+                            Icon { anchors.centerIn: parent; name: "swap_vert"; glyph: "\uf07d"; size: 28; color: M3.tones[7].inkBox }
                         }
                         Column {
                             anchors.left: parent.left; anchors.leftMargin: 110; anchors.right: parent.right; anchors.rightMargin: 12

@@ -26,7 +26,13 @@ Singleton {
     // what moves in them runs on for a moment, so switching to and fro does not stop and start it all
     property bool awake: false
 
+    // V9.1.2: the lock screen: they are gone behind it, and flow in again when you are back
+    property bool held: false
+    function away() { held = true; lead.stop(); fa.running = false; t = 0 }
+    function comeBack() { if (!held) return; held = false; if (shown) { warm = true; awake = true; backT.restart() } }
+    Timer { id: backT; interval: 260; onTriggered: if (dk.shown && !dk.held) fa.running = true }
     onShownChanged: {
+        if (held) return
         if (shown) {
             cool.stop(); rest.stop()
             warm = true; awake = true

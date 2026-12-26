@@ -160,17 +160,19 @@ ShellRoot {
 
     // ---------- locking and unlocking ----------
     property real out: 0                     // 0 shown .. 1 gone (the way out after the right password)
-    NumberAnimation { id: outA; target: lockShell; property: "out"; to: 1; duration: 420; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.accel
-        onFinished: { lock.locked = false; quitT.restart() } }
+    NumberAnimation { id: outA; target: lockShell; property: "out"; to: 1; duration: 460; easing.type: Easing.InOutCubic
+        onFinished: { lock.locked = false; if (!lockShell.preview) lockShell.say("go"); quitT.restart() } }
     Timer { id: quitT; interval: 150; onTriggered: { Quickshell.execDetached(["rm", "-f", lockShell.home + "/.cache/rice/lock-active"]); Qt.quit() } }
     function unlock() { outA.restart() }
+    // V9.1.2: the desktop gets ready behind the lock screen, and opens when it goes (rice-desktop/Arrive.qml)
+    function say(w) { Quickshell.execDetached(["bash", "-c", "printf '%s %s\\n' \"$(date +%s.%N)\" \"$1\" > \"$HOME/.cache/rice/arrive\"", "_", w]) }
     // tells rice-lock that the screen is really locked (the compositor confirmed it)
     function tellLocked() { Quickshell.execDetached(["bash", "-c", "mkdir -p \"$HOME/.cache/rice\"; echo $PPID > \"$HOME/.cache/rice/lock-active\""]) }
 
     WlSessionLock {
         id: lock
         locked: !lockShell.preview
-        onSecureChanged: { console.log("[lock] the compositor locked the session:", secure); if (secure) { lockShell.tellLocked(); lockShell.secureTick++ } }
+        onSecureChanged: { console.log("[lock] the compositor locked the session:", secure); if (secure) { lockShell.tellLocked(); lockShell.say("lock"); lockShell.secureTick++ } }
         WlSessionLockSurface {
             color: "black"
             LockView { anchors.fill: parent; focus: true; scr: screen }

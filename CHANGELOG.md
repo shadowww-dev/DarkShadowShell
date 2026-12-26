@@ -1,5 +1,14 @@
 # Changelog
 
+## V9.1.2: smooth, and in color
+- **The launcher, notifications, the control center and the desktop menu no longer stutter.** Their windows were as big as the screen, so every frame of their way in was a whole screen to draw and to blur; now they are as big as the card. While one of them moves, everything that only decorates holds still (the visualizer, the waves, lyrics, turning shapes), and nothing is loaded in the middle of it.
+- **The bar draws only itself.** Its window was 460 px taller than the bar all the time, for the cards that may open under it, and a long song title redrew all of that on every frame of the screen. It grows now when a card opens.
+- **The launcher, made anew**: with the Flow bar it pours out of its middle, one piece with it (Settings > Launcher > Grows out of the bar). A rail of kinds on the left; while you type, the chosen one gets a card with everything you can do with it (the app's own actions, favorite, dock, copy the path, use as wallpaper), the right arrow goes through it. It finds what the shell can do too: `lock`, `next wallpaper`, a page of Settings. All your apps are in the grid, not the first 80.
+- **A new game hub** (`SUPER + G`): the frames big with their last minute, CPU, GPU, memory and ping with a graph each, nine switches, the volume of the game and of every other app apart, and your games to start while nothing runs.
+- **Settings in color**: names beside the signs, a color for every group, and surfaces in the color of your wallpaper instead of grey. A page is let go six seconds after you leave it, and pictures with round corners need less memory.
+- **Back from the lock screen**: your wallpaper opens like a flower, the bar comes down and the widgets flow in.
+- Versions have three numbers from here on, in small steps. The file `VERSION` says `9.12` for V9.1.2, so shells from before hear of the update.
+
 ## V9.00: new ways in, for your wallpapers and for you
 - **A new installer.** Full screen in the terminal, with the atom drawn and turning in it: pick the language, Hyprland or niri, extras such as Infinite Desktop, the login screen or live wallpapers, and your terminal, browser and file manager. It shows every package, asks for your password once in a window of its own and then tells you what it is doing. Arrows, Enter or the mouse. In Polish and English.
 - **One command is enough**: `curl -fsSL https://raw.githubusercontent.com/shadowww-dev/DarkShadowShell/main/install/get.sh | bash` gets the shell and opens the installer. `rice-setup` opens it again later; `./install.sh --classic` is the old one, and every option works as before.

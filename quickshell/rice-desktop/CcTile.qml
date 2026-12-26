@@ -73,19 +73,19 @@ Item {
         }
         Sfx.play("click")
         switch (k) {
-        case "record": cc.bin(["rice-hotcorner", "record", cc.recording ? "stop" : "full"]); if (cc.recording) cc.recording = false; else cc.open = false; break
-        case "shot": cc.open = false; cc.shotSoon(); break
+        case "record": cc.bin(["rice-hotcorner", "record", cc.recording ? "stop" : "full"]); if (cc.recording) cc.recording = false; else cc.hide(); break
+        case "shot": cc.hide(); cc.shotSoon(); break
         case "profile": cc.nextProfile(); break
-        case "battery": cc.open = false; cc.bin(["rice-battery", "menu", String(Math.round(cc.width - 230))]); break
-        case "terminal": cc.open = false; cc.bin(["rice-term"]); break
-        case "files": cc.open = false; cc.bin(["rice-app", "files"]); break
-        case "picker": cc.open = false; cc.sh("sleep 0.4; hyprpicker -a >/dev/null 2>&1 &"); break
-        case "wallpaper": cc.open = false; cc.bin(["rice-dashboard", "wallpaper"]); break
-        case "lock": cc.open = false; cc.bin(["rice-lock", "now"]); break
-        case "weather": cc.open = false; cc.sh("echo \"$(date +%s%N) weather " + Math.round(cc.width - 230) + "\" > \"$HOME/.cache/rice/barpop-open\""); break
+        case "battery": cc.hide(); cc.bin(["rice-battery", "menu", String(Math.round(cc.sw - 230))]); break
+        case "terminal": cc.hide(); cc.bin(["rice-term"]); break
+        case "files": cc.hide(); cc.bin(["rice-app", "files"]); break
+        case "picker": cc.hide(); cc.sh("sleep 0.4; hyprpicker -a >/dev/null 2>&1 &"); break
+        case "wallpaper": cc.hide(); cc.bin(["rice-dashboard", "wallpaper"]); break
+        case "lock": cc.hide(); cc.bin(["rice-lock", "now"]); break
+        case "weather": cc.hide(); cc.sh("echo \"$(date +%s%N) weather " + Math.round(cc.sw - 230) + "\" > \"$HOME/.cache/rice/barpop-open\""); break
         }
     }
-    function goMore() { cc.open = false; cc.bin([k === "wifi" ? "rice-wifi" : "rice-bluetooth", String(Math.round(cc.width - 300))]) }
+    function goMore() { cc.hide(); cc.bin([k === "wifi" ? "rice-wifi" : "rice-bluetooth", String(Math.round(cc.sw - 300))]) }
 
     readonly property color ink: on ? cc.inkPrimary : cc.fg
     readonly property color ink2: on ? Qt.rgba(cc.inkPrimary.r, cc.inkPrimary.g, cc.inkPrimary.b, 0.72) : cc.dim

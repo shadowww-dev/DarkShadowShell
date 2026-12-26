@@ -18,7 +18,7 @@ Item {
     Timer {
         interval: Look.fps > 0 ? Math.max(sp.need, Math.round(1000 / Look.fps)) : 1000
         repeat: true
-        running: sp.running && sp.parent !== null && !Look.editHost && Look.fps > 0 && !Look.sq
+        running: sp.running && sp.parent !== null && !Look.editHost && Look.fps > 0 && !Look.sq && !Look.calm
         onTriggered: sp.parent.rotation = (sp.parent.rotation + sp.turn * interval / sp.period) % 360
     }
     // as fast as the screen: an animator turns it on every frame the screen shows

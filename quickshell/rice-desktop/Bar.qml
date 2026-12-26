@@ -65,6 +65,10 @@ PanelWindow {
         PauseAnimation { duration: 60 }
         NumberAnimation { target: bar; property: "swap"; to: 0; duration: 520; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.decel }
     }
+    // V9.1.2: behind the lock screen it is up and gone, and comes down when you are back (Arrive.qml)
+    function hideAway() { styAnim.stop(); backA.stop(); swap = 1 }
+    function comeBack() { backA.restart() }
+    SequentialAnimation { id: backA; PauseAnimation { duration: 160 } NumberAnimation { target: bar; property: "swap"; to: 0; duration: 760; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.decel } }
     readonly property bool notch: sty === "notch"
     // V6.84: the notch holds the middle (the island and the center modules); the left and right modules are pills
     // of their own beside it, as Settings shows it. notch_all puts every module in one wide notch (before V6.84)
@@ -190,7 +194,17 @@ PanelWindow {
     color: "transparent"
     anchors { top: !atBottom; bottom: atBottom; left: true; right: true }
     // room below for the recording island; windows only keep away from the bar itself
-    implicitHeight: barH + gap * 2 + 460      // room for the island's cards (the bar lets the pointer through there)
+    // V9.1.2: the window is only as tall as the bar, and grows the moment a card, a menu or the island opens under it. It was
+    // always 460 px taller: the compositor put all of that together again, blur included, for every note of the visualizer
+    readonly property real fullH: barH + gap * 2 + 460
+    readonly property real restH: barH + gap * 2 + Math.max(24, flowR + 4, Look.shadows ? Math.ceil(Look.shadowSize * 1.3) + 4 : 0)
+    // (a notification of the island needs a small one, a card all of it)
+    readonly property real needH: atBottom || ghostOnly || !styReady || barPop.open || barPop.visible || trayMenu.visible || trayMenu.open ? fullH
+        : Math.max(restH, isl.big || isl.cardShown ? barH + gap * 2 + isl.ch + 56 : 0, recIsland.visible ? barH + gap * 2 + 70 : 0, isl.uh > barH + 2 ? barH + gap * 2 + isl.uh : 0)
+    property real winH: fullH
+    onNeedHChanged: if (needH >= winH) { shrinkT.stop(); winH = needH } else shrinkT.restart()
+    Timer { id: shrinkT; interval: 600; running: true; onTriggered: bar.winH = bar.needH }
+    implicitHeight: winH
     // V6.80: with the frame the bar takes the whole edge, ignoring the room the frame keeps at the sides (its
     // strips were placed first, so the bar was 8 px short at both ends and the wallpaper showed in its corners);
     // the frame keeps the bar's room for it instead (ScreenFrame.qml).
@@ -762,10 +776,13 @@ PanelWindow {
                     Text { id: mt1; anchors.verticalCenter: parent.verticalCenter; text: bar.track; color: gp.inkContainer; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium
                         property real go: 0
                         x: mq.run ? -go * (implicitWidth + 36) : 0
-                        onTextChanged: go = 0
-                        SequentialAnimation on go { running: mq.run && mu.wide && bar.on; loops: Animation.Infinite
-                            PauseAnimation { duration: 2500 }
-                            NumberAnimation { from: 0; to: 1; duration: Math.max(4000, mt1.implicitWidth * 26) } } }
+                        onTextChanged: { go = 0; wait = 1 }
+                        // V9.1.2: 30 steps a second, and it stands still between two runs (it redrew the whole bar on every
+                        // frame of the screen for as long as a song with a long name played)
+                        property real wait: 0
+                        Timer { interval: 33; repeat: true; running: mq.run && mu.wide && bar.on && mu.visible && !Look.calm && mt1.wait <= 0
+                            onTriggered: { const n = mt1.go + 33 / Math.max(4000, mt1.implicitWidth * 26); if (n >= 1) { mt1.go = 0; mt1.wait = 1 } else mt1.go = n } }
+                        Timer { interval: 6000; running: mq.run && mt1.wait > 0; onTriggered: mt1.wait = 0 } }
                     Text { visible: mq.run; anchors.verticalCenter: parent.verticalCenter; x: mt1.x + mt1.implicitWidth + 36; text: bar.track; color: mt1.color; font: mt1.font }
                 }
                 Row { anchors.verticalCenter: parent.verticalCenter; x: mu.wide ? 10 : (parent.width - width) / 2; spacing: 3
@@ -1005,7 +1022,7 @@ PanelWindow {
             pal: gp
             down: !bar.atBottom
             areaW: body.width
-            maxH: Math.max(200, bar.implicitHeight - bar.barH - bar.gap * 2 - 16)
+            maxH: Math.max(200, bar.fullH - bar.barH - bar.gap * 2 - 16)
             y: down ? bar.barH + 8 : -height - 8
             z: 40
         }

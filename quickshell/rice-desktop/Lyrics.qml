@@ -72,7 +72,7 @@ Singleton {
     }
     property Timer tick: Timer {
         interval: 33; repeat: true
-        running: ly.on && Player.playing && ly.lines.length > 0
+        running: ly.on && Player.playing && ly.lines.length > 0 && !Look.calm
         onTriggered: ly.now = Player.pos + Math.min(1.5, (Date.now() - ly.stamp) / 1000)
     }
     readonly property int cur: {

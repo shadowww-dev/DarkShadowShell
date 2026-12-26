@@ -17,9 +17,9 @@ Item {
     Rectangle {
         id: badge
         x: 4; y: st.topPadding
-        width: 44; height: 44; radius: M3.sq ? 0 : (22)
-        color: M3.secondaryContainer
-        Icon { anchors.centerIn: parent; name: st.pick !== "" ? st.pick : (st.icon !== "" ? "" : "auto_awesome"); glyph: st.icon; size: 21; color: M3.inkSecondaryC }
+        width: 44; height: 44; radius: M3.sq ? 0 : (15 * M3.shapeK)
+        color: M3.tone.box
+        Icon { anchors.centerIn: parent; name: st.pick !== "" ? st.pick : (st.icon !== "" ? "" : "auto_awesome"); glyph: st.icon; size: 21; color: M3.tone.inkBox }
     }
     Column {
         id: col

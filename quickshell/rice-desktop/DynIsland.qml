@@ -230,7 +230,7 @@ Item {
 
     // the card: which one it shows (kept while it closes)
     property string cardMode: "media"
-    onCardWantChanged: if (cardWant !== "") cardMode = cardWant
+    onCardWantChanged: { Look.hush(520); if (cardWant !== "") cardMode = cardWant }
     readonly property real cw: cardMode === "notif" ? 440 : (cardMode === "info" ? 520 : 470)
     readonly property real ch: cardMode === "notif" ? 96 : (cardMode === "info" ? 318 : 184)
     readonly property bool cardShown: card.opacity > 0.01

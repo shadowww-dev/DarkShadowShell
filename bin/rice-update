@@ -10,6 +10,7 @@
   rice-update gui [--ok]    update in the background for Settings > Update Center (no terminal): the steps go to
                             ~/.cache/rice/update-live.log, the state to ~/.cache/rice/update-live.json. When the update
                             changes the installer or the scripts it runs, the state is "ask" first; --ok: you said yes
+  rice-update label [VERSION]      the version as it is shown (9.12 is V9.1.2)
   rice-update whatsnew [VERSION]   JSON: what is new in this version (or VERSION), from the CHANGELOG
                             ("show": true the first time Settings opens after an update)
   rice-update whatsnew-seen        Settings showed it: not again for this version
@@ -117,17 +118,26 @@ def make_git(r, log=None):
 
 
 def key(v):
-    """'2.02' < '2.1' == '2.10' < '3.0' (the part after the dot reads like decimals)"""
+    """'2.02' < '2.1' == '2.10' < '3.0' (the part after the dot reads like decimals); '9.1.2' == '9.12'"""
     try:
         major, _, minor = v.strip().lstrip("vV").partition(".")
-        return (int(major), float("0." + (minor or "0")))
+        return (int(major), float("0." + (minor.replace(".", "") or "0")))
     except ValueError:
         return (0, 0.0)
 
 
+def label(v):
+    """how a version is shown. Since V9.1.2 there are three numbers, but the file VERSION (and what is installed) says 9.12 for
+    it: every shell before that only reads numbers with one dot, and would never hear of the update. 9.12 -> 9.1.2, 9.20 -> 9.2"""
+    m = re.match(r"^(\d+)\.(\d)(\d)$", (v or "").strip())
+    if not m or int(m.group(1)) < 9 or m.group(2) + m.group(3) == "00":
+        return (v or "").strip()
+    return m.group(1) + "." + m.group(2) + ("." + m.group(3) if m.group(3) != "0" else "")
+
+
 def clean(v):
     v = (v or "").strip().lstrip("vV")
-    return v if v and key(v) > (0, 0.0) else ""
+    return label(v) if v and key(v) > (0, 0.0) else ""
 
 
 def installed():
@@ -622,17 +632,17 @@ def whatsnew(ver=None):
             pass
     inst = ""
     try:
-        inst = open(INSTALLED).read().strip()
+        inst = label(open(INSTALLED).read())
     except OSError:
         pass
-    ver = ver or inst
+    ver = label(ver) or inst
     title, items, found = "", [], False
     for line in text.splitlines():
         m = re.match(r"^##\s+V([\d.]+)\s*:?\s*(.*)$", line)
         if m:
             if found:
                 break
-            found = m.group(1) == ver
+            found = label(m.group(1)) == ver
             title = m.group(2).strip() if found else ""
             title = title[:1].upper() + title[1:]
             continue
@@ -657,12 +667,15 @@ def whatsnew(ver=None):
 
 def main(a):
     cmd = a[1] if len(a) > 1 else ""
+    if cmd == "label":
+        print(label(a[2]) if len(a) > 2 else installed())
+        return
     if cmd == "whatsnew":
         whatsnew(a[2] if len(a) > 2 else None)
         return
     if cmd == "whatsnew-seen":
         try:
-            open(SEEN, "w").write(open(INSTALLED).read().strip() + "\n")
+            open(SEEN, "w").write(label(open(INSTALLED).read()) + "\n")
         except OSError:
             pass
         return

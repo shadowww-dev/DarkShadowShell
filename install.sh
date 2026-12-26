@@ -8,6 +8,16 @@ USER="${USER:-$(id -un 2>/dev/null || echo user)}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RICE_VERSION="$(tr -d ' \r\n' <"$ROOT/VERSION" 2>/dev/null || true)"; RICE_VERSION="${RICE_VERSION#[vV]}"; RICE_VERSION="${RICE_VERSION:-2.02}"
 HAVE_VERSION="$(tr -d ' \r\n' 2>/dev/null <"$HOME/.config/rice/version" || true)"; HAVE_VERSION="${HAVE_VERSION#[vV]}"
+# how a version is shown: the file says 9.12 for V9.1.2 (every shell before that only reads numbers with one dot, and would
+# never hear of the update; bin/rice-update label does the same)
+vlabel() {
+  case "$1" in
+    9.[1-9]0|[1-9][0-9].[1-9]0) printf '%s' "${1%0}" ;;
+    9.0[1-9]|9.[1-9][1-9]|[1-9][0-9].0[1-9]|[1-9][0-9].[1-9][1-9]) printf '%s.%s' "${1%?}" "${1#"${1%?}"}" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+RICE_LABEL="$(vlabel "$RICE_VERSION")"; HAVE_LABEL="$(vlabel "$HAVE_VERSION")"
 # shellcheck source=install/lib/ui.sh
 . "$ROOT/install/lib/ui.sh"
 # shellcheck source=install/lib/distro.sh
@@ -23,7 +33,7 @@ T_START=$SECONDS; HAD_INFINITE=0; [ -e "$HOME/.local/bin/rice-canvasd" ] && HAD_
 CLASSIC=0; ASSUME_YES=0; DRY_RUN=0; MODE=install; SKIP_PKGS=0; PULLED=0; TAKE_SETTINGS_ARG=0; WM_ARG=""; AUR_ARG=""; HELPER_ARG=""; DOCTOR=0
 usage() {
   cat <<U
-DarkShadowShell Reimagined installer V$RICE_VERSION
+DarkShadowShell Reimagined installer V$RICE_LABEL
 
 Usage: ./install.sh [options]
   -y, --yes          install everything, no questions
@@ -149,7 +159,7 @@ import sys
 def k(v):
     a, _, b = v.strip().lstrip("vV").partition(".")
     try:
-        return (int(a or 0), float("0." + (b or "0")))
+        return (int(a or 0), float("0." + (b.replace(".", "") or "0")))
     except ValueError:
         return (0, 0.0)
 sys.exit(0 if k(sys.argv[1]) > k(sys.argv[2]) else 1)
@@ -1231,7 +1241,7 @@ step_finish() {
   task "Remembering your backup folder" first_backup
   task "Removing old backups (keeps the first and the newest two)" prune_backups
   task "Remembering where this copy lives (for updates)" remember_repo
-  task "Version V$RICE_VERSION" remember_version
+  task "Version V$RICE_LABEL" remember_version
   { [ "$FAMILY" = arch ] || [ "$FAMILY" = fedora ] || [ "$FAMILY" = gentoo ]; } && task "Power modes (power-profiles-daemon)" ensure_power_modes
   task "Window manager: $(wm_name)" remember_wm
   task "Graphics card (NVIDIA cursor)" write_gpu
@@ -1428,16 +1438,16 @@ fi
 
 # the version you have, as the repo had it (its tag, or the commit before the pull): your edits are told apart from it
 if [ "$MODE" = update ] && [ -d "$ROOT/.git" ] && command -v git >/dev/null 2>&1; then
-  PREV_REV="$(git -C "$ROOT" rev-parse -q --verify "v${HAVE_VERSION:-0}^{commit}" 2>/dev/null || true)"
+  PREV_REV="$(git -C "$ROOT" rev-parse -q --verify "v${HAVE_VERSION:-0}^{commit}" 2>/dev/null || git -C "$ROOT" rev-parse -q --verify "v${HAVE_LABEL:-0}^{commit}" 2>/dev/null || true)"
   [ -n "$PREV_REV" ] || PREV_REV="${RICE_PREV_REV:-}"
 fi
 rm -f "$KEPTF"
 
 if [ "$MODE" = update ]; then
   if ver_newer "$RICE_VERSION" "${HAVE_VERSION:-2.01}"; then
-    ok "Update V$RICE_VERSION  (you have V${HAVE_VERSION:-2.01})"
+    ok "Update V$RICE_LABEL  (you have V${HAVE_LABEL:-2.01})"
   else
-    ok "You already have the newest version: V$RICE_VERSION"
+    ok "You already have the newest version: V$RICE_LABEL"
   fi
 fi
 
@@ -1450,8 +1460,8 @@ if [ "$MODE" = update ]; then
   MENU_CHOICE=99
 else
 if [ -n "$HAVE_VERSION" ]; then
-  if ver_newer "$RICE_VERSION" "$HAVE_VERSION"; then UPD_HINT="V$HAVE_VERSION  ->  V$RICE_VERSION, keeps your configs"
-  else UPD_HINT="you have V$HAVE_VERSION, gets the newest from GitHub"; fi
+  if ver_newer "$RICE_VERSION" "$HAVE_VERSION"; then UPD_HINT="V$HAVE_LABEL  ->  V$RICE_LABEL, keeps your configs"
+  else UPD_HINT="you have V$HAVE_LABEL, gets the newest from GitHub"; fi
 else UPD_HINT="get the newest version, keeps your configs"; fi
 if [ "$REINSTALL" = 1 ]; then MENU_CHOICE=0; info "Reinstall: every file is written again, your own edits too (they go to the backup)"
 else
@@ -1547,9 +1557,9 @@ n=$((n + 1)); if [ "$MODE" = update ]; then step "$n" "Finishing" "Refreshing an
 miss="$(missing_cmds)"
 took=$((SECONDS - T_START)); took_s="$((took % 60))s"; [ "$took" -ge 60 ] && took_s="$((took / 60)) min $took_s"
 if [ "$DRY_RUN" = 1 ]; then card "Dry run finished" "Nothing was changed."
-elif [ "$MODE" = update ] && ver_newer "$RICE_VERSION" "${HAVE_VERSION:-2.01}"; then card "Updated to V$RICE_VERSION" "was V${HAVE_VERSION:-2.01}  ·  $took_s"
-elif [ "$MODE" = update ]; then card "V$RICE_VERSION, refreshed" "this is the newest version  ·  $took_s"
-else card "V$RICE_VERSION is installed" "in $took_s"; fi
+elif [ "$MODE" = update ] && ver_newer "$RICE_VERSION" "${HAVE_VERSION:-2.01}"; then card "Updated to V$RICE_LABEL" "was V${HAVE_LABEL:-2.01}  ·  $took_s"
+elif [ "$MODE" = update ]; then card "V$RICE_LABEL, refreshed" "this is the newest version  ·  $took_s"
+else card "V$RICE_LABEL is installed" "in $took_s"; fi
 if [ -n "$miss" ]; then warn "Still missing: $miss"; else ok "All needed programs are installed"; fi
 # packages older versions brought: never taken away by itself, you may use them
 old_there=()

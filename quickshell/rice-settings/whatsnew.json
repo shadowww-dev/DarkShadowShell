@@ -1,60 +1,57 @@
 {
-  "version": "9.00",
+  "version": "9.1.2",
   "slides": [
     {
-      "kind": "Looks",
-      "art": "trans",
-      "title": "Wallpapers that arrive",
-      "body": "Seven animations of our own: an atom that opens at your pointer, drops that run into each other, water that rises, a curtain, a clock hand, blades and ink.",
+      "kind": "Performance",
+      "art": "scroll",
+      "title": "Smooth where it stuttered",
+      "body": "The launcher, notifications, the control center and the desktop menu had the whole screen to draw on every frame. Now only the card itself, and everything that decorates holds still for that half second.",
       "points": [
-        "Point at one to see it with your wallpapers",
-        "The old ones are still there"
+        "The bar draws only itself, also while music plays",
+        "Nothing is loaded in the middle of an animation"
+      ]
+    },
+    {
+      "kind": "New features",
+      "art": "bar",
+      "title": "The launcher pours out of the bar",
+      "body": "With the Flow bar it is one piece with it. A rail of kinds on the left, your apps beside it; while you type, the chosen one gets a card with everything you can do with it.",
+      "points": [
+        "Right arrow: more, like a private window",
+        "It knows the shell too: type lock or next wallpaper"
       ],
-      "page": 18
+      "try": "rice-launch"
     },
     {
       "kind": "New features",
       "art": "hud",
-      "title": "Your own performance overlay",
-      "body": "FPS, frame times, heat, power, memory, the network: pick the parts, put them in your order and drag the overlay where you want it. It stays above your game.",
+      "title": "A new game hub",
+      "body": "Super + G: frames with their last minute, CPU, GPU, memory and ping with a graph each, nine switches, and the volume of the game and of every other app apart.",
       "points": [
-        "Super + Shift + G turns it on and off",
-        "FPS come from MangoHud"
+        "Your games to start while nothing runs",
+        "Over a game it drops in from the top"
       ],
-      "page": 43
+      "try": "rice-gamebar open"
     },
     {
-      "kind": "New features",
-      "art": "keys",
-      "title": "Your keys on the screen",
-      "body": "osu!, 4K, 7K, WASD or your own keys. They light up, leave a trail for as long as you hold them and count what you press.",
+      "kind": "Looks",
+      "art": "glass",
+      "title": "Settings in color",
+      "body": "New from the side to the top: names beside the signs, a color for every group, surfaces in the color of your wallpaper instead of grey.",
       "points": [
-        "Mouse buttons too",
-        "Only the keys you picked are read"
+        "Less memory: a page goes when you leave it",
+        "The search is always in sight"
       ],
-      "page": 44
+      "page": 0
     },
     {
-      "kind": "New features",
-      "art": "emoji",
-      "title": "An emoji menu that finds things",
-      "body": "All of them in groups, with the ones you use first, skin tones and a search that knows English and Polish words.",
+      "kind": "Looks",
+      "art": "lock",
+      "title": "Back to your desktop",
+      "body": "After the right password your wallpaper opens like a flower, the bar comes down and the widgets flow in.",
       "points": [
-        "Super + . opens it",
-        "Enter types it where you are writing"
-      ],
-      "try": "rice-emoji"
-    },
-    {
-      "kind": "New features",
-      "art": "find",
-      "title": "What does this key do?",
-      "body": "Type super + w into the search of the keys and the answer comes up. It works on the Super + / sheet and here in Settings, with your own binds too.",
-      "points": [
-        "Change it right there",
-        "Files can set a picture or a video as your wallpaper"
-      ],
-      "page": 30
+        "Try it with Super + L"
+      ]
     }
   ]
 }
