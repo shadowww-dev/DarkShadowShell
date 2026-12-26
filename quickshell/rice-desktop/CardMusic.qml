@@ -119,7 +119,12 @@ Item {
             SmoothWheel { flick: plainF }
             Text { id: ptx; width: parent.width; wrapMode: Text.WordWrap; text: Lyrics.plain; color: mp.bp.fg; font.family: Fonts.main; font.pixelSize: 15; font.weight: Font.Medium; lineHeight: 1.35 } }
         Empty { visible: !lyr.synced && Lyrics.plain === ""; icon: "lyrics"; busy: Lyrics.loading
-            text: !Player.has ? Tr.t("Nothing playing") : (Lyrics.loading ? Tr.t("Looking for the lyrics...") : (Lyrics.lyOff ? Tr.t("Lyrics are off: Settings > Language & region") : Tr.t("No lyrics for this song"))) }
+            text: Lyrics.note
+            // the songs' names go to lrclib.net, so it asks once
+            Rectangle { visible: Lyrics.lyOff && Player.has && !Lyrics.loading; anchors.horizontalCenter: parent.horizontalCenter; width: onTx.implicitWidth + 44; height: 40; radius: Look.sq ? 0 : (onM.pressed ? 12 : 20); color: mp.bp.acc
+                Behavior on radius { NumberAnimation { duration: 160 } }
+                Text { id: onTx; anchors.centerIn: parent; text: Tr.t("Turn on lyrics"); color: mp.bp.ink; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.DemiBold }
+                MouseArea { id: onM; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Lyrics.turnOn() } } }
     }
     CardPage {
         id: mix

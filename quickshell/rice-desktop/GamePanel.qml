@@ -52,6 +52,8 @@ PanelWindow {
     property bool havePP: false
     property var fx: ({ gaming: false, opts: {} })
     property bool dnd: false
+    property var hud: ({})
+    Trigger { path: Quickshell.env("HOME") + "/.config/rice/hud.json"; every: 30000; onContent: function(t) { try { gp.hud = JSON.parse(t) } catch (e) { } } }
     property bool recording: false
     property real recStart: 0
     property bool micMuted: false
@@ -440,6 +442,27 @@ PanelWindow {
                         Text { text: parent.parent.on ? Tr.t("On: effects are off") : Tr.t("Turns off blur, animations and shadows"); color: parent.parent.on ? gp.inkContainer : gp.dim; font.family: Fonts.main; font.pixelSize: 11 } }
                     MouseArea { id: gm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: { const n = JSON.parse(JSON.stringify(gp.fx)); n.gaming = !parent.on; gp.fx = n; gp.bin(["rice-effects", "gaming", n.gaming ? "on" : "off"]); gp.later() } }
+                }
+
+                // ---- V9.00: the numbers and your keys over the game (Settings > Gaming)
+                Row {
+                    opacity: gp.stg(6); transform: Translate { x: (1 - gp.stg(6)) * -26 }
+                    spacing: 10
+                    Repeater {
+                        model: [{ g: "perf", n: "Overlay", i: "speed" }, { g: "keys", n: "Keys on screen", i: "keyboard" }]
+                        Rectangle {
+                            id: hb
+                            required property var modelData
+                            readonly property bool on: !!(gp.hud[modelData.g] && gp.hud[modelData.g].on)
+                            width: (body.width - 10) / 2; height: 46; radius: Look.sq ? 0 : (hp.pressed ? 14 : (on ? 16 : 23)); color: on ? gp.primary : (hp.containsMouse ? gp.cardHi : gp.card)
+                            Behavior on radius { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 160 } }
+                            Row { anchors.centerIn: parent; spacing: 8
+                                MIcon { anchors.verticalCenter: parent.verticalCenter; size: 18; name: hb.modelData.i; glyph: "\uf11c"; color: hb.on ? gp.inkPrimary : gp.fg }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: Tr.t(hb.modelData.n); color: hb.on ? gp.inkPrimary : gp.fg; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.Medium } }
+                            MouseArea { id: hp; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: gp.bin(["rice-hud", "toggle", hb.modelData.g, hb.on ? "off" : "on"]) }
+                        }
+                    }
                 }
 
                 // ---- volume and brightness

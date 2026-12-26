@@ -20,16 +20,22 @@ Item {
     property string last: ""
     property bool primed: false
     width: 0; height: 0; visible: false
+    // V9.00: seventeen small files were read again every few seconds, all day, for the rare system where watching files
+    // does not work. As soon as one change came in by itself, the files that are there are only looked at now and then
+    property bool told: false
+    property bool there: false
 
     FileView {
         id: fv
         path: tr.path
         watchChanges: true
         printErrors: false
-        onFileChanged: reload()
+        onFileChanged: { tr.told = true; reload() }
         onLoaded: {
+            tr.there = true
             const t = text()
-            if (t !== tr.prevText) { tr.prevText = t; tr.content(t) }
+            if (t !== tr.prevText) { if (tr.told && tr.primed) Look.watched = true; tr.prevText = t; tr.content(t) }
+            tr.told = false
             const o = t.trim()
             if (tr.primed && o !== "" && o !== tr.last) tr.fired(o)
             else if (!tr.primed && tr.fresh && o !== "") {
@@ -39,7 +45,7 @@ Item {
             if (o !== "") tr.last = o
             tr.primed = true
         }
-        onLoadFailed: { if (tr.prevText !== "") { tr.prevText = ""; tr.content("") } tr.primed = true }
+        onLoadFailed: { tr.there = false; if (tr.prevText !== "") { tr.prevText = ""; tr.content("") } tr.primed = true }
     }
-    Timer { interval: tr.every; running: tr.path !== ""; repeat: true; onTriggered: fv.reload() }
+    Timer { interval: Look.watched && tr.there ? Math.max(20000, tr.every) : tr.every; running: tr.path !== ""; repeat: true; onTriggered: fv.reload() }
 }

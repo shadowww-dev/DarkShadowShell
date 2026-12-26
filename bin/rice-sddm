@@ -45,7 +45,8 @@ theme_now() {
 }
 sudo_run() {
   # from Settings (no terminal): pkexec shows a password window; in a terminal: sudo
-  if [ -t 0 ] && command -v sudo >/dev/null 2>&1; then sudo "$@"
+  # (SUDO_ASKPASS: the installer has your password already)
+  if { [ -t 0 ] || [ -n "${SUDO_ASKPASS:-}" ]; } && command -v sudo >/dev/null 2>&1; then sudo "$@"
   elif command -v pkexec >/dev/null 2>&1; then pkexec "$@"
   else sudo "$@"; fi
 }

@@ -217,33 +217,38 @@ Item {
         Btn { visible: (page.w.walls || []).length > page.cap; anchors.horizontalCenter: parent.horizontalCenter
             text: I18n.t("Show more"); sym: "expand_more"; onClicked: page.cap += 60 }
         // ---------- animation: how a new wallpaper comes in ----------
-        SectionTitle { text: I18n.t("Animation"); sub: I18n.t("How a new wallpaper comes in. Ripple and Portal start where your pointer is (Hyprland; niri: the middle).") }
-        Flow {
+        SectionTitle { text: I18n.t("Animation"); sub: I18n.t("How a new wallpaper comes in. Point at one to see it; many start where your pointer is (Hyprland; niri: the middle).") }
+        Grid {
+            id: tg
             width: parent.width
+            columns: Math.max(2, Math.floor(width / 172))
             spacing: 8
+            readonly property var pics: {
+                const l = (page.w.walls || []).filter(function(x) { return x.thumb }), n = l.length
+                if (n < 2) return []
+                return [l[Math.floor(n * 0.3)], l[Math.floor(n * 0.3) + Math.max(1, Math.floor(n * 0.12))]].map(function(x) {
+                    return "file://" + x.thumb.split("/").map(encodeURIComponent).join("/") })
+            }
             Repeater {
                 model: [
-                    { k: "ripple", n: "Ripple", s: "radio_button_checked" }, { k: "wave", n: "Wave", s: "waves" },
-                    { k: "wipe", n: "Wipe", s: "swipe_right" }, { k: "portal", n: "Portal", s: "trip_origin" },
-                    { k: "fade", n: "Fade", s: "gradient" }, { k: "slide", n: "Slide", s: "view_carousel" },
-                    { k: "pixel", n: "Dissolve", s: "grain" }, { k: "random", n: "Surprise me", s: "shuffle" },
-                    { k: "none", n: "None", s: "block" }
+                    { k: "atom", n: "Atom", f: 5 }, { k: "drops", n: "Drops", f: 3 }, { k: "water", n: "Water", f: 4 },
+                    { k: "curtain", n: "Curtain", f: 1 }, { k: "clock", n: "Clock hand", f: 2 }, { k: "blades", n: "Blades", f: 0 },
+                    { k: "ink", n: "Ink", f: 6 },
+                    { k: "ripple", n: "Ripple", f: 10 }, { k: "wave", n: "Wave", f: 11 }, { k: "wipe", n: "Wipe", f: 12 },
+                    { k: "portal", n: "Portal", f: 13 }, { k: "fade", n: "Fade", f: 14 }, { k: "slide", n: "Slide", f: 15 },
+                    { k: "pixel", n: "Dissolve", f: 16 }, { k: "random", n: "Surprise me", f: -1, s: "shuffle" },
+                    { k: "none", n: "None", f: -1, s: "block" }
                 ]
-                delegate: Rectangle {
-                    id: tc
-                    readonly property bool on: ((page.st.transition || {}).style || "ripple") === modelData.k
-                    width: tcr.implicitWidth + 28; height: 40; radius: M3.sq ? 0 : (on ? 12 * M3.shapeK : 20 * M3.shapeK)
-                    color: on ? M3.secondaryContainer : (tcm.containsMouse ? M3.surfaceHigh : "transparent")
-                    border.width: on ? 0 : 1; border.color: M3.outlineVariant
-                    Behavior on radius { NumberAnimation { duration: 200 } }
-                    Row { id: tcr; anchors.centerIn: parent; spacing: 7
-                        Icon { anchors.verticalCenter: parent.verticalCenter; name: modelData.s; glyph: ""; size: 17; color: tc.on ? M3.inkSecondaryC : M3.inkDim }
-                        T { anchors.verticalCenter: parent.verticalCenter; text: I18n.t(modelData.n); font.pixelSize: 13; color: tc.on ? M3.inkSecondaryC : M3.ink } }
-                    MouseArea { id: tcm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            const n = Object.assign({}, page.st); n.transition = Object.assign({}, page.st.transition || {}, { style: modelData.k }); page.st = n
-                            page.walls(["transition", modelData.k], I18n.t("Animation: ") + I18n.t(modelData.n))
-                        } }
+                delegate: TransTile {
+                    required property var modelData
+                    width: (tg.width - (tg.columns - 1) * tg.spacing) / tg.columns
+                    name: I18n.t(modelData.n); sym: modelData.s || ""; fx: modelData.f
+                    from: tg.pics[0] || ""; to: tg.pics[1] || ""
+                    on: ((page.st.transition || {}).style || "ripple") === modelData.k
+                    onPicked: {
+                        const n = Object.assign({}, page.st); n.transition = Object.assign({}, page.st.transition || {}, { style: modelData.k }); page.st = n
+                        page.walls(["transition", modelData.k], I18n.t("Animation: ") + I18n.t(modelData.n))
+                    }
                 }
             }
         }

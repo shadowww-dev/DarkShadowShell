@@ -1,85 +1,60 @@
 {
-  "version": "8.60",
+  "version": "9.00",
   "slides": [
     {
-      "kind": "Performance",
-      "art": "scroll",
-      "title": "Faster and calmer",
-      "body": "The mouse wheel glides everywhere now, softly in and softly out. Widgets rest while windows cover them, and what you do not use does not run.",
-      "points": [
-        "Smooth scrolling with a real wheel",
-        "Settings and the bar rest when nothing happens",
-        "Panels are made when you open them"
-      ]
-    },
-    {
       "kind": "Looks",
-      "art": "bar",
-      "title": "Everything pours out of the bar",
-      "body": "Click the sound, the Wi-Fi, Bluetooth, the battery or the date: a card grows out of the bar and is one piece with it. Tabs at the top hold the rest.",
+      "art": "trans",
+      "title": "Wallpapers that arrive",
+      "body": "Seven animations of our own: an atom that opens at your pointer, drops that run into each other, water that rises, a curtain, a clock hand, blades and ink.",
       "points": [
-        "Click the next one: the card glides there",
-        "Music with lyrics, sound for each app",
-        "The new Flow style, and six more"
+        "Point at one to see it with your wallpapers",
+        "The old ones are still there"
       ],
-      "try": "rice-volume menu"
-    },
-    {
-      "kind": "Looks",
-      "art": "ws",
-      "title": "Workspaces with character",
-      "body": "Numbers roll like a wheel, letters turn over like the board of a train station, and Pac-Man has ghosts to chase.",
-      "points": [
-        "Pick yours in Settings > Bar",
-        "Nothing moves while you stay"
-      ],
-      "page": 2
-    },
-    {
-      "kind": "Looks",
-      "art": "glass",
-      "title": "Glass, the way you like it",
-      "body": "One slider for how see-through everything is, one for how strong the blur is, and five looks with one press.",
-      "points": [
-        "The bar, menus, the dock and Settings",
-        "On the lock screen too"
-      ],
-      "page": 13
+      "page": 18
     },
     {
       "kind": "New features",
-      "art": "lock",
-      "title": "A lock screen with depth",
-      "body": "Your wallpaper with a big drawn clock behind the person in it. The music and your notifications at the side; type, and the picture goes soft.",
+      "art": "hud",
+      "title": "Your own performance overlay",
+      "body": "FPS, frame times, heat, power, memory, the network: pick the parts, put them in your order and drag the overlay where you want it. It stays above your game.",
       "points": [
-        "The clock finds its own place",
-        "Drag and stretch it in Edit mode"
+        "Super + Shift + G turns it on and off",
+        "FPS come from MangoHud"
       ],
-      "page": 11
-    },
-    {
-      "kind": "Looks",
-      "art": "login",
-      "need": "sddm",
-      "title": "A login screen to match",
-      "body": "The screen before your desktop is your lock screen now: the same wallpaper, the same clock behind the person in it, your picture, and shapes for what you type.",
-      "points": [
-        "Pick your desktop and your user",
-        "It follows your wallpaper by itself",
-        "Try it asks for your password once"
-      ],
-      "try": "rice-sddm fresh"
+      "page": 43
     },
     {
       "kind": "New features",
-      "art": "widgets",
-      "title": "Widgets for every day",
-      "body": "The week with holidays, a countdown, your photos in a soft shape, a world clock, the internet speed and the words of your song in big letters.",
+      "art": "keys",
+      "title": "Your keys on the screen",
+      "body": "osu!, 4K, 7K, WASD or your own keys. They light up, leave a trail for as long as you hold them and count what you press.",
       "points": [
-        "Super + Alt + W opens Edit mode",
-        "Drag, stretch, undo"
+        "Mouse buttons too",
+        "Only the keys you picked are read"
       ],
-      "try": "desktop-set edit on"
+      "page": 44
+    },
+    {
+      "kind": "New features",
+      "art": "emoji",
+      "title": "An emoji menu that finds things",
+      "body": "All of them in groups, with the ones you use first, skin tones and a search that knows English and Polish words.",
+      "points": [
+        "Super + . opens it",
+        "Enter types it where you are writing"
+      ],
+      "try": "rice-emoji"
+    },
+    {
+      "kind": "New features",
+      "art": "find",
+      "title": "What does this key do?",
+      "body": "Type super + w into the search of the keys and the answer comes up. It works on the Super + / sheet and here in Settings, with your own binds too.",
+      "points": [
+        "Change it right there",
+        "Files can set a picture or a video as your wallpaper"
+      ],
+      "page": 30
     }
   ]
 }

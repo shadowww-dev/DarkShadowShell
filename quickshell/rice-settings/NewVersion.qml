@@ -116,7 +116,7 @@ Item {
                 layer.enabled: !M3.sq
                 layer.effect: MultiEffect { maskEnabled: true; maskSource: picM; maskThresholdMin: 0.5; maskSpreadAtMin: 1; autoPaddingEnabled: false }
                 opacity: nv.part(nv.w, 0, 0.4); transform: Translate { x: (1 - nv.part(nv.w, 0, 0.7)) * 70 * nv.dir }
-                Loader { anchors.centerIn: parent; active: nv.at > 0 && nv.visible; sourceComponent: ({ scroll: aScroll, bar: aBar, ws: aWs, glass: aGlass, lock: aLock, widgets: aWidgets, login: aLogin })[pg.s.art] || null }
+                Loader { anchors.centerIn: parent; active: nv.at > 0 && nv.visible; sourceComponent: ({ scroll: aScroll, bar: aBar, ws: aWs, glass: aGlass, lock: aLock, widgets: aWidgets, login: aLogin, trans: aTrans, hud: aHud, keys: aKeys, emoji: aEmoji, find: aFind })[pg.s.art] || null }
             }
             Rectangle { id: picM; width: pic.width; height: pic.height; radius: pic.radius; visible: false; layer.enabled: true }
             Column {
@@ -212,6 +212,71 @@ Item {
             Row { anchors.verticalCenter: parent.verticalCenter; anchors.horizontalCenter: parent.horizontalCenter; anchors.horizontalCenterOffset: -20; spacing: 7
                 Repeater { model: ["cookie6", "clover", "verysunny", "pentagon", "heart"]; Blob { required property string modelData; required property int index; width: 17; height: 17; kind: modelData; color: index % 3 === 1 ? M3.ink : M3.primary; scale: ag2.st > 1 ? 1 : 0; Behavior on scale { SequentialAnimation { PauseAnimation { duration: index * 110 } NumberAnimation { duration: 380; easing.type: Easing.OutBack } } } } } }
             Rectangle { anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; width: 38; height: 38; radius: M3.sq ? 0 : (ag2.st > 1 ? 19 : 13); color: ag2.st > 1 ? M3.primary : M3.surfaceHigh; Behavior on color { ColorAnimation { duration: 240 } } Icon { anchors.centerIn: parent; name: "arrow_forward"; glyph: "\uf061"; size: 18; color: ag2.st > 1 ? M3.inkPrimary : M3.ink } } } } }
+    // our own wallpaper animations, one after another
+    Component { id: aTrans; Item { id: tw; width: pic.width; height: pic.height
+        readonly property var ways: [[5, "Atom"], [3, "Drops"], [4, "Water"], [1, "Curtain"], [2, "Clock hand"], [0, "Blades"], [6, "Ink"]]
+        property int n: 0
+        property real t: 0
+        component Hills: Item { id: hi; property color sky: "#000"; property color sun: "#fff"; property color hill: "#888"; property real sx: 0.7; width: tw.width; height: tw.height; clip: true
+            Rectangle { anchors.fill: parent; color: hi.sky }
+            Rectangle { width: hi.width * 0.26; height: width; radius: width / 2; x: hi.width * hi.sx; y: hi.height * 0.2; color: hi.sun }
+            Blob { width: hi.width * 1.2; height: width; x: -hi.width * 0.4; y: hi.height * 0.56; kind: "circle"; color: Qt.darker(hi.hill, 1.25) }
+            Blob { width: hi.width * 1.3; height: width; x: hi.width * 0.22; y: hi.height * 0.68; kind: "circle"; color: hi.hill } }
+        Hills { id: h0; visible: false; sky: M3.primaryContainer; sun: M3.primary; hill: M3.secondaryContainer }
+        Hills { id: h1; visible: false; sky: M3.tertiary; sun: M3.surfaceLowest; hill: M3.primary; sx: 0.16 }
+        ShaderEffectSource { id: s0; sourceItem: h0; visible: false; width: 1; height: 1 }
+        ShaderEffectSource { id: s1; sourceItem: h1; visible: false; width: 1; height: 1 }
+        ShaderEffectSource { anchors.fill: parent; sourceItem: tw.n % 2 ? h1 : h0 }
+        ShaderEffect { anchors.fill: parent; fragmentShader: Qt.resolvedUrl("wallfx.frag.qsb")
+            property var source: tw.n % 2 ? s0 : s1
+            property real t: tw.t; property real style: tw.ways[tw.n % 7][0]; property real asp: width / Math.max(1, height); property real seed: 0.37 + tw.n
+            property point at: Qt.point(0.5, 0.45); property color glow: M3.primary; property real rnd: 0; property point sc: Qt.point(1, 1) }
+        SequentialAnimation { running: nv.open; loops: Animation.Infinite
+            NumberAnimation { target: tw; property: "t"; from: 0; to: 1; duration: 1700 }
+            PauseAnimation { duration: 700 }
+            ScriptAction { script: { tw.n++; tw.t = 0 } } }
+        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 26; width: an.width + 32; height: 36; radius: M3.sq ? 0 : 18; color: M3.surface
+            T { id: an; anchors.centerIn: parent; text: I18n.t(tw.ways[tw.n % 7][1]); font.pixelSize: 14; font.weight: Font.DemiBold } } } }
+    // the performance overlay, with numbers that live
+    Component { id: aHud; Item { id: ah; width: pic.width; height: pic.height
+        readonly property int f: 141 + (nv.tick * 7) % 11
+        Blob { anchors.centerIn: parent; width: parent.width * 0.92; height: width; kind: "cookie6"; color: M3.alpha(M3.primary, 0.2) }
+        HudPerf { anchors.centerIn: parent; size: 1.25; back: 0.86; accent: M3.primary; font: Fonts.main; numFont: Fonts.numbers; sharp: M3.sq
+            items: ["fps", "graph", "gpu", "gtemp", "cpu", "ctemp", "vram", "ram"]
+            d: ({ fps: ah.f, gpu: 92 + nv.tick % 5, gtemp: 64 + nv.tick % 3, cpu: 31 + (nv.tick * 5) % 9, ctemp: 58 + nv.tick % 4, vram: 5.8, vramt: 8, ram: 11.2, ramt: 32 })
+            frames: { const o = []; for (let i = 0; i < 60; i++) o.push(6.9 + 1.1 * Math.sin((i + nv.tick * 6) * 0.7) + ((i + nv.tick * 6) % 23 === 0 ? 5 : 0)); return o } } } }
+    // the keys, pressed in a little rhythm
+    Component { id: aKeys; Item { id: ak; width: pic.width; height: pic.height
+        Blob { anchors.centerIn: parent; width: parent.width * 0.92; height: width; kind: "clover"; color: M3.alpha(M3.primary, 0.2) }
+        HudKeys { id: akk; anchors.centerIn: parent; size: 1.15; back: 0.86; accent: M3.primary; inkOn: M3.inkPrimary; font: Fonts.main; numFont: Fonts.numbers; sharp: M3.sq; stats: ["kps", "total"]
+            keys: [{ c: 32, l: "D", x: 0, y: 0, w: 1 }, { c: 33, l: "F", x: 1, y: 0, w: 1 }, { c: 36, l: "J", x: 2, y: 0, w: 1 }, { c: 37, l: "K", x: 3, y: 0, w: 1 }] }
+        property int n: 0
+        Timer { interval: 170; repeat: true; running: nv.open; onTriggered: { const s = [32, 36, 33, 37, 33, 36, 32, 37, 36, 33]; akk.feed(s[ak.n % 10], false); ak.n++; akk.feed(s[ak.n % 10], true) } } } }
+    // emoji that pop up, another crowd each time
+    Component { id: aEmoji; Item { id: ae; width: pic.width; height: pic.height
+        readonly property var all: ["😀", "🎉", "🦊", "🍕", "🚀", "🌊", "🎮", "🐧", "🌙", "🍓", "🎧", "🪴", "⚡", "🐸", "🍩", "🧩", "🏔️", "💜", "🦉", "🥐", "🎨", "🛸", "🌻", "🐙", "☕", "🔥", "🍉"]
+        Grid { anchors.centerIn: parent; columns: 3; spacing: 16
+            Repeater { model: 9; delegate: Rectangle { id: ec; required property int index; readonly property string e: ae.all[(Math.floor(nv.tick / 2) * 9 + index) % 27]; property string now: ""
+                width: ae.width * 0.23; height: width; radius: M3.sq ? 0 : width * 0.32; color: M3.alpha(M3.surface, 0.62)
+                onEChanged: ep.restart(); Component.onCompleted: ep.restart()
+                T { id: et; anchors.centerIn: parent; text: ec.now; font.pixelSize: Math.round(ec.width * 0.5); font.family: "Noto Color Emoji" }
+                SequentialAnimation { id: ep; PauseAnimation { duration: ec.index * 45 } NumberAnimation { target: et; property: "scale"; to: 0; duration: 140; easing.type: Easing.InCubic } ScriptAction { script: ec.now = ec.e } NumberAnimation { target: et; property: "scale"; to: 1; duration: 420; easing.type: Easing.OutBack; easing.overshoot: 2 } } } } } } }
+    // you type keys, and what they do comes up
+    Component { id: aFind; Item { id: af; width: pic.width; height: pic.height
+        readonly property var qs: [["super + w", "Wallpapers", "wallpaper"], ["super + .", "Emoji", "mood"], ["super + e", "Files", "folder"]]
+        readonly property var q: qs[Math.floor(nv.tick / 3) % 3]
+        readonly property bool found: nv.tick % 3 > 0
+        Column { anchors.centerIn: parent; width: parent.width * 0.76; spacing: 16
+            Rectangle { width: parent.width; height: 58; radius: M3.sq ? 0 : 29; color: M3.surface
+                Icon { x: 20; anchors.verticalCenter: parent.verticalCenter; name: "search"; glyph: ""; size: 22; color: M3.inkDim }
+                T { id: ft; x: 54; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 18; property int c: 0; text: af.q[0].slice(0, c)
+                    NumberAnimation on c { id: fc; from: 0; to: 9; duration: 900; running: nv.open }
+                    Connections { target: af; function onQChanged() { fc.restart() } } } }
+            Rectangle { width: parent.width; height: 112; radius: M3.sq ? 0 : 30; color: M3.primary; opacity: af.found ? 1 : 0; scale: af.found ? 1 : 0.86
+                Behavior on opacity { NumberAnimation { duration: 220 } } Behavior on scale { NumberAnimation { duration: 460; easing.type: Easing.OutBack } }
+                Row { anchors.centerIn: parent; spacing: 16
+                    Icon { anchors.verticalCenter: parent.verticalCenter; name: af.q[2]; glyph: ""; size: 38; color: M3.inkPrimary }
+                    T { anchors.verticalCenter: parent.verticalCenter; text: I18n.t(af.q[1]); font.pixelSize: 26; font.weight: Font.DemiBold; color: M3.inkPrimary } } } } } }
     // a few widgets that breathe
     Component { id: aWidgets; Item { id: aw; width: pic.width; height: pic.height
         component Bob: Item { id: bo; property real ph: 0; property real v: 0; transform: Translate { y: 7 * Math.sin(bo.v * Math.PI * 2 + bo.ph) } NumberAnimation on v { from: 0; to: 1; duration: 5200; loops: Animation.Infinite; running: nv.open } }

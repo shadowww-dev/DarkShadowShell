@@ -155,7 +155,7 @@ Item {
         })
     }
     function wallpaper(p) {
-        Sys.sh('exec bash "$HOME/.config/quickshell/hyprquickpaper/commands.sh" "$1"', [p])
+        Sys.sh('exec "$HOME/.local/bin/rice-walls" set "$1"', [p])
         Ui.snack("Wallpaper set: the colors follow it")
     }
     function copyImage(p) { Sys.sh('wl-copy < "$1"', [p]); Ui.snack("Picture copied") }
@@ -176,7 +176,7 @@ Item {
             { icon: f ? "heart_minus" : "favorite", text: f ? "Not a favorite" : "Favorite", act: function() { photos.fav(ps, !f) } },
             { icon: "check_circle", text: many ? "Unselect" : "Select", act: function() { photos.toggle(x.path) } },
             { sep: true },
-            !x.video && !many ? { icon: "wallpaper", text: "Set as wallpaper", act: function() { photos.wallpaper(x.path) } } : null,
+            !x.video && !many ? { icon: "wallpaper", text: "Use as wallpaper", act: function() { photos.wallpaper(x.path) } } : null,
             !x.video && !many ? { icon: "content_copy", text: "Copy the picture", act: function() { photos.copyImage(x.path) } } : null,
             !x.video && !many ? { icon: "edit", text: "Edit", act: function() { photos.edit(x.path) } } : null,
             { icon: "folder_open", text: "Show in Files", act: function() { photos.showInFiles(x.path) } },

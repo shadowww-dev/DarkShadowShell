@@ -1,0 +1,497 @@
+#!/usr/bin/env python3
+"""rice-hud: the performance overlay and the keys on your screen (Settings > Gaming).
+
+  rice-hud state                    JSON: the settings, and what this computer can tell
+  rice-hud toggle [perf|keys] [on|off]    no name: both together (SUPER + SHIFT + G)
+  rice-hud set KEY JSON             one setting, e.g. set perf.size 1.2
+  rice-hud preset osu|4k|7k|wasd    the keys to show
+  rice-hud move | done              drag them on the screen
+  rice-hud allow                    adds you to the input group (asks for your password): the keys need it
+  rice-hud perf ITEMS               (the shell runs it) the numbers, a line of JSON twice a second
+  rice-hud keys CODE ...            (the shell runs it) "CODE 1" / "CODE 0" when one of THESE keys goes down or up
+
+The key reader looks only for the keys you put on the screen. Every other key is dropped at once: it is not kept,
+not written anywhere and not passed on."""
+import fcntl
+import glob
+import grp
+import json
+import os
+import pwd
+import re
+import select
+import shutil
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+HOME = os.path.expanduser("~")
+CONF = HOME + "/.config/rice/hud.json"
+CACHE = HOME + "/.cache/rice"
+MANGO = CACHE + "/mangohud"
+ME = os.path.abspath(__file__)
+
+ITEMS = ("fps", "ft", "graph", "cpu", "ctemp", "cclock", "cpower", "gpu", "gtemp", "gclock", "gpower", "gfan", "vram",
+         "ram", "swap", "net", "disk", "bat", "time")
+WHEN = ("always", "full", "gaming")
+
+
+def k(code, label, x, y, w=1):
+    return {"c": code, "l": label, "x": x, "y": y, "w": w}
+
+
+# evdev codes; x, y and w in key widths
+PRESETS = {
+    "osu": [k(44, "Z", 0, 0), k(45, "X", 1, 0), k(272, "LMB", 2.25, 0), k(273, "RMB", 3.25, 0)],
+    "4k": [k(32, "D", 0, 0), k(33, "F", 1, 0), k(36, "J", 2, 0), k(37, "K", 3, 0)],
+    "7k": [k(31, "S", 0, 0), k(32, "D", 1, 0), k(33, "F", 2, 0), k(57, "Space", 3, 0, 1.6), k(36, "J", 4.6, 0),
+           k(37, "K", 5.6, 0), k(38, "L", 6.6, 0)],
+    "wasd": [k(17, "W", 1.5, 0), k(30, "A", 0.5, 1), k(31, "S", 1.5, 1), k(32, "D", 2.5, 1), k(42, "Shift", 0, 2, 1.5),
+             k(57, "Space", 1.5, 2, 2.5), k(272, "LMB", 4.25, 1), k(273, "RMB", 5.25, 1)],
+}
+DEFAULTS = {
+    "perf": {"on": False, "items": ["fps", "ft", "graph", "cpu", "ctemp", "gpu", "gtemp"], "row": False, "size": 1.0,
+             "back": 0.62, "x": 0.012, "y": 0.05},
+    "keys": {"on": False, "set": "wasd", "keys": PRESETS["wasd"], "count": True, "stats": ["kps", "max", "total"],
+             "trail": True, "size": 1.0, "back": 0.62, "x": 0.03, "y": 0.93},
+    "when": "always",
+}
+
+
+def load():
+    c = json.loads(json.dumps(DEFAULTS))
+    try:
+        j = json.load(open(CONF))
+        for g in ("perf", "keys"):
+            if isinstance(j.get(g), dict):
+                c[g].update({a: b for a, b in j[g].items() if a in c[g]})
+        if j.get("when") in WHEN:
+            c["when"] = j["when"]
+    except (OSError, ValueError):
+        pass
+    c["perf"]["items"] = [i for i in c["perf"]["items"] if i in ITEMS]
+    return c
+
+
+def save(c):
+    os.makedirs(os.path.dirname(CONF), exist_ok=True)
+    t = CONF + ".new"
+    with open(t, "w") as f:
+        json.dump(c, f)
+    os.replace(t, CONF)
+
+
+def user():
+    return pwd.getpwuid(os.getuid()).pw_name
+
+
+def in_group(now):
+    try:
+        g = grp.getgrnam("input")
+    except KeyError:
+        return False
+    return (g.gr_gid in os.getgroups() or os.getegid() == g.gr_gid) if now else user() in g.gr_mem
+
+
+def boards():
+    """the input devices with keys or buttons on them"""
+    l = []
+    for d in glob.glob("/sys/class/input/event*"):
+        try:
+            if open(d + "/device/capabilities/key").read().strip().strip("0 ") != "":
+                l.append("/dev/input/" + os.path.basename(d))
+        except OSError:
+            pass
+    return l
+
+
+def can_read():
+    b = boards()
+    return any(os.access(p, os.R_OK) for p in b)
+
+
+# ---------------- the keys ----------------
+def keys(codes):
+    want = set(int(c) for c in codes if c.isdigit())
+    if not can_read() and in_group(False) and not in_group(True) and shutil.which("sg") and not os.environ.get("RICE_HUD_SG"):
+        # you are in the group, but logged in before that: this one program gets it already
+        os.environ["RICE_HUD_SG"] = "1"
+        os.execvp("sg", ["sg", "input", "-c", "exec '%s' keys %s" % (ME, " ".join(str(c) for c in sorted(want)))])
+    size = struct.calcsize("llHHi")
+    fds, bad, said, look = {}, set(), None, 0.0
+    parent = os.getppid()
+    while True:
+        now = time.monotonic()
+        if now >= look:                         # a keyboard you plug in later counts too
+            look = now + 3
+            if os.getppid() != parent:
+                return
+            for p in boards():
+                if p in fds.values():
+                    continue
+                try:
+                    fds[os.open(p, os.O_RDONLY | os.O_NONBLOCK)] = p
+                except OSError:
+                    bad.add(p)
+            st = "ready" if fds else "locked"
+            if st != said:
+                said = st
+                print(st, flush=True)
+        try:
+            r, _, _ = select.select(list(fds), [], [], 1.0)
+        except (OSError, ValueError):
+            r = list(fds)
+        for fd in r:
+            try:
+                data = os.read(fd, size * 64)
+            except BlockingIOError:
+                continue
+            except OSError:                     # unplugged
+                os.close(fd)
+                del fds[fd]
+                continue
+            for i in range(0, len(data) - size + 1, size):
+                _, _, typ, code, val = struct.unpack_from("llHHi", data, i)
+                if typ == 1 and val != 2 and code in want:
+                    print("%d %d" % (code, val), flush=True)
+
+
+# ---------------- the numbers ----------------
+def read(p):
+    try:
+        return open(p).read().strip()
+    except OSError:
+        return ""
+
+
+def num(p, div=1.0):
+    v = read(p)
+    return int(v) / div if re.fullmatch(r"-?\d+", v) else None
+
+
+def hw(names, files, div=1000.0):
+    for d in glob.glob("/sys/class/hwmon/hwmon*"):
+        if read(d + "/name") in names:
+            for f in files:
+                v = num(d + "/" + f, div)
+                if v:
+                    return v
+    return None
+
+
+class Nvidia(threading.Thread):
+    Q = "utilization.gpu,temperature.gpu,clocks.gr,power.draw,fan.speed,memory.used,memory.total"
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.v = {}
+
+    def run(self):
+        try:
+            p = subprocess.Popen(["nvidia-smi", "--query-gpu=" + self.Q, "--format=csv,noheader,nounits", "-l", "1"],
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        except OSError:
+            return
+        self.p = p
+        for ln in p.stdout:
+            f = [x.strip() for x in ln.split(",")]
+
+            def n(i, d=1.0):
+                try:
+                    return float(f[i]) / d
+                except (ValueError, IndexError):
+                    return None
+            self.v = {"gpu": n(0), "gtemp": n(1), "gclock": n(2), "gpower": n(3), "gfan": n(4), "vram": n(5, 1024), "vramt": n(6, 1024), "fanpc": True}
+
+
+def card():
+    """the graphics card that plays the games: the one with the most memory of its own"""
+    best, size = "", -1
+    for d in glob.glob("/sys/class/drm/card[0-9]*/device"):
+        if not os.path.exists(d + "/vendor") or re.search(r"card\d+-", d):
+            continue
+        m = num(d + "/mem_info_vram_total") or 0
+        if m > size:
+            best, size = d, m
+    return best
+
+
+def gpu_sysfs(d):
+    if not d:
+        return {}
+    v = {"gpu": num(d + "/gpu_busy_percent"), "vram": num(d + "/mem_info_vram_used", 2 ** 30), "vramt": num(d + "/mem_info_vram_total", 2 ** 30)}
+    for h in glob.glob(d + "/hwmon/hwmon*"):
+        v["gtemp"] = num(h + "/temp1_input", 1000)
+        p = num(h + "/power1_average", 1e6)
+        v["gpower"] = p if p is not None else num(h + "/power1_input", 1e6)
+        v["gclock"] = num(h + "/freq1_input", 1e6)
+        v["gfan"] = num(h + "/fan1_input")
+    if v.get("gclock") is None:
+        for f in ("/drm/card*/gt/gt0/rps_act_freq_mhz", "/drm/card*/gt_act_freq_mhz"):
+            for p in glob.glob(d + f):
+                v["gclock"] = v.get("gclock") or num(p)
+    return v
+
+
+def cpu_times():
+    v = [int(x) for x in open("/proc/stat").readline().split()[1:]]
+    return v[3] + v[4], sum(v)
+
+
+def net():
+    rx = tx = 0
+    for ln in read("/proc/net/dev").split("\n")[2:]:
+        name, _, rest = ln.partition(":")
+        f = rest.split()
+        if name.strip() != "lo" and len(f) > 8 and os.path.exists("/sys/class/net/%s/device" % name.strip()):
+            rx += int(f[0])
+            tx += int(f[8])
+    return rx, tx
+
+
+def disk():
+    r = w = 0
+    for ln in read("/proc/diskstats").split("\n"):
+        f = ln.split()
+        if len(f) > 9 and re.fullmatch(r"(nvme\d+n\d+|[sv]d[a-z]+|mmcblk\d+)", f[2]):
+            r += int(f[5]) * 512
+            w += int(f[9]) * 512
+    return r, w
+
+
+def mem():
+    m = {}
+    for ln in read("/proc/meminfo").split("\n"):
+        a, _, b = ln.partition(":")
+        if b:
+            m[a] = int(b.split()[0]) / 1048576
+    return m
+
+
+class Mango:
+    """the frames of the game: MangoHud writes them to a file ten times a second (rice-fps); here only the new lines"""
+
+    def __init__(self):
+        self.f, self.path, self.col, self.seen = None, "", (0, 1), 0
+
+    def new(self):
+        best, at = "", 0
+        try:
+            for e in os.scandir(MANGO):
+                if e.name.endswith(".csv") and "summary" not in e.name:
+                    m = e.stat().st_mtime
+                    if m > at:
+                        best, at = e.path, m
+        except OSError:
+            return []
+        if not best or time.time() - at > 4:
+            self.path = ""
+            return None
+        if best != self.path:
+            if self.f:
+                self.f.close()
+            self.path, self.f = best, open(best, errors="replace")
+            size = os.path.getsize(best)
+            head = self.f.read(4096).split("\n")
+            for h in head:
+                c = h.split(",")
+                if "fps" in c and "frametime" in c:
+                    self.col = (c.index("fps"), c.index("frametime"))
+            if size > 4096:
+                self.f.seek(size - 2048)
+                self.f.readline()
+            else:
+                self.f.seek(0)
+            self.rest = ""
+        data = self.rest + self.f.read()
+        *lines, self.rest = data.split("\n")
+        o = []
+        for ln in lines:
+            c = ln.split(",")
+            try:
+                fps, ft = float(c[self.col[0]]), float(c[self.col[1]])
+            except (ValueError, IndexError):
+                continue
+            if fps > 0:
+                real = 1000.0 / fps                      # some versions write microseconds
+                o.append((fps, ft if 0.1 < ft / real < 10 else real))
+        return o
+
+
+def perf(items):
+    want = set(items)
+    gpu_on = bool(want & {"gpu", "gtemp", "gclock", "gpower", "gfan", "vram"})
+    nv = None
+    if gpu_on and shutil.which("nvidia-smi") and os.path.exists("/proc/driver/nvidia/version"):
+        nv = Nvidia()
+        nv.start()
+    c = "" if nv or not gpu_on else card()
+    mango = Mango()
+    cpu0, n0, d0, t0 = cpu_times(), net(), disk(), time.monotonic()
+    rapl = next((p for p in ("/sys/class/powercap/intel-rapl:0/energy_uj",) if os.access(p, os.R_OK)), "")
+    e0 = num(rapl) if rapl else None
+    parent, fps, ft, tick, slow = os.getppid(), None, None, 0, {}
+    while os.getppid() == parent:
+        o = {}
+        if want & {"fps", "ft", "graph"}:
+            fr = mango.new()
+            if fr is None:
+                fps = ft = None
+            elif fr:
+                fps = sum(f[0] for f in fr) / len(fr)
+                ft = sum(f[1] for f in fr) / len(fr)
+                o["g"] = [round(f[1], 2) for f in fr][-12:]
+            o["fps"], o["ft"] = fps, ft
+        # the rest once a second is plenty
+        if tick % 2 == 0:
+            t = time.monotonic()
+            dt = max(0.2, t - t0)
+            t0 = t
+            slow = {}
+            if "cpu" in want:
+                a = cpu_times()
+                di, ds = a[0] - cpu0[0], a[1] - cpu0[1]
+                cpu0 = a
+                slow["cpu"] = max(0, 100 * (1 - di / ds)) if ds > 0 else 0
+            if "ctemp" in want:
+                slow["ctemp"] = hw(("k10temp", "coretemp", "zenpower", "cpu_thermal"), ("temp1_input", "temp2_input")) or \
+                    next((v for v in (num(z + "/temp", 1000) for z in glob.glob("/sys/class/thermal/thermal_zone*")
+                                      if read(z + "/type") in ("x86_pkg_temp", "cpu-thermal", "TCPU", "acpitz")) if v), None)
+            if "cclock" in want:
+                f = [num(p, 1000) for p in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq")]
+                f = [x for x in f if x]
+                slow["cclock"] = max(f) if f else None
+            if "cpower" in want:
+                e = num(rapl) if rapl else None
+                slow["cpower"] = (e - e0) / 1e6 / dt if e is not None and e0 is not None and e >= e0 else hw(("zenpower", "amd_energy"), ("power1_input",), 1e6)
+                e0 = e
+            if gpu_on:
+                slow.update(nv.v if nv else gpu_sysfs(c))
+            if want & {"ram", "swap"}:
+                m = mem()
+                slow.update({"ram": m.get("MemTotal", 0) - m.get("MemAvailable", 0), "ramt": m.get("MemTotal", 0),
+                             "swap": m.get("SwapTotal", 0) - m.get("SwapFree", 0), "swapt": m.get("SwapTotal", 0)})
+            if "net" in want:
+                a = net()
+                slow["rx"], slow["tx"] = (a[0] - n0[0]) / dt, (a[1] - n0[1]) / dt
+                n0 = a
+            if "disk" in want:
+                a = disk()
+                slow["dr"], slow["dw"] = (a[0] - d0[0]) / dt, (a[1] - d0[1]) / dt
+                d0 = a
+            if "bat" in want:
+                for p in sorted(glob.glob("/sys/class/power_supply/BAT*")):
+                    slow["bat"] = num(p + "/capacity")
+                    slow["charging"] = read(p + "/status") in ("Charging", "Full")
+                    break
+        o.update(slow)
+        print(json.dumps({a: (round(b, 2) if isinstance(b, float) else b) for a, b in o.items()}), flush=True)
+        tick += 1
+        time.sleep(0.5)
+    if nv and getattr(nv, "p", None):
+        nv.p.terminate()
+
+
+# ---------------- settings ----------------
+def fps_log(c):
+    """FPS come from MangoHud's log. Its own overlay stays hidden while ours is on"""
+    need = c["perf"]["on"] and bool({"fps", "ft", "graph"} & set(c["perf"]["items"]))
+    f = HOME + "/.local/bin/rice-fps"
+    if os.access(f, os.X_OK):
+        subprocess.run([f, "hud", "on" if need else "off"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def tell(word):
+    os.makedirs(CACHE, exist_ok=True)
+    with open(CACHE + "/hud-do", "w") as f:
+        f.write("%.3f %s\n" % (time.time(), word))
+
+
+def main(a):
+    cmd = a[1] if len(a) > 1 else ""
+    if cmd == "perf":
+        return perf([i for x in a[2:] for i in x.split(",")])
+    if cmd == "keys":
+        return keys(a[2:])
+    if cmd in ("toggle", "set", "preset", "reset"):        # two quick changes never lose one another
+        os.makedirs(os.path.dirname(CONF), exist_ok=True)
+        lock = open(CACHE + "/hud.lock" if os.path.isdir(CACHE) else CONF + ".lock", "w")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    c = load()
+    if cmd == "state":
+        n = bool(shutil.which("nvidia-smi")) and os.path.exists("/proc/driver/nvidia/version")
+        g = {} if n else gpu_sysfs(card())
+        have = {"gpu": n or g.get("gpu") is not None, "gtemp": n or g.get("gtemp") is not None, "gclock": n or g.get("gclock") is not None,
+                "gpower": n or g.get("gpower") is not None, "gfan": n or g.get("gfan") is not None, "vram": n or bool(g.get("vramt")),
+                "cpower": os.access("/sys/class/powercap/intel-rapl:0/energy_uj", os.R_OK) or hw(("zenpower", "amd_energy"), ("power1_input",)) is not None,
+                "bat": bool(glob.glob("/sys/class/power_supply/BAT*"))}
+        print(json.dumps({"conf": c, "have": have, "mangohud": shutil.which("mangohud") is not None, "presets": PRESETS,
+                          "keys_ok": can_read() or (in_group(False) and shutil.which("sg") is not None), "group": in_group(False)}))
+    elif cmd == "toggle":
+        w = a[2] if len(a) > 2 else ""
+        v = {"on": True, "off": False}.get(a[3] if len(a) > 3 else "")
+        if w in ("perf", "keys"):
+            c[w]["on"] = (not c[w]["on"]) if v is None else v
+        else:
+            # one key for both: what you had on goes away, and the same comes back
+            was = CACHE + "/hud-was"
+            on = [g for g in ("perf", "keys") if c[g]["on"]]
+            if on:
+                os.makedirs(CACHE, exist_ok=True)
+                open(was, "w").write(" ".join(on))
+                for g in on:
+                    c[g]["on"] = False
+            else:
+                back = [g for g in read(was).split() if g in ("perf", "keys")] or ["perf"]
+                for g in back:
+                    c[g]["on"] = True
+        save(c)
+        fps_log(c)
+    elif cmd == "set" and len(a) == 4:
+        try:
+            v = json.loads(a[3])
+        except ValueError:
+            sys.exit("rice-hud set KEY JSON")
+        if a[2] == "when":
+            if v not in WHEN:
+                sys.exit("when: always, full or gaming")
+            c["when"] = v
+        else:
+            g, _, n = a[2].partition(".")
+            if g not in ("perf", "keys") or n not in DEFAULTS[g] or not (isinstance(v, type(DEFAULTS[g][n])) or
+               (isinstance(v, (int, float)) and not isinstance(v, bool) and isinstance(DEFAULTS[g][n], float))):
+                sys.exit("rice-hud set: not a setting: " + a[2])
+            c[g][n] = v
+            if a[2] == "keys.keys":
+                c["keys"]["set"] = "own"
+        save(c)
+        if a[2] in ("perf.items", "perf.on"):
+            fps_log(c)
+    elif cmd == "preset" and len(a) > 2 and a[2] in PRESETS:
+        c["keys"].update(set=a[2], keys=PRESETS[a[2]])
+        save(c)
+    elif cmd == "reset" and len(a) > 2 and a[2] in ("perf", "keys"):
+        for n in ("x", "y"):
+            c[a[2]][n] = DEFAULTS[a[2]][n]
+        save(c)
+    elif cmd in ("move", "done"):
+        tell(cmd)
+    elif cmd == "allow":
+        if in_group(False):
+            return
+        ask = shutil.which("pkexec") or shutil.which("sudo")
+        if not ask:
+            sys.exit("run: sudo usermod -aG input " + user())
+        r = subprocess.run([ask, "/bin/sh", "-c", 'getent group input >/dev/null || groupadd -r input; usermod -aG input "$1"', "sh", user()])
+        sys.exit(0 if in_group(False) else r.returncode or 1)
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv)
+    except (KeyboardInterrupt, BrokenPipeError):
+        os._exit(0)

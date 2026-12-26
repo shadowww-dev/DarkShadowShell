@@ -648,6 +648,8 @@ ShellRoot {
     // the clipboard history (SUPER + V)
     LazyPanel { name: "clip-open"; ClipboardPanel { } }
     LazyPanel { name: "walls-open"; WallPicker { } }
+    // V9.00: our own animations of a new wallpaper (made for the moment it takes)
+    LazyPanel { name: "wall-fx"; keep: 8000; WallFx { } }
     Bar { id: mainBar; nf: notifs }
     readonly property var barRef: mainBar
     // V8.10: the person in your wallpaper, cut out when the wallpaper changes (rice-depth: only once it is set up)
@@ -695,7 +697,11 @@ ShellRoot {
     LazyPanel { name: "rec-card"; RecCard { } }
     // SUPER + /: every key on one sheet
     LazyPanel { name: "keys-open"; Cheatsheet { } }
+    // SUPER + .: every emoji by kind
+    LazyPanel { name: "emoji-open"; EmojiPanel { } }
     VolumeOsd { islandTakes: mainBar.islandVolume }
+    // V9.00: numbers and keys over your games (Settings > Gaming); two small files are watched, nothing else while off
+    Hud { }
     LazyPanel { name: "gamebar-open"; GamePanel { gb: root.cfg.gamebar ? root.cfg.gamebar : ({}) } }
     Notifs { id: notifs; islandTakes: mainBar.islandNotifs && notifs.shellMode }
     // made only when opened, let go two minutes after it closed (less memory from the start)

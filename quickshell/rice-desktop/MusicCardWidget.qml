@@ -4,7 +4,7 @@ import QtQuick
 
 // Desktop widget "Music card": the cover, the song, a wavy line of how far it is and the buttons. The words button
 // (or a click on the cover) opens it downwards: the lyrics run with the song, the line being sung bright in the
-// middle (synced lyrics from LRCLIB through rice-lyrics, fetched only while it is open).
+// middle (synced lyrics from LRCLIB through Lyrics, looked up only while it is open).
 Item {
     id: mc
     property var pal: null
@@ -22,32 +22,12 @@ Item {
     readonly property color acc: pal ? pal.primary : "#9ec9bd"
 
     // ---- the lyrics (only while open)
-    property var lines: []
-    property string plain: ""
-    // rice-lyrics answered that lookups are off (Settings > Language & region > Online lookups)
-    property bool lyOff: false
-    property bool loading: false
-    property string songKey: ""
-    readonly property string want: Player.has && open ? Player.artist + "|" + Player.title : ""
-    onWantChanged: lookT.restart()
-    Timer { id: lookT; interval: 500; onTriggered: mc.look() }
-    function look() {
-        if (want === "" || want === songKey) return
-        songKey = want; lines = []; plain = ""
-        loading = true
-        fetch.command = [Quickshell.env("HOME") + "/.local/bin/rice-lyrics", Player.artist, Player.title, Player.album, String(Math.round(Player.length))]
-        fetch.running = true
-    }
-    Process {
-        id: fetch
-        stdout: StdioCollector { onStreamFinished: { mc.loading = false; try { const j = JSON.parse(text); mc.lines = j.synced || []; mc.plain = j.plain || ""; mc.lyOff = j.off === true } catch (e) { } } }
-    }
-    readonly property int cur: {
-        const l = lines, t = Player.pos + 0.3
-        let k = -1
-        for (let i = 0; i < l.length; i++) { if (l[i][0] <= t) k = i; else break }
-        return k
-    }
+    // V8.61: from Lyrics, as everywhere else (this one asked by itself, and did not hear that lyrics were turned on)
+    LyricsUser { active: mc.open && mc.running }
+    readonly property var lines: Lyrics.lines
+    readonly property string plain: Lyrics.plain
+    readonly property bool loading: Lyrics.loading
+    readonly property int cur: Lyrics.cur
 
     Card { id: card; anchors.fill: parent; k: mc.bg; pal: mc.pal }
 
@@ -162,7 +142,8 @@ Item {
             Blob { width: 16; height: 16; kind: "cookie"; color: mc.fg3; anchors.verticalCenter: parent.verticalCenter
                 RotationAnimator on rotation { from: 0; to: 360; duration: 1600; loops: Animation.Infinite; running: mc.loading } }
             T { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 12; color: mc.fg3
-                text: !Player.has ? Tr.t("Nothing playing") : (mc.loading ? Tr.t("Looking for the lyrics...") : (mc.lyOff ? Tr.t("Lyrics are off: Settings > Language & region") : Tr.t("No lyrics for this song"))) }
+                text: Lyrics.note
+                MouseArea { anchors.fill: parent; enabled: Lyrics.lyOff; cursorShape: Qt.PointingHandCursor; onClicked: Lyrics.turnOn() } }
         }
     }
 }

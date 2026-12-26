@@ -44,9 +44,13 @@ ShellRoot {
         Sfx.play("intro/open", true)
         if (tour) Quickshell.execDetached(["bash", "-c", "sleep 0.6; \"$HOME/.local/bin/rice-welcome\" tour"])
         else Sfx.music(false)       // skipped: no music (with the tour it plays on until the tour ends)
-        Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-welcome\" seen"])
-        win.openUp()
+        // Infinite Desktop was picked in the tour: its page opens (it is installed there)
+        if (!tour && setup.canvas) Quickshell.execDetached(["bash", "-c", "sleep 0.9; \"$HOME/.local/bin/rice-settings\" 42"])
+        Quickshell.execDetached(["bash", "-c", "rm -f \"$HOME/.config/rice/want-canvas\"; \"$HOME/.local/bin/rice-welcome\" seen"])
+        if (stage.step >= 5) gone.start(); else win.openUp()      // from the tour the desktop is already in view
     }
+
+    Timer { id: gone; interval: 620; onTriggered: Qt.quit() }
 
     PanelWindow {
         id: win
@@ -138,17 +142,17 @@ ShellRoot {
                 anchors.centerIn: parent
                 opacity: stage.step === 1 ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 280 } }
-                Rise { text: "Hi, " + root.user + "."; px: 46; shown: stage.step === 1 }
+                Rise { text: W.t("Hi, %1.").replace("%1", root.user); px: 46; shown: stage.step === 1 }
             }
             Column {
                 anchors.centerIn: parent
                 spacing: 16
                 opacity: stage.step === 2 ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 450 } }
-                Rise { text: "Your new desktop is ready."; px: 38; startDelay: 320; shown: stage.step === 2 }
+                Rise { text: W.t("Your new desktop is ready."); px: 38; startDelay: 320; shown: stage.step === 2 }
                 T {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "Every corner of it is yours to change."
+                    text: W.t("Every corner of it is yours to change.")
                     font.pixelSize: 16
                     color: "#9a9db0"
                     opacity: stage.step === 2 ? 1 : 0
@@ -160,7 +164,7 @@ ShellRoot {
                 anchors.right: parent.right; anchors.bottom: parent.bottom
                 anchors.margins: 26
                 kind: "mono"
-                text: stage.step === 4 ? "Enter  make it yours      Esc  skip" : (stage.step >= 5 ? "" : "Esc  skip")
+                text: stage.step === 4 ? "Enter  " + W.t("begin") + "      Esc  " + W.t("skip") : (stage.step >= 5 ? "" : "Esc  " + W.t("skip"))
                 font.pixelSize: 11; font.letterSpacing: 1
                 color: "#5c5f6e"
                 opacity: stage.step >= 1 ? 1 : 0
@@ -170,7 +174,7 @@ ShellRoot {
 
         MultiEffect {
             anchors.fill: parent
-            opacity: stage.step >= 5 && !win.opening ? 0.8 : 1
+            opacity: stage.step >= 5 ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: 700 } }
             source: scene
             maskEnabled: true
@@ -207,8 +211,8 @@ ShellRoot {
             T {
                 anchors.horizontalCenter: parent.horizontalCenter
                 kind: "title"
-                text: "DarkShadowShell Reimagined"
-                font.pixelSize: 36
+                text: "Reimagined"
+                font.pixelSize: 58
                 font.bold: true
                 // the letters come together
                 font.letterSpacing: name.on ? -0.5 : 16
@@ -262,7 +266,7 @@ ShellRoot {
                         anchors.centerIn: parent
                         spacing: goMouse.containsMouse ? 13 : 8
                         Behavior on spacing { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                        T { text: "Make it yours"; font.pixelSize: 15; font.bold: true; color: "#0b0c12"; anchors.verticalCenter: parent.verticalCenter }
+                        T { text: W.t("Let's begin"); font.pixelSize: 15; font.bold: true; color: "#0b0c12"; anchors.verticalCenter: parent.verticalCenter }
                         T { kind: "icon"; text: ""; font.pixelSize: 13; color: "#0b0c12"; anchors.verticalCenter: parent.verticalCenter }
                     }
                 }
@@ -278,7 +282,7 @@ ShellRoot {
             // or straight to the Settings tour
             T {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "or take a look around first"
+                text: W.t("or open Settings with a short tour")
                 font.pixelSize: 13
                 color: skipMouse.containsMouse ? "#E9EAF1" : "#7d8092"
                 opacity: stage.step >= 4 ? 1 : 0
@@ -288,7 +292,7 @@ ShellRoot {
             }
         }
 
-        // ---------- V5.07: Make it yours (a preset, the dock, the bar) ----------
+        // ---------- V9.00: the tour (language, look, wallpaper, bar and dock, feel, extras, keys) ----------
         Setup {
             id: setup
             anchors.fill: parent

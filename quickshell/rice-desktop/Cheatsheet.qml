@@ -2,6 +2,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
+import "KeyFind.js" as KF
 
 // Every key of the shell on one sheet (SUPER + /, again or Esc closes it). Type to find a key or what it does.
 // The keys come from rice-keymap sheet, so the ones you changed (Settings > System > Keybinds) are shown as you
@@ -31,8 +32,18 @@ PanelWindow {
     function hit(k) {
         if (q === "") return true
         const s = q.toLowerCase()
+        if (byKeys) return KF.match(k.keys, q) > 0
         return k.keys.toLowerCase().indexOf(s) >= 0 || Tr.t(k.what).toLowerCase().indexOf(s) >= 0 || k.what.toLowerCase().indexOf(s) >= 0
     }
+    // V9.00: you typed keys ("super + w"): the one that is exactly those stands on top, with what it does
+    readonly property bool byKeys: KF.isKeys(q)
+    readonly property var exact: {
+        if (!byKeys) return null
+        for (const g of groups) for (const k of g.keys) if (KF.match(k.keys, q) === 2) return { k: k, g: g.name, s: g.sym }
+        return null
+    }
+    property var shown: null                // stays while the strip folds away
+    onExactChanged: if (exact) shown = exact
     readonly property int hitsAll: {
         let n = 0
         for (let i = 0; i < groups.length; i++) for (let k = 0; k < groups[i].keys.length; k++) if (hit(groups[i].keys[k])) n++
@@ -95,7 +106,7 @@ PanelWindow {
         readonly property int cols: cs.width >= 1500 ? 3 : (cs.width >= 1000 ? 2 : 1)
         readonly property real colW: 420
         width: Math.min(cs.width - 48, cols * colW + (cols - 1) * 16 + 48)
-        height: Math.min(cs.height - 80, head.height + flow.wantH + 64 + 16)
+        height: Math.min(cs.height - 80, head.height + ans.full + flow.wantH + 64 + 16)
         Behavior on height { enabled: cs.settled; NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
         anchors.horizontalCenter: parent.horizontalCenter
         y: (cs.height - height) / 2 + (1 - cs.t) * 30
@@ -149,7 +160,7 @@ PanelWindow {
                     }
                     onTextChanged: { cs.q = text.trim(); nod.restart() }
                     Keys.onEscapePressed: { if (text !== "") text = ""; else cs.open = false }
-                    Text { text: Tr.t("Find a key ..."); color: pal.dim; font: find.font
+                    Text { text: Tr.t("Find a key: super + w, or what it does"); color: pal.dim; font: find.font
                         opacity: find.text === "" ? 1 : 0; x: find.text === "" ? 0 : 12
                         Behavior on opacity { NumberAnimation { duration: 160 } }
                         Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } } }
@@ -169,10 +180,43 @@ PanelWindow {
             }
         }
 
+        // ---------- the answer: exactly the keys you typed ----------
+        Rectangle {
+            id: ans
+            readonly property real full: cs.exact ? 88 : 0
+            x: 24; y: head.y + head.height + 16; width: parent.width - 48
+            height: Math.max(0, full - 14); radius: Look.sq ? 0 : (24); color: pal.container; clip: true
+            opacity: cs.exact ? 1 : 0; visible: height > 1
+            Behavior on height { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: 200 } }
+            Row {
+                x: 22; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                Repeater {
+                    model: cs.shown ? cs.shown.k.keys.split(/\s+(\+|\/|…)\s+/) : []
+                    delegate: Rectangle {
+                        id: bigCap
+                        required property string modelData
+                        required property int index
+                        readonly property bool sign: index % 2 === 1
+                        width: sign ? 14 : Math.max(46, bt.implicitWidth + 28); height: 46; radius: Look.sq ? 0 : (15)
+                        color: sign ? "transparent" : pal.primary
+                        Text { id: bt; anchors.centerIn: parent; text: bigCap.modelData; color: bigCap.sign ? pal.inkContainer : pal.inkPrimary; font.family: Fonts.main; font.pixelSize: bigCap.sign ? 15 : 17; font.weight: Font.DemiBold }
+                        scale: 0; Component.onCompleted: inA.start()
+                        SequentialAnimation { id: inA; PauseAnimation { duration: bigCap.index * 35 } NumberAnimation { target: bigCap; property: "scale"; to: 1; duration: 320; easing.type: Easing.OutBack; easing.overshoot: 1.7 } }
+                    }
+                }
+            }
+            Column {
+                anchors.right: parent.right; anchors.rightMargin: 24; anchors.verticalCenter: parent.verticalCenter; width: parent.width * 0.52; spacing: 2
+                Text { width: parent.width; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; text: cs.shown ? Tr.t(cs.shown.k.what) : ""; color: pal.inkContainer; font.family: Fonts.main; font.pixelSize: 18; font.weight: Font.DemiBold }
+                Text { width: parent.width; horizontalAlignment: Text.AlignRight; text: cs.shown ? Tr.t(cs.shown.g) : ""; color: pal.inkContainer; opacity: 0.7; font.family: Fonts.main; font.pixelSize: 12 }
+            }
+        }
         Flickable {
             SmoothWheel { flick: body }
             id: body
-            x: 24; y: head.y + head.height + 16
+            x: 24; y: head.y + head.height + 16 + ans.full
+            Behavior on y { enabled: cs.settled; NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
             width: parent.width - 48; height: parent.height - y - 24
             contentHeight: flow.height
             clip: true
@@ -290,7 +334,7 @@ PanelWindow {
                                             model: krow.modelData.keys.split(/\s+(\+|\/|…)\s+/)
                                             delegate: Cap { required property string modelData; required property int index
                                                 label: modelData; sign: index % 2 === 1; yours: krow.modelData.yours
-                                                lit: cs.q !== "" && !sign && modelData.toLowerCase().indexOf(cs.q.toLowerCase()) >= 0 }
+                                                lit: cs.q !== "" && !sign && (cs.byKeys ? KF.words(cs.q).indexOf(KF.words(modelData)[0]) >= 0 : modelData.toLowerCase().indexOf(cs.q.toLowerCase()) >= 0) }
                                         }
                                     }
                                     Text {

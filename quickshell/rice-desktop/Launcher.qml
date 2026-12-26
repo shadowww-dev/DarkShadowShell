@@ -119,7 +119,7 @@ PanelWindow {
         out.sort(function(a, b) { return b.s - a.s })
         return out.slice(0, 60).map(function(x) {
             const n = x.e[1]
-            return { kind: "emoji", name: n.charAt(0).toUpperCase() + n.slice(1), sub: x.e[3], val: x.e[0] }
+            return { kind: "emoji", name: n.charAt(0).toUpperCase() + n.slice(1), sub: Tr.lang === "pl" ? (x.e[4] || "") : x.e[2], val: x.e[0] }
         })
     }
     function recompute() {
@@ -127,7 +127,7 @@ PanelWindow {
             emoWanted = true
             const eq = query.slice(1).trim().toLowerCase()
             results = emojis.length === 0 ? [] : (eq === "" ? emojis.filter(function(e) { return e[3] !== "" }).slice(0, 60).map(function(e) {
-                const n = e[1]; return { kind: "emoji", name: n.charAt(0).toUpperCase() + n.slice(1), sub: e[3], val: e[0] } }) : emojiFind(eq))
+                const n = e[1]; return { kind: "emoji", name: n.charAt(0).toUpperCase() + n.slice(1), sub: Tr.lang === "pl" ? (e[4] || "") : e[2], val: e[0] } }) : emojiFind(eq))
             resetScroll()
             cur = 0
             return
@@ -303,7 +303,7 @@ PanelWindow {
             if (r.kind === "app") { const e = entryOf(r.id); if (e) e.execute(); bump(r.id) }
             else if (r.kind === "calc") Quickshell.execDetached(["bash", "-c", "printf %s \"$1\" | wl-copy", "_", r.val])
             // an emoji: on the clipboard, then typed into the window you were in (wtype, when it is here)
-            else if (r.kind === "emoji") Quickshell.execDetached(["bash", "-c", "printf %s \"$1\" | wl-copy; command -v wtype >/dev/null 2>&1 && { sleep 0.25; wtype -- \"$1\"; }", "_", r.val])
+            else if (r.kind === "emoji") Quickshell.execDetached(["bash", "-c", "printf %s \"$1\" | wl-copy; command -v wtype >/dev/null 2>&1 && { sleep 0.25; wtype -s 120 -- \"$1\"; }", "_", r.val])
             else if (r.kind === "web") Quickshell.execDetached(["xdg-open", "https://duckduckgo.com/?q=" + encodeURIComponent(r.q)])
             else if (r.kind === "file") Quickshell.execDetached(["xdg-open", r.path])
         } catch (e) { console.warn("launcher: could not start " + r.name + ": " + e) }

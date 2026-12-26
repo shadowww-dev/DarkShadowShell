@@ -21,6 +21,8 @@ RK.actions = {
     quick     = { "SUPER + A",         exec(BIN .. "rice-dashboard open control") },
     cc        = { "SUPER + N",         exec(BIN .. "rice-cc") },
     gamebar   = { "SUPER + G",         exec(BIN .. "rice-gamebar") },
+    hud       = { "SUPER + SHIFT + G", exec(BIN .. "rice-hud toggle"), true },
+    emoji     = { "SUPER + period",    exec(BIN .. "rice-emoji"), true },
     dashboard = { "SUPER + ALT + D",   exec(BIN .. "rice-dashboard open") },
     lock      = { "SUPER + L",         exec(BIN .. "rice-lock now") },
     close     = { "SUPER + Q",         function() return hl.dsp.window.close() end },
@@ -86,3 +88,6 @@ function RK.apply()
 end
 
 pcall(RK.apply)
+
+-- Infinite Desktop (rice-canvas): only there while it is on. After your keys: it takes a few for the canvas
+pcall(require, "rice-canvas")

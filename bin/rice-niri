@@ -240,6 +240,8 @@ def default_binds(f, term, files):
         ("Mod+N", 'hotkey-overlay-title="Control center"', run(b + "rice-cc")),
         ("Mod+A", 'hotkey-overlay-title="Quick switches"', run(b + "rice-dashboard", "open", "control")),
         ("Mod+G", 'hotkey-overlay-title="Game bar"', run(b + "rice-gamebar")),
+        ("Mod+Shift+G", 'hotkey-overlay-title="Performance overlay"', run(b + "rice-hud", "toggle")),
+        ("Mod+Shift+Period", 'hotkey-overlay-title="Emoji"', run(b + "rice-emoji")),
         ("Mod+Alt+W", 'hotkey-overlay-title="Edit the desktop widgets"', run(b + "desktop-set", "edit", "toggle")),
         ("Mod+Alt+D", 'hotkey-overlay-title=null', run(b + "rice-dashboard", "open")),
         # screenshots and recording (niri's own screenshot tool is on Ctrl and Alt)
@@ -342,7 +344,7 @@ def default_binds(f, term, files):
 # action id -> the key niri has for it by default
 ACTION_KEYS = {
     "terminal": "Mod+Return", "launcher": "Mod+D", "launcher2": "Alt+Space", "settings": "Mod+U", "wallpaper": "Mod+W",
-    "quick": "Mod+A", "cc": "Mod+N", "gamebar": "Mod+G", "dashboard": "Mod+Alt+D", "lock": "Mod+L", "close": "Mod+Q",
+    "quick": "Mod+A", "cc": "Mod+N", "gamebar": "Mod+G", "hud": "Mod+Shift+G", "emoji": "Mod+Shift+Period", "dashboard": "Mod+Alt+D", "lock": "Mod+L", "close": "Mod+Q",
     "float": "Mod+Shift+V", "clipboard": "Mod+V", "shot": "Print", "shotfull": "Shift+Print", "record": "Mod+Shift+R", "widgets": "Mod+Alt+W",
     "taskview": "Mod+Tab", "switcher": "Alt+Tab", "keys": "Mod+Slash",
 }
@@ -753,7 +755,7 @@ def layer_rules(f, flat):
     # (wallpaper only) the windows showed through the bar unblurred, like a hole. Only the small area behind each
     # surface is blurred, so it costs little. The desktop widgets are different: they sit on the wallpaper under every window, so their blur is the shared one.
     if f.blur and not flat:
-        L += block("layer-rule", ['match namespace="^rice-(bar|bluetooth|cc|clipboard|deskmenu|dock|dock-apps|gamebar|hotcorner|launcher|notify-popup|power|volume|osd|taskview|wallum|walls|wifi)$"']
+        L += block("layer-rule", ['match namespace="^rice-(bar|bluetooth|cc|clipboard|deskmenu|dock|dock-apps|emoji|gamebar|hotcorner|launcher|notify-popup|power|volume|osd|taskview|wallum|walls|wifi)$"']
                    + block("background-effect", ["xray false"]))
     # blur: the shell asks niri for blur exactly where it draws (Quickshell, ext-background-effect), so no layer
     # gets a rule here: a rule would blur a whole surface, see-through margins included

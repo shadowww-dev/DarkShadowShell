@@ -133,7 +133,7 @@ def flat():
 # the bar without the bar, the volume pill, the game bar, the keys sheet, the apps of the dock and its menu, the cards
 # after a screenshot and a recording, what the screenshot tool read
 SHELL_BLUR = (("rice-bar", 0.25), ("rice-walls", 0.52), ("rice-taskview", 0), ("rice-clipboard", 0.25), ("rice-barmenu", 0.25),
-              ("rice-osd", 0.1), ("rice-gamebar", 0.5), ("rice-keys", 0.4), ("rice-dock-apps", 0.25), ("rice-dock-edit", 0.25),
+              ("rice-osd", 0.1), ("rice-gamebar", 0.5), ("rice-emoji", 0.25), ("rice-keys", 0.4), ("rice-dock-apps", 0.25), ("rice-dock-edit", 0.25),
               ("rice-rec-card", 0.25), ("rice-shot-card", 0.25), ("rice-snip-result", 0.25))
 
 

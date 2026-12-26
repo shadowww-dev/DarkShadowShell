@@ -10,6 +10,8 @@
   rice-walls next                 another picture from your folders now (the desktop menu)
   rice-walls live sound on|off    live wallpapers with or without their sound
   rice-walls transition STYLE      ripple|wave|wipe|portal|fade|slide|pixel|random|none: how a new one comes in
+                                   blades|curtain|clock|drops|water|atom|ink: the shell draws these itself
+  rice-walls show FILE             only the picture, with that animation (commands.sh uses it)
   rice-walls transition speed X   0.4 (fast) .. 2.5 (slow)
   rice-walls awww-args            the awww options for that (commands.sh uses them)
   rice-walls login-random on|off  a different wallpaper from your folders at every login (on by default, V5.06)
@@ -246,7 +248,10 @@ def live_now():
     return v if v and os.path.isfile(v) else ""
 
 
-STYLES = ("ripple", "wave", "wipe", "portal", "fade", "slide", "pixel", "random", "none")
+STYLES = ("ripple", "wave", "wipe", "portal", "fade", "slide", "pixel", "random", "none",
+          "blades", "curtain", "clock", "drops", "water", "atom", "ink")
+# the shell draws these (WallFx.qml); awww only changes the picture underneath. Seconds at speed 1
+OWN = {"blades": 1.5, "curtain": 1.9, "clock": 1.7, "drops": 2.0, "water": 2.2, "atom": 1.9, "ink": 2.0}
 
 
 def cursor_spot():
@@ -278,6 +283,8 @@ def awww_args(c=None):
     style = t.get("style", "ripple")
     if style not in STYLES:
         style = "ripple"
+    if style in OWN:                       # the shell does not run (or this is a frame of a video): awww's nearest one
+        style = {"blades": "wipe", "curtain": "wipe", "water": "wave", "clock": "ripple", "drops": "ripple", "atom": "ripple"}.get(style, "fade")
     k = max(0.4, min(2.5, float(t.get("speed", 1.0) or 1.0)))
     if style == "random":
         style = random.choice(("ripple", "wave", "wipe", "portal", "fade", "slide", "pixel"))
@@ -307,6 +314,67 @@ def awww_args(c=None):
     else:                                  # fade
         a += ["--transition-type", "fade", "--transition-duration", "%.2f" % (1.0 * k), "--transition-bezier", ease]
     return a
+
+
+def awww_img(p, args):
+    for t in ("awww", "swww"):
+        if shutil.which(t):
+            for a in (args, []):
+                r = subprocess.run([t, "img", p] + a, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=30)
+                if r.returncode == 0:
+                    return True
+            sys.stderr.write(r.stderr or "")
+            return False
+    sys.stderr.write("no awww: the wallpaper itself was not changed\n")
+    return False
+
+
+def fx_style(c):
+    t = c.get("transition") or {}
+    s = t.get("style", "ripple")
+    if s == "random" and random.random() < 0.6:
+        s = random.choice(list(OWN))
+    return s if s in OWN else ""
+
+
+def cmd_show(p):
+    """the picture on the desktop, coming in the way you chose. Always ends with awww showing it"""
+    c = load()
+    s = fx_style(c)
+    live = os.environ.get("RICE_LIVE") == "1"
+    ok = s and not live and os.path.splitext(p)[1].lower() not in (".jxl", ".avif") and "\n" not in p
+    if ok and subprocess.run([HOME + "/.local/bin/rice-running", "rice-desktop"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+        ok = False
+    if not ok:
+        return awww_img(p, awww_args(c))
+    k = max(0.4, min(2.5, float((c.get("transition") or {}).get("speed", 1.0) or 1.0)))
+    sec = OWN[s] * k
+    x, y = (float(v) for v in (cursor_spot() or "0.5,0.5").split(","))
+    num = str(time.time_ns() // 1000000)
+    ask, ack, done = CACHE + "/wall-fx", CACHE + "/wall-fx-ack", CACHE + "/wall-fx-done"
+    os.makedirs(CACHE, exist_ok=True)
+    with open(ask, "w") as f:
+        f.write("%.3f %s %s %.2f %.3f %.3f %s\n" % (time.time(), num, s, sec, x, 1 - y, p))
+
+    def first(f, n=0):
+        try:
+            w = open(f).read().split()
+            return w[n] if len(w) > n else ""
+        except OSError:
+            return ""
+    end = time.time() + 2.4
+    while time.time() < end and first(ack) != num:
+        time.sleep(0.03)
+    if first(ack) != num:                  # the shell did not answer: the plain way
+        return awww_img(p, awww_args(c))
+    time.sleep(sec + 0.05)
+    if first(ask, 1) != num:               # you picked another one meanwhile: that one goes on
+        return True
+    r = awww_img(p, ["--transition-type", "none"])
+    time.sleep(0.12)
+    with open(done, "w") as f:
+        f.write("%.3f %s\n" % (time.time(), num))
+    return r
 
 
 def cmd_list():
@@ -692,6 +760,8 @@ def main(a):
         save(c)
     elif cmd == "waypaper-hook" and arg in ("on", "off"):
         waypaper_hook(arg == "on")
+    elif cmd == "show" and arg:
+        sys.exit(0 if cmd_show(os.path.abspath(arg)) else 1)
     elif cmd == "awww-args":
         print("\n".join(awww_args()))
     elif cmd == "transition" and arg:

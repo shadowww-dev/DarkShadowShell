@@ -1,5 +1,26 @@
 # Changelog
 
+## V9.00: new ways in, for your wallpapers and for you
+- **A new installer.** Full screen in the terminal, with the atom drawn and turning in it: pick the language, Hyprland or niri, extras such as Infinite Desktop, the login screen or live wallpapers, and your terminal, browser and file manager. It shows every package, asks for your password once in a window of its own and then tells you what it is doing. Arrows, Enter or the mouse. In Polish and English.
+- **One command is enough**: `curl -fsSL https://raw.githubusercontent.com/shadowww-dev/DarkShadowShell/main/install/get.sh | bash` gets the shell and opens the installer. `rice-setup` opens it again later; `./install.sh --classic` is the old one, and every option works as before.
+- **Seven wallpaper animations of our own**: Atom (three orbits open at your pointer), Drops, Water, Curtain, Clock hand, Blades and Ink. Settings > Wallpaper shows each one as a small picture that plays when you point at it. The ones from before are still there.
+- **A performance overlay you build yourself** (Settings > Gaming, `SUPER + SHIFT + G`): FPS, frame times and their graph, the use, heat, clock and power of CPU and GPU, memory, network, disk, battery. Drag the parts into your order and the overlay to its place. FPS come from MangoHud, whose own overlay stays hidden meanwhile.
+- **Your keys on the screen**: osu!, 4K, 7K, WASD or keys you add yourself, mouse buttons too. They light up, leave a trail and count. For this you have to be in the `input` group; a button asks for it, and says what that means.
+- **A new emoji menu** (`SUPER + .`): groups, the ones you use first, skin tones, and a search in English and Polish. Enter types it where you are.
+- **What does this key do?** Type `super + w` into the search of the keys (`SUPER + /` or Settings > Keybinds) and the answer comes up, your own binds included.
+- **Files: Use as wallpaper** for pictures, and Use as live wallpaper for videos. It says so when it did not work.
+- **A new welcome tour**: seven steps with your real desktop beside them, so you see each choice at once. `rice-welcome show` opens it.
+- **Less to do in the background**: the shell read about a dozen small files again every few seconds. It now waits until they change.
+- `rice-uninstall` takes the block for MangoHud out of its config too.
+
+## V8.71: Infinite Desktop, made anew, and lyrics that start
+- **Infinite Desktop is back as an option**: Settings > Desktop > Infinite Desktop. The windows of a workspace lie on an endless canvas that you move and zoom; magnets, windows that make room, a terminal you draw and touchpad gestures are switches there. It is **Sarods2D's [hyprland-infinite-canvas](https://codeberg.org/sarodscommits/hyprland-infinite-canvas)**: Install downloads it from his repository, builds it on your computer and fits it to the shell's keys. Hyprland 0.57 only.
+- When a part of it does not run, the page says which one, **Fix** starts it, and Copy report gives you a text to send.
+- Install asks for your password once: it adds what the build needs and puts you into the input group (the canvas reads the mouse itself). It starts right away, without logging out. Turn off leaves it installed; Remove takes everything away again, also the group when Install added you.
+- **Lyrics come right after you turn them on.** The song that was playing kept saying "Lyrics are off" until the next one, in the music card and in every widget.
+- A button in the music card turns them on, so you do not have to look for the switch (Settings > Language & region still has it). It asks lrclib.net for the words, which learns the artist and the title.
+- When lrclib.net does not answer, it says so instead of "No lyrics for this song".
+
 ## V8.60: widgets that come in like a wave
 - **The widgets have a new way in and out.** Go to an empty workspace and they flow in from the bar, one after another, and land softly. The glass behind them moves with them, and a clock that stands behind something in your wallpaper rises up there.
 - **Quick switching does not break it.** Turn round half way, back to the browser, and they go back from where they are: no blink, no jump, no second start. Workspaces you only pass through stay calm.

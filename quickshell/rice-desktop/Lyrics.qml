@@ -14,6 +14,23 @@ Singleton {
     property var lines: []              // [[seconds, text], ...]
     property string plain: ""
     property bool lyOff: false
+    property bool lyErr: false          // lrclib.net did not answer
+    // V8.61: turned on (Settings, or the button where the words would be): the song that plays is asked for right away. The
+    // "off" was kept for the whole song before, so it still said that lyrics are off after you turned them on
+    property Trigger cfgT: Trigger {
+        path: Quickshell.env("HOME") + "/.config/rice/lyrics.json"
+        onContent: function(t) {
+            let on = false
+            try { on = JSON.parse(t).enabled === true } catch (e) { }
+            if (on && ly.lyOff) ly.again()
+        }
+    }
+    function again() { lyOff = false; lyErr = false; tries = 0; songKey = ""; if (want !== "") loading = true; lookT.restart() }
+    function turnOn() { loading = true; Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/rice-lyrics", "on"]); onT.restart() }
+    property Timer onT: Timer { interval: 700; onTriggered: if (ly.lyOff) ly.again() }
+    // what to say when there are no words
+    readonly property string note: !Player.has ? Tr.t("Nothing playing") : loading ? Tr.t("Looking for the lyrics...") : lyOff ? Tr.t("Lyrics are off. Click to turn them on")
+                                 : lyErr ? Tr.t("lrclib.net does not answer. Trying again later") : Tr.t("No lyrics for this song")
     property bool loading: false
     property string songKey: ""
     readonly property bool on: users > 0
@@ -29,7 +46,7 @@ Singleton {
     function look() {
         if (want === "" || want === songKey || fetch.running) return
         againT.stop()
-        songKey = want; lines = []; plain = ""
+        songKey = want; lines = []; plain = ""; lyErr = false
         loading = true
         fetch.command = [Quickshell.env("HOME") + "/.local/bin/rice-lyrics", Player.artist, Player.title, Player.album, String(Math.round(Player.length))]
         fetch.running = true
@@ -39,7 +56,7 @@ Singleton {
             ly.loading = false
             if (ly.songKey !== ly.want) return          // another song by now: onExited asks for that one
             try {
-                const j = JSON.parse(text); ly.lines = j.synced || []; ly.plain = j.plain || ""; ly.lyOff = j.off === true
+                const j = JSON.parse(text); ly.lines = j.synced || []; ly.plain = j.plain || ""; ly.lyOff = j.off === true; ly.lyErr = j.error === true
                 if (j.error === true && ly.tries < 3) { ly.tries++; ly.againT.restart() }
             } catch (e) { }
         } }

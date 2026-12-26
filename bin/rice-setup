@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# rice-setup: opens the installer again, to update, to add what you left out, or to install everything anew.
+repo="$(cat "$HOME/.config/rice/repo" 2>/dev/null)"
+[ -f "$repo/install.sh" ] || { echo "rice-setup: the folder the shell was installed from is gone. Get it again:
+  curl -fsSL https://raw.githubusercontent.com/shadowww-dev/DarkShadowShell/main/install/get.sh | bash" >&2; exit 1; }
+exec bash "$repo/install.sh" "$@"

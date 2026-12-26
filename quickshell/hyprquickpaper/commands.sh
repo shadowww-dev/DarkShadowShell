@@ -29,11 +29,11 @@ fi
 
 if [ -z "$RICE_COLORS_ONLY" ]; then
   # the animation you chose (Settings > Wallpaper > Animation): a ripple from your pointer, a wave ...
-  targs=()
-  [ -x "$HOME/.local/bin/rice-walls" ] && mapfile -t targs < <("$HOME/.local/bin/rice-walls" awww-args 2>/dev/null)
-  [ "${#targs[@]}" -gt 0 ] || targs=(-t random --transition-duration 1)
+  targs=(-t random --transition-duration 1)
   # V4.92: the picture changes while the colors are made (they waited for it before)
-  if command -v awww >/dev/null 2>&1; then
+  if [ -x "$HOME/.local/bin/rice-walls" ]; then
+    { RICE_LIVE="$RICE_LIVE" "$HOME/.local/bin/rice-walls" show "$img" 2>>"$log" || say "awww could not set it (is awww-daemon running?)"; } &
+  elif command -v awww >/dev/null 2>&1; then
     { awww img "$img" "${targs[@]}" 2>>"$log" || awww img "$img" 2>>"$log" || say "awww could not set it (is awww-daemon running?)"; } &
   elif command -v swww >/dev/null 2>&1; then
     { swww img "$img" "${targs[@]}" 2>>"$log" || swww img "$img" 2>>"$log"; } &
@@ -126,7 +126,6 @@ fi
 
 mkdir -p "$HOME/.cache"
 echo "$img" > "$HOME/.cache/hyprquickpaper-current"
-wait
 
 # recolor notifications and the lock screen (Shadow's Shell)
 "$HOME/.local/bin/rice-colors" refresh >/dev/null 2>&1 &

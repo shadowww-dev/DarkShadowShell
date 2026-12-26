@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# rice-emoji [toggle|open|close]   the emoji menu (SUPER + .): every emoji by kind, with a search in English and Polish.
+# Enter or a click puts it where you were typing (wtype) and on the clipboard.
+mkdir -p "$HOME/.cache/rice"
+"$HOME/.local/bin/rice-running" rice-desktop || { [ -x "$HOME/.local/bin/rice-desktop" ] && "$HOME/.local/bin/rice-desktop" ensure >/dev/null 2>&1; sleep 1; }
+case "${1:-toggle}" in
+  toggle|open|close) printf '%s %s\n' "$(date +%s.%N)" "${1:-toggle}" >"$HOME/.cache/rice/emoji-open" ;;
+  *) echo "usage: rice-emoji [toggle|open|close]" >&2; exit 1 ;;
+esac

@@ -31,8 +31,7 @@
 </p>
 
 ```bash
-git clone https://github.com/shadowww-dev/DarkShadowShell shadows-shell
-cd shadows-shell && ./install.sh
+curl -fsSL https://raw.githubusercontent.com/shadowww-dev/DarkShadowShell/main/install/get.sh | bash
 ```
 
 ## What is in it
@@ -95,7 +94,13 @@ The shell runs on **Hyprland** and on **niri** (the scrollable-tiling window man
 On niri everything works the same: the bar, the island, workspaces, widgets, dock, launcher, lock screen, Settings and its sliders (gaps, borders, corners, shadows, blur, animation styles, keyboard, monitors, your keybinds and autostart). The shell writes `~/.config/niri/config.kdl` for you (`rice-niri`) and checks it with `niri validate`, so it fits your niri version; your own niri settings go in `~/.config/niri/user.kdl` and always win. Blur needs niri 26.04 or newer. niri extras: `SUPER + O` (or the top-left corner) shows the overview, `SUPER + Shift + /` lists every key, and windows sit in columns (`SUPER + R` changes the width, `SUPER + F` maximizes, `SUPER + [` / `]` takes a window in or out of a column).
 
 ## Install
-Pick your system, paste the three lines, then log out, choose **Hyprland** or **niri** on the login screen and press `SUPER + U`.
+**One command** (Arch and its family, Fedora, Gentoo):
+```bash
+curl -fsSL https://raw.githubusercontent.com/shadowww-dev/DarkShadowShell/main/install/get.sh | bash
+```
+It gets the project into `~/.local/share/darkshadowshell` and opens the installer: pick the language, the window manager, the extras and your programs, look at the list of packages, and go. Nothing changes before the last page. Then log out, choose **Hyprland** or **niri** on the login screen and press `SUPER + U`. `rice-setup` opens the installer again.
+
+**Or step by step.** Pick your system and paste the three lines.
 Use `git clone` as below, not the ZIP from Releases: a ZIP copy cannot update itself (`rice-update` turns one into a git copy).
 
 **Arch Linux / CachyOS / EndeavourOS / Garuda**
@@ -128,7 +133,7 @@ git clone https://github.com/shadowww-dev/DarkShadowShell shadows-shell && cd sh
 sudo nixos-rebuild switch && ./install.sh
 ```
 
-The installer asks which window manager you want (Hyprland, niri or both), installs the packages, copies the configs and sets everything up. Every file it replaces is saved in `~/.config/darkshadows-shell-backup-<time>/`.
+The installer (full screen, with arrows, Enter or the mouse; `--classic` for the plain one) asks which window manager you want (Hyprland, niri or both), installs the packages, copies the configs and sets everything up. Every file it replaces is saved in `~/.config/darkshadows-shell-backup-<time>/`.
 - **Arch:** no AUR helper needed. `paru` or `yay` are used when you have one; otherwise yay is set up only if your Arch lacks something the shell needs. The Bibata cursor comes from GitHub when there is no AUR helper.
 - **Fedora:** COPR repositories give the newest Hyprland, Quickshell and awww; Atomic Fedora (Bazzite, Silverblue) gets the `rpm-ostree` commands instead.
 - **Gentoo:** `install/gentoo.sh` turns on the GURU and hyproverlay repositories (Hyprland moved out of the main tree in 2026), writes the keywords and USE flags the shell needs into `/etc/portage/package.accept_keywords/darkshadow-shell` and `/etc/portage/package.use/darkshadow-shell`, lets Portage work out the rest (`--autounmask`, only the `package.*` files are changed) and emerges everything, using your binhost when you have one. It turns the services on with OpenRC or systemd. The first run compiles for an hour or more (Qt 6, Hyprland); an update emerges only what is missing.
@@ -138,6 +143,7 @@ The installer asks which window manager you want (Hyprland, niri or both), insta
 | --- | --- |
 | `--wm=hyprland` / `--wm=niri` / `--wm=both` | the window manager, without the question |
 | `--yes` | everything, no questions |
+| `--classic` | the plain installer with its short menu |
 | `--aur` / `--no-aur` | Arch: always get yay and every AUR package / never build yay |
 | `--no-packages` | skip the package step |
 | `--dry-run` | show what would happen, change nothing |
@@ -169,7 +175,10 @@ The installer asks which window manager you want (Hyprland, niri or both), insta
 | **Desktop widgets** | frosted glass over your blurred wallpaper (or plain cards), they hide while windows cover them; clock, weather (now or a forecast), music (a card, a big card, or a player with the lyrics), system (CPU, GPU, RAM), battery, storage, the date in a flower, the week with holidays, a countdown, your photos in a shape, a world clock, the internet speed, the words of the song in big letters, and a see-through audio visualizer (Bars like cava in a terminal, Mirror, Wave, Dots, in your Theme color, a gradient or rainbow), a focus timer; colors that turn light or dark with your wallpaper; Edit mode with a side panel for widgets, the visualizer, the dock and icons |
 | **Today & System** | click the clock (or SUPER + ALT + D) and a Material 3 card grows out of the bar with today (calendar, weather, the day as a wave) and System (CPU, GPU and RAM in wavy rings, the disk); right-click for System. Settings > Dynamic island: weather and date beside the time, what it grows into (music, volume, workspaces, notifications, the charger), which tab a click opens and how fast the card closes |
 | **Wallpaper picker** | SUPER + W: your wallpapers in a sheet with search, shuffle and keys; colors follow (a black, white or grey wallpaper gives grey colors) |
-| **Wallpapers** | animations when one comes in (Ripple from your pointer, Wave, Wipe, Portal, Fade, Slide, Dissolve), **live wallpapers** (videos, with mpvpaper), your Waypaper folders, space wallpapers in the Material style |
+| **Wallpapers** | animations when one comes in: seven of our own (Atom, Drops, Water, Curtain, Clock hand, Blades, Ink) and awww's (Ripple from your pointer, Wave, Wipe, Portal, Fade, Slide, Dissolve), **live wallpapers** (videos, with mpvpaper), your Waypaper folders, space wallpapers in the Material style |
+| **Performance overlay** | `SUPER + SHIFT + G`: FPS and frame times (MangoHud), use, heat, clock and power of CPU and GPU, memory, network, disk; you pick the parts, their order and the place |
+| **Keys on the screen** | osu!, 4K, 7K, WASD or your own, with trails and counters; reads only the keys you picked (needs the `input` group) |
+| **Emoji** | `SUPER + .`: groups, recent ones, skin tones, a search in English and Polish |
 | **Cards of the bar** | music, sound, Bluetooth, Wi-Fi, battery, system, weather, date and power: click one on the bar and its card pours out, with tabs |
 | **Glass & blur** | Settings > Appearance > Glass & blur: five looks, one slider for how see-through everything is and one for the blur, with a small desktop that shows it live |
 | **Desktop menu** | right-click the desktop: a short list (edit the desktop, the wallpaper, files, terminal, Settings, lock); arrows and Enter work |
@@ -236,7 +245,9 @@ The installer asks which window manager you want (Hyprland, niri or both), insta
 | `SUPER + T` | stack windows (tabs) |
 | `SUPER + SHIFT + F` / `SUPER + CTRL + F` | fullscreen / maximize (keep the bar) |
 | `SUPER + B` | web browser (pick it in Settings > Look & Feel) |
-| `SUPER + /` | all the keys |
+| `SUPER + /` | all the keys (type `super + w` there and it tells you what it does) |
+| `SUPER + .` | emoji |
+| `SUPER + SHIFT + G` | performance overlay and keys on the screen |
 | `SUPER + Tab` / `ALT + Tab` | every workspace with its windows / the window switcher |
 | `ALT + ]` / `ALT + [` | volume up / down |
 | `SUPER + F12` / `F11` / `F10` | volume up / down / mute (with on-screen display) |
@@ -282,6 +293,8 @@ Thank you for the time and work you put into them. Please check out and star his
 **notwafel** for the audits, fixes and tests (#15, #25, #26, #28, #36, #38, #42, #44), and **M4rtwy**, **Patrick-M3ndes** and everyone who sent a fix or a report.
 
 The idea of the Dynamic bar's island, a clock that grows into the player, notifications and more, comes from [hyprdots](https://github.com/fedyaqq34356/hyprdots) by fedyaqq34356. The island here is written from scratch.
+
+The names of the emoji come from the [Unicode CLDR](https://cldr.unicode.org) and [unicode-emoji-json](https://github.com/muan/unicode-emoji-json).
 
 ## License
 MIT, see `LICENSE`.

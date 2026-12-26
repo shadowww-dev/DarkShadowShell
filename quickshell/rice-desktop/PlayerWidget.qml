@@ -123,8 +123,9 @@ Item {
         }
         T {
             anchors.centerIn: parent; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
-            visible: Lyrics.lyOff && Lyrics.lines.length === 0 && Lyrics.plain === ""
-            text: Tr.t("Lyrics are off: Settings > Language & region"); font.pixelSize: 12; color: pw.pal ? pw.pal.fg3 : "#8a8a8f"
+            visible: (Lyrics.lyOff || Lyrics.lyErr) && Player.has && Lyrics.lines.length === 0 && Lyrics.plain === ""
+            text: Lyrics.note; font.pixelSize: 12; color: pw.pal ? pw.pal.fg3 : "#8a8a8f"
+            MouseArea { anchors.fill: parent; enabled: Lyrics.lyOff; cursorShape: Qt.PointingHandCursor; onClicked: Lyrics.turnOn() }
         }
         Flickable { id: sw2;
             SmoothWheel { flick: sw2 }

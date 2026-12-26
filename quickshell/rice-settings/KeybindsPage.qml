@@ -1,6 +1,7 @@
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import "KeyFind.js" as KF
 
 // Settings > System > Keybinds: every key worth knowing, in groups, for the window manager that runs (Hyprland
 // or niri). Type to find one. The pencil next to a key gives the action other keys (rice-keymap; niri too);
@@ -14,7 +15,7 @@ Item {
     property var km: ({ hypr: false, keys: {}, binds: [] })
     property var editing: null     // [keys, what, id] of the key being changed
     function hyprKeys(h) {   // "SUPER + SHIFT + R" -> "Super + Shift + R"
-        const m = { SUPER: "Super", CTRL: "Ctrl", ALT: "Alt", SHIFT: "Shift" }
+        const m = { SUPER: "Super", CTRL: "Ctrl", ALT: "Alt", SHIFT: "Shift", slash: "/", period: ".", comma: ",", TAB: "Tab" }
         return h.split(" + ").map(p => m[p] || (p.length === 1 ? p.toUpperCase() : p.charAt(0).toUpperCase() + p.slice(1))).join(" + ")
     }
     // the keys of a line now: yours if you changed them
@@ -41,7 +42,7 @@ Item {
             ["Super + D", "Launcher: find and open apps", "launcher"], ["Alt + Space", "Launcher", "launcher2"],
             ["Super + E", "Files"], ["Super + U", "Settings (this window)", "settings"], ["Super + W", "Wallpapers", "wallpaper"],
             ["Super + A", "Quick switches: Wi-Fi, Bluetooth, Do not disturb ...", "quick"], ["Super + N", "Control center and notifications", "cc"],
-            ["Super + G", "Game bar", "gamebar"], ["Super + Alt + D", "Dashboard", "dashboard"], ["Super + L", "Lock the screen", "lock"],
+            ["Super + G", "Game bar", "gamebar"], ["Super + Shift + G", "Performance overlay and keys on screen", "hud"], ["Super + Shift + .", "Emoji", "emoji"], ["Super + Alt + D", "Dashboard", "dashboard"], ["Super + L", "Lock the screen", "lock"],
             ["Super + V", "Clipboard: everything you copied", "clipboard"] ] },
         { name: "Windows", sym: "select_window", keys: [
             ["Super + Q", "Close the window", "close"], ["Super + Shift + V", "Float / tile the window", "float"],
@@ -71,7 +72,7 @@ Item {
             ["Super + R", "Launcher: find and open apps", "launcher"], ["Alt + Space", "Launcher", "launcher2"],
             ["Super + E", "Files"], ["Super + U", "Settings (this window)", "settings"], ["Super + W", "Wallpapers", "wallpaper"],
             ["Super + A", "Quick switches: Wi-Fi, Bluetooth, Do not disturb ...", "quick"], ["Super + N", "Control center and notifications", "cc"],
-            ["Super + G", "Game bar", "gamebar"], ["Super + Alt + D", "Dashboard", "dashboard"], ["Super + L", "Lock the screen", "lock"],
+            ["Super + G", "Game bar", "gamebar"], ["Super + Shift + G", "Performance overlay and keys on screen", "hud"], ["Super + .", "Emoji", "emoji"], ["Super + Alt + D", "Dashboard", "dashboard"], ["Super + L", "Lock the screen", "lock"],
             ["Super + V", "Clipboard: everything you copied", "clipboard"] ] },
         { name: "Windows", sym: "select_window", keys: [
             ["Super + Q", "Close the window", "close"], ["Super + Shift + V", "Float / tile the window", "float"],
@@ -102,9 +103,21 @@ Item {
     ]
     function match(k) {
         if (q === "") return true
+        if (byKeys) return KF.match(keysOf(k), q) > 0
         const s = q.toLowerCase()
         return keysOf(k).toLowerCase().indexOf(s) >= 0 || k[1].toLowerCase().indexOf(s) >= 0 || I18n.t(k[1]).toLowerCase().indexOf(s) >= 0
     }
+
+    // V9.00: you typed keys ("super + w"): exactly those, and what they do. Yours from hyprland.lua are found too
+    readonly property bool byKeys: KF.isKeys(q)
+    readonly property var exact: {
+        if (!byKeys) return null
+        for (const g of groups) for (const k of g.keys) if (KF.match(keysOf(k), q) === 2) return { keys: keysOf(k), what: I18n.t(k[1]), sub: I18n.t(g.name), sym: g.sym, k: k }
+        for (const b of (km.binds || [])) { const h = hyprKeys(b.keys.split("+").join(" + ")); if (KF.match(h, q) === 2) return { keys: h, what: b.what && b.what.indexOf("__lua") < 0 ? b.what : I18n.t("A key of your own config"), sub: I18n.t("Your own keys"), sym: "person", k: null } }
+        return null
+    }
+    property var last: null
+    onExactChanged: if (exact) last = exact
 
     // one key, drawn as a key cap
     component Cap: Rectangle {
@@ -142,7 +155,7 @@ Item {
             radius: M3.sq ? 0 : (M3.rXL)
             color: M3.primaryContainer
             clip: true
-            Blob { width: 240; height: 240; x: parent.width - 170; y: -60; kind: "flower"; color: M3.alpha(M3.inkPrimaryC, 0.06) }
+            Blob { width: 240; height: 240; x: parent.width - 280; y: -60; kind: "flower"; color: M3.alpha(M3.inkPrimaryC, 0.06) }
             T { x: 24; y: 20; text: I18n.t("KEYS TO KNOW"); font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 1.2
                 color: M3.alpha(M3.inkPrimaryC, 0.75) }
             T { x: 24; y: 40; kind: "title"; text: I18n.t("Super is the key with the Windows logo"); font.pixelSize: 22; font.weight: Font.Medium
@@ -179,7 +192,7 @@ Item {
                 id: find
                 width: parent.width - tourBtn.width - 12
                 anchors.verticalCenter: parent.verticalCenter
-                placeholder: I18n.t("Find a key: screenshot, close, workspace ...")
+                placeholder: I18n.t("Type the keys (super + w) or what they do")
                 onTextChanged: page.q = text.trim()
             }
             Btn {
@@ -187,6 +200,41 @@ Item {
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                 text: I18n.t("Show me around"); sym: "tour"; icon: ""; variant: "tonal"
                 onClicked: if (page.ctl && page.ctl.startTour) page.ctl.startTour()
+            }
+        }
+
+        // ---------- the answer: exactly the keys you typed ----------
+        Item {
+            width: parent.width; height: page.exact ? 104 : 0; visible: height > 1; clip: true
+            Behavior on height { NumberAnimation { duration: M3.d(360); easing.type: Easing.OutCubic } }
+            Rectangle {
+                width: parent.width; height: 104; radius: M3.sq ? 0 : M3.rXL; color: M3.primaryContainer; clip: true
+                Blob { width: 190; height: 190; x: 40; y: -60; kind: "flower"; color: M3.alpha(M3.inkPrimaryC, 0.07) }
+                Row {
+                    x: 26; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                    Repeater {
+                        model: page.last ? page.last.keys.split(" + ").reduce((a, k, i) => i ? a.concat(["+", k]) : [k], []) : []
+                        delegate: Rectangle {
+                            id: ac
+                            required property string modelData
+                            required property int index
+                            readonly property bool plus: index % 2 === 1
+                            width: plus ? 14 : Math.max(52, at.implicitWidth + 30); height: 52; radius: M3.sq ? 0 : 17
+                            color: plus ? "transparent" : M3.primary
+                            T { id: at; anchors.centerIn: parent; text: ac.modelData; font.pixelSize: ac.plus ? 16 : 18; font.weight: Font.DemiBold; color: ac.plus ? M3.inkPrimaryC : M3.inkPrimary }
+                            scale: 0; Component.onCompleted: aIn.start()
+                            SequentialAnimation { id: aIn; PauseAnimation { duration: M3.d(ac.index * 40) } NumberAnimation { target: ac; property: "scale"; to: 1; duration: M3.d(360); easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
+                        }
+                    }
+                }
+                Column {
+                    anchors.right: parent.right; anchors.rightMargin: chg.visible ? chg.width + 36 : 28; anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width * 0.42; spacing: 3
+                    T { kind: "title"; width: parent.width; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; text: page.last ? page.last.what : ""; font.pixelSize: 20; font.weight: Font.Medium; color: M3.inkPrimaryC }
+                    T { width: parent.width; horizontalAlignment: Text.AlignRight; text: page.last ? page.last.sub : ""; font.pixelSize: 12; color: M3.alpha(M3.inkPrimaryC, 0.75) }
+                }
+                Btn { id: chg; visible: !!(page.last && page.last.k && page.last.k[2] && page.km.loaded); anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
+                    text: I18n.t("Change"); sym: "edit"; onClicked: page.editing = page.last.k }
             }
         }
 
@@ -257,7 +305,7 @@ Item {
         }
 
         T {
-            visible: page.q !== "" && page.groups.every(g => g.keys.filter(k => page.match(k)).length === 0)
+            visible: page.q !== "" && !page.exact && page.groups.every(g => g.keys.filter(k => page.match(k)).length === 0)
             width: parent.width; wrapMode: Text.WordWrap; topPadding: 12
             text: I18n.t("No key for \"") + page.q + I18n.t("\". Make your own on the ") + (page.niri ? "niri" : I18n.t("Hyprland")) + I18n.t(" page (Desktop).")
             color: M3.inkDim

@@ -435,9 +435,9 @@ FloatingWindow {
         { name: "", icon: "" },       // 39 (V5.04)
         { name: "", icon: "" },       // 40 (V5.07)
         { name: "Care", icon: "\uf0f1" },          // 41 (V6.00)
-        { name: "", icon: "" },          // 42 (V6.10)
-        { name: "", icon: "" },      // 43 (V6.55)
-        { name: "", icon: "" },   // 44 (V6.55)
+        { name: "Infinite Desktop", icon: "\uf0b2" },          // 42 (V8.70)
+        { name: "Performance overlay", icon: "\uf0e4" },      // 43 (V9.00)
+        { name: "Keys on screen", icon: "\uf11c" },   // 44 (V9.00)
         { name: "", icon: "" },    // 45 (V6.60)
         { name: "", icon: "" }      // 46 (V6.60)
     ]
@@ -450,11 +450,11 @@ FloatingWindow {
         { group: "wall", name: "Wallpaper", icon: "\uf03e", sym: "wallpaper", pages: [18], caption: I18n.t("Wallpaper and the colors it gives") },
         { group: "look", name: "Appearance", icon: "\udb80\udfd8", sym: "palette", pages: [34, 8, 13, 19, 9, 14], caption: I18n.t("Themes, colors, glass and blur, fonts, cursors and the dock") },
         { group: "motion", name: "Motion", icon: "\uf1e6", sym: "animation", pages: [20], caption: I18n.t("How windows and Settings move") },
-        { group: "desk", name: "Desktop", icon: "\uf108", sym: "desktop_windows", pages: [29, 12, 25, 36, 4, 11], caption: I18n.t("Look & feel, widgets, windows, window rules, %1 and the lock screen", wmLabel) },
+        { group: "desk", name: "Desktop", icon: "\uf108", sym: "desktop_windows", pages: [29, 12, 25, 36, 4, 42, 11], caption: I18n.t("Look & feel, widgets, windows, window rules, %1 and the lock screen", wmLabel) },
         { group: "bar", name: "Bar & launcher", icon: "\uf0c9", sym: "toolbar", pages: [2, 6, 7], caption: I18n.t("The bar, the dynamic island and the launcher") },
         { group: "snd", name: "Sound & language", icon: "\uf028", sym: "graphic_eq", pages: [1, 10, 26], caption: I18n.t("Sounds, notifications, language and region") },
         { group: "sys", name: "System", icon: "\uf013", sym: "settings", pages: [41, 30, 31, 28, 5, 23], caption: I18n.t("Care, keybinds, languages, monitors, recording and keyboard") },
-        { group: "game", name: "Gaming", icon: "\uf11b", sym: "sports_esports", pages: [16], caption: I18n.t("Play without distractions") },
+        { group: "game", name: "Gaming", icon: "\uf11b", sym: "sports_esports", pages: [16, 43, 44], caption: I18n.t("Play without distractions") },
         { group: "about", name: "About", icon: "\uf05a", sym: "info", pages: [17], caption: I18n.t("Version, system and credits") },
         { group: "upd", name: "Update Center", icon: "\uf021", sym: "system_update_alt", pages: [35], caption: I18n.t("Get the newest version, right here") }
     ]
@@ -1038,6 +1038,9 @@ FloatingWindow {
             PageSlot { nav: win; idx: 34; cur: win.page; file: "ThemesPage.qml" }
             PageSlot { nav: win; idx: 41; cur: win.page; file: "CarePage.qml" }
             PageSlot { nav: win; idx: 35; cur: win.page; file: "UpdatePage.qml" }
+            PageSlot { nav: win; idx: 42; cur: win.page; file: "CanvasPage.qml" }
+            PageSlot { nav: win; idx: 43; cur: win.page; file: "HudPage.qml" }
+            PageSlot { nav: win; idx: 44; cur: win.page; file: "KeysPage.qml" }
             PageSlot { nav: win; idx: 36; cur: win.page; file: "WindowRulesPage.qml" }
         }
 

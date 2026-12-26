@@ -206,7 +206,7 @@ Item {
             IconBtn { icon: "info"; ink: "white"; toggled: v.info; tip: "Details (I)"; onClicked: v.info = !v.info }
             IconBtn { id: moreB; icon: "more_vert"; ink: "white"
                 onClicked: Ui.menu([
-                    !v.cur.video ? { icon: "wallpaper", text: "Set as wallpaper", act: function() { v.ph.wallpaper(v.cur.path) } } : null,
+                    !v.cur.video ? { icon: "wallpaper", text: "Use as wallpaper", act: function() { v.ph.wallpaper(v.cur.path) } } : null,
                     !v.cur.video ? { icon: "content_copy", text: "Copy the picture", key: "Ctrl+C", act: function() { v.ph.copyImage(v.cur.path) } } : null,
                     !v.cur.video ? { icon: "edit", text: "Edit", act: function() { v.ph.edit(v.cur.path) } } : null,
                     v.cur.video ? { icon: "play_circle", text: "Play in Player", act: function() { Sys.app("player", [v.cur.path]) } } : null,

@@ -1,20 +1,37 @@
 #!/usr/bin/env bash
-# rice-fps on|off|state|now   FPS for the game bar from MangoHud's log (games started with `mangohud`,
+# rice-fps on|off|state|now   FPS for the game bar and the overlay from MangoHud's log (games started with `mangohud`,
 # or Steam launch option `mangohud %command%`). "on" adds a small block to ~/.config/MangoHud/MangoHud.conf that
-# makes MangoHud write one line per second to ~/.cache/rice/mangohud; "off" takes it out again.
+# makes MangoHud write ten lines a second to ~/.cache/rice/mangohud; "off" takes it out again.
+# rice-fps hud on|off         the same for the shell's own overlay (rice-hud): MangoHud's own one stays hidden meanwhile
 conf="$HOME/.config/MangoHud/MangoHud.conf"
 dir="$HOME/.cache/rice/mangohud"
+want="$HOME/.config/rice/fps"          # who needs it: "bar" and / or "hud"
 begin="# >>> DarkShadow game bar (rice-fps)"
 end="# <<< DarkShadow game bar"
 strip() { [ -f "$conf" ] && sed -i "/^$begin\$/,/^$end\$/d" "$conf"; }
+has() { grep -qxF "$1" "$want" 2>/dev/null; }
+write() {
+  strip
+  has bar || has hud || return 0
+  mkdir -p "$(dirname "$conf")" "$dir"
+  # a file without a new line at its end: the block starts on its own line
+  [ -s "$conf" ] && [ -n "$(tail -c1 "$conf")" ] && echo >>"$conf"
+  { printf '%s\noutput_folder=%s\nlog_interval=100\nautostart_log=1\nlog_duration=0\n' "$begin" "$dir"
+    has hud && echo no_display
+    echo "$end"; } >>"$conf"
+}
+put() {
+  mkdir -p "$HOME/.config/rice"
+  # an older version: the block is there, but not who wanted it
+  [ -f "$want" ] || { grep -qxF "$begin" "$conf" 2>/dev/null && echo bar >"$want"; }
+  { grep -vxF "$1" "$want" 2>/dev/null; [ "$2" = on ] && echo "$1"; } >"$want.new"; mv "$want.new" "$want"
+  write
+}
 case "${1:-state}" in
-  on)
-    mkdir -p "$(dirname "$conf")" "$dir"
-    strip
-    printf '%s\noutput_folder=%s\nlog_interval=1000\nautostart_log=1\nlog_duration=0\n%s\n' "$begin" "$dir" "$end" >>"$conf"
-    echo "FPS for the game bar: on (start games with mangohud)" ;;
-  off) strip; echo "FPS for the game bar: off" ;;
-  state) grep -qxF "$begin" "$conf" 2>/dev/null && echo on || echo off ;;
+  on) put bar on; echo "FPS for the game bar: on (start games with mangohud)" ;;
+  off) put bar off; echo "FPS for the game bar: off" ;;
+  hud) case "${2:-}" in on|off) put hud "$2" ;; *) echo "usage: rice-fps hud on|off" >&2; exit 1 ;; esac ;;
+  state) if [ -f "$want" ]; then has bar && echo on || echo off; else grep -qxF "$begin" "$conf" 2>/dev/null && echo on || echo off; fi ;;
   now)
     # the newest log, only while it is still being written
     f="$(ls -t "$dir"/*.csv 2>/dev/null | head -1)"
@@ -24,5 +41,5 @@ case "${1:-state}" in
     tail -n 1 "$f" | cut -d, -f1 | awk '{ if ($1 + 0 > 0) printf "%d\n", $1 + 0.5 }'
     # keep the folder small: logs older than a day go
     find "$dir" -name '*.csv' -mtime +1 -delete 2>/dev/null ;;
-  *) echo "usage: rice-fps on|off|state|now" >&2; exit 1 ;;
+  *) echo "usage: rice-fps on|off|state|now | hud on|off" >&2; exit 1 ;;
 esac

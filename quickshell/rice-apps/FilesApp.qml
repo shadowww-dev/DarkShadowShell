@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Io
 import QtQuick
 import Qt.labs.folderlistmodel
 
@@ -404,9 +405,17 @@ Item {
         if (cur.indexOf(p) === 0) go(Theme.home)
         bmT.restart()
     }
+    // V9.00: it says what really happened (it said "set" even when the wallpapers of the shell were off)
+    Process {
+        id: wp
+        property string name: ""
+        stderr: StdioCollector { id: wpe }
+        onExited: function(code) { Ui.snack(code === 0 ? "“" + wp.name + "” is your wallpaper now" : (wpe.text.trim().replace(/^rice-walls: /, "") || "It could not be set")) }
+    }
     function wallpaper(e) {
-        Sys.sh('exec bash "$HOME/.config/quickshell/hyprquickpaper/commands.sh" "$1"', [e.path])
-        Ui.snack("Wallpaper set: the colors follow it")
+        wp.name = e.name || e.path.split("/").pop()
+        wp.command = [Quickshell.env("HOME") + "/.local/bin/rice-walls", "set", e.path]
+        wp.running = true
     }
     function terminalHere(p) { Sys.sh('cd "$1" && exec "$HOME/.local/bin/rice-term"', [p || cur]) }
     function copyPaths() { const ps = selPaths(); Quickshell.execDetached(["wl-copy", ps.length > 0 ? ps.join("\n") : cur]); Ui.snack(ps.length > 1 ? "Paths copied" : "Path copied") }
@@ -441,6 +450,7 @@ Item {
             one && !e.dir ? { icon: "apps", text: "Open with …", act: function() { files.openWith(e) } } : null,
             one && k === "image" ? { icon: "photo_library", text: "Open in Photos", act: function() { Sys.app("photos", [e.path]) } } : null,
             (k === "audio" || k === "video") ? { icon: "play_circle", text: "Play in Player", act: function() { Sys.app("player", l.map(function(x) { return x.path })) } } : null,
+            one && (k === "image" || k === "video") ? { icon: "wallpaper", text: k === "video" ? "Use as live wallpaper" : "Use as wallpaper", act: function() { files.wallpaper(e) } } : null,
             one && !e.dir ? { icon: "visibility", text: "Quick look", key: "Space", act: function() { quick.show(e) } } : null,
             { sep: true },
             { icon: "content_cut", text: "Cut", key: "Ctrl+X", act: function() { files.clip("cut") } },
@@ -450,7 +460,6 @@ Item {
             { sep: true },
             one && k === "archive" ? { icon: "unarchive", text: "Extract here", act: function() { files.extractE(e) } } : null,
             { icon: "folder_zip", text: "Compress …", act: compressSel },
-            one && k === "image" ? { icon: "wallpaper", text: "Set as wallpaper", act: function() { files.wallpaper(e) } } : null,
             one ? { icon: isStar ? "star_rate" : "star", text: isStar ? "Not starred" : "Star", act: function() { files.star(e, !isStar) } } : null,
             one && e.dir ? { icon: "bookmark_add", text: "Bookmark", act: function() { files.mark(e.path) } } : null,
             one && e.dir ? { icon: "terminal", text: "Open a terminal here", act: function() { files.terminalHere(e.path) } } : null,

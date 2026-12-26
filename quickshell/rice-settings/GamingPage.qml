@@ -27,6 +27,11 @@ Item {
     Timer { id: fxRefresh; interval: 1500; onTriggered: if (!fxProc.running) fxProc.running = true }
     Timer { interval: 5000; running: page.visible; repeat: true; onTriggered: if (!fxProc.running) fxProc.running = true }
 
+    // the overlay and the keys over games (rice-hud)
+    property var hud: ({})
+    FileView { path: Quickshell.env("HOME") + "/.config/rice/hud.json"; watchChanges: true; printErrors: false; onFileChanged: reload()
+        onLoaded: { try { page.hud = JSON.parse(text()) } catch (e) { } } }
+
     // ---------- power mode (power-profiles-daemon) ----------
     property string profile: ""
     property bool havePP: false
@@ -131,6 +136,31 @@ Item {
             Btn { anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
                 text: I18n.t("Open"); sym: "open_in_new"; icon: ""; primary: true
                 onClicked: Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-gamebar\" open"]) }
+        }
+
+        // V9.00: what shows over your games
+        Row {
+            width: parent.width; spacing: 10
+            Repeater {
+                model: [{ g: "perf", p: 43, n: "Performance overlay", d: "FPS, heat and load, built by you", s: "speed" },
+                        { g: "keys", p: 44, n: "Keys on screen", d: "osu!, 4K, 7K, WASD or your own", s: "keyboard" }]
+                delegate: Rectangle {
+                    id: hc
+                    required property var modelData
+                    readonly property bool on: !!(page.hud[modelData.g] && page.hud[modelData.g].on)
+                    width: (parent.width - 10) / 2; height: 96; radius: M3.sq ? 0 : (M3.rL); color: hm.containsMouse ? M3.surfaceHigh : M3.surfaceC
+                    Behavior on color { ColorAnimation { duration: 160 } }
+                    MouseArea { id: hm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.ctl.page = hc.modelData.p }
+                    Rectangle { x: 18; anchors.verticalCenter: parent.verticalCenter; width: 48; height: 48; radius: M3.sq ? 0 : (hc.on ? 24 : 16); color: hc.on ? M3.primary : M3.secondaryContainer
+                        Behavior on radius { NumberAnimation { duration: M3.d(320); easing.type: Easing.OutBack } }
+                        Icon { anchors.centerIn: parent; name: hc.modelData.s; glyph: "\uf11c"; size: 22; color: hc.on ? M3.inkPrimary : M3.inkSecondaryC } }
+                    Column { x: 80; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 80 - 90; spacing: 3
+                        T { width: parent.width; elide: Text.ElideRight; text: I18n.t(hc.modelData.n); font.pixelSize: 14; font.weight: Font.Medium }
+                        T { kind: "reading"; width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight; font.pixelSize: 12; color: M3.inkDim; text: I18n.t(hc.modelData.d) } }
+                    Tog { anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter; checked: hc.on
+                        onToggled: function(v) { Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/rice-hud", "toggle", hc.modelData.g, v ? "on" : "off"]) } }
+                }
+            }
         }
 
         // the gaming workspace (it lives with the window rules)

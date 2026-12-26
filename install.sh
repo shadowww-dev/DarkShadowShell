@@ -20,7 +20,7 @@ MATUGEN_VERSION="4.2.0"
 BIBATA_VERSION="v2.0.7"
 
 T_START=$SECONDS; HAD_INFINITE=0; [ -e "$HOME/.local/bin/rice-canvasd" ] && HAD_INFINITE=1
-ASSUME_YES=0; DRY_RUN=0; MODE=install; SKIP_PKGS=0; PULLED=0; TAKE_SETTINGS_ARG=0; WM_ARG=""; AUR_ARG=""; HELPER_ARG=""; DOCTOR=0
+CLASSIC=0; ASSUME_YES=0; DRY_RUN=0; MODE=install; SKIP_PKGS=0; PULLED=0; TAKE_SETTINGS_ARG=0; WM_ARG=""; AUR_ARG=""; HELPER_ARG=""; DOCTOR=0
 usage() {
   cat <<U
 DarkShadowShell Reimagined installer V$RICE_VERSION
@@ -42,6 +42,7 @@ Usage: ./install.sh [options]
       --uninstall    take DarkShadowShell Reimagined off this computer (same as: rice-uninstall; --help shows its options)
       --skip=a,b     leave out extras: kitty fish nautilus fastfetch cava calendar pavucontrol mpvpaper
       --minimal      leave out all of those extras
+      --classic      the plain installer: questions one after another instead of the full screen
       --all-extras   put the extras you left out before back in
   -h, --help         this help
 U
@@ -74,6 +75,7 @@ for a in "$@"; do
     --skip=*) SKIP_ARG="$SKIP_ARG ${a#--skip=}"; SKIP_SET=1 ;;
     --minimal) SKIP_ARG="$SKIP_ARG all"; SKIP_SET=1 ;;
     --all-extras) SKIP_ARG=""; SKIP_SET=2 ;;
+    --classic) CLASSIC=1 ;;
     -h|--help) usage; exit 0 ;;
     *) fail "Unknown option: $a"; usage; exit 2 ;;
   esac
@@ -82,6 +84,15 @@ done
 if [ "$(id -u)" = 0 ] && [ -z "${SHADOWS_ALLOW_ROOT:-}" ]; then
   fail "Run this as your normal user, not root. It installs into your home folder and asks for sudo when needed."
   exit 1
+fi
+
+# V9.00: the installer with a face (install/tui.py) when nothing was asked for on the command line and there is a
+# terminal and Python. It gathers your choices and then runs this very script with them (RICE_TUI=1), so what happens
+# is the same either way. 97: it could not start here, then the plain one goes on
+if [ "$CLASSIC" = 0 ] && [ "${RICE_TUI:-0}" = 0 ] && [ "${RICE_GUI:-0}" = 0 ] && { [ "$#" = 0 ] || { [ "$#" = 1 ] && [ "$DRY_RUN" = 1 ]; }; } && [ "$IS_TTY" = 1 ] \
+   && [ "${TERM:-dumb}" != dumb ] && python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2>/dev/null; then
+  python3 -B "$ROOT/install/tui.py" "$@"; rc=$?
+  [ "$rc" = 97 ] || exit "$rc"
 fi
 
 # running as root on purpose (SHADOWS_ALLOW_ROOT: a container, a VM): there is nothing to ask sudo for
@@ -97,7 +108,7 @@ done
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BK="$HOME/.config/darkshadows-shell-backup-$STAMP"
-LOG="$(mktemp "${TMPDIR:-/tmp}/darkshadows-shell-install-XXXXXX.log")"
+LOG="${RICE_LOG:-$(mktemp "${TMPDIR:-/tmp}/darkshadows-shell-install-XXXXXX.log")}"
 IN_HYPR=0; [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v hyprctl >/dev/null 2>&1 && IN_HYPR=1
 IN_NIRI=0; [ -n "${NIRI_SOCKET:-}" ] && command -v niri >/dev/null 2>&1 && IN_NIRI=1
 BIN="$HOME/.local/bin"
@@ -1225,6 +1236,8 @@ step_finish() {
   task "Window manager: $(wm_name)" remember_wm
   task "Graphics card (NVIDIA cursor)" write_gpu
   task "Loading the shell's modules in Hyprland" wire_hypr
+  # Infinite Desktop, when you have it: the file it wrote, as this version writes it
+  [ -e "$HOME/.config/hypr/rice-canvas.lua" ] && [ -x "$BIN/rice-canvas" ] && T=10 t "$BIN/rice-canvas" refresh
   local fx; fx="$(mktemp)"
   task "Fitting the config to this computer" fixup "$fx"
   grep -v '^nothing to fix$' "$fx" 2>/dev/null | while IFS= read -r line; do note "$line"; done
@@ -1458,6 +1471,11 @@ fi
 # Hyprland by default (what runs now, or what was set up before, is kept); --wm=niri or --wm=both for others
 WM="${WM_ARG:-$(wm_guess)}"
 wm_packages
+# the terminal and the browser picked in install/tui.py
+if [ -n "${RICE_ADD_PKGS:-}" ]; then
+  read -r -a add_pkgs <<<"$RICE_ADD_PKGS"
+  ARCH_PKGS+=("${add_pkgs[@]}"); FEDORA_PKGS+=("${add_pkgs[@]}")
+fi
 # V6.83: the extras you left out: --skip= / --minimal now, or what you chose before (~/.config/rice/skip)
 SKIP_FILE="$HOME/.config/rice/skip"
 case "$SKIP_SET" in
@@ -1550,7 +1568,7 @@ if [ "${#old_there[@]}" -gt 0 ] && [ "$DRY_RUN" != 1 ]; then
     gentoo) note "If you do not either:  sudo emerge --ask --depclean ${old_there[*]}" ;;
   esac
 fi
-if [ "$HAD_INFINITE" = 1 ] && id -nG "$USER" 2>/dev/null | tr ' ' '\n' | grep -qx input; then
+if [ "$HAD_INFINITE" = 1 ] && [ ! -e "$HOME/.config/hypr/rice-canvas.lua" ] && id -nG "$USER" 2>/dev/null | tr ' ' '\n' | grep -qx input; then
   info "Infinite Desktop is gone, and it was the only part that needed the input group"
   note "To leave the group:  sudo gpasswd -d $USER input"
 fi

@@ -21,13 +21,14 @@ CONF = os.path.expanduser("~/.config/rice/keys.conf")
 DEFAULTS = {
     "terminal": "SUPER + Return", "launcher": "SUPER + R", "launcher2": "ALT + Space", "settings": "SUPER + U",
     "wallpaper": "SUPER + W", "quick": "SUPER + A", "cc": "SUPER + N", "gamebar": "SUPER + G",
+    "hud": "SUPER + SHIFT + G", "emoji": "SUPER + period",
     "dashboard": "SUPER + ALT + D", "lock": "SUPER + L", "close": "SUPER + Q", "float": "SUPER + SHIFT + V", "clipboard": "SUPER + V",
     "shot": "Print", "shotfull": "SHIFT + Print", "record": "SUPER + SHIFT + R", "widgets": "SUPER + ALT + W",
     "fullscreen": "SUPER + SHIFT + F", "maximize": "SUPER + CTRL + F", "browser": "SUPER + B", "taskview": "SUPER + TAB", "switcher": "ALT + TAB", "keys": "SUPER + slash",
     "minimize": "SUPER + H", "restore": "SUPER + SHIFT + H", "stack": "SUPER + T", "stack_next": "SUPER + CTRL + right", "stack_prev": "SUPER + CTRL + left", "join_left": "SUPER + CTRL + SHIFT + left", "join_right": "SUPER + CTRL + SHIFT + right",
 }
 # niri: the same actions, its keys (the launcher is SUPER + D there)
-NIRI_DEFAULTS = dict(DEFAULTS, launcher="SUPER + D")
+NIRI_DEFAULTS = dict(DEFAULTS, launcher="SUPER + D", emoji="SUPER + SHIFT + period")
 for _k in ("fullscreen", "maximize", "browser"):
     NIRI_DEFAULTS.pop(_k, None)      # niri has Mod+Shift+F / Mod+F itself
 # niri: no minimizing; stacking is niri's own (Mod+T tabs, Mod+[ ] consume / expel)
@@ -63,6 +64,7 @@ APPS = [
     ["Alt + Space", "Launcher", "launcher2"], ["Super + E", "Files", ""], ["Super + U", "Settings", "settings"],
     ["Super + W", "Wallpapers", "wallpaper"], ["Super + A", "Quick switches", "quick"],
     ["Super + N", "Control center and notifications", "cc"], ["Super + G", "Game bar", "gamebar"],
+    ["Super + Shift + G", "Performance overlay and keys on screen", "hud"], ["Super + .", "Emoji", "emoji"],
     ["Super + Alt + D", "Dashboard", "dashboard"], ["Super + L", "Lock the screen", "lock"],
     ["Super + V", "Clipboard: everything you copied", "clipboard"], ["Super + B", "Web browser", "browser"], ["Super + /", "These keys", "keys"]]
 SHEET_HYPR = [
@@ -84,7 +86,7 @@ SHEET_HYPR = [
     ("Desktop", "desktop_windows", [["Super + Alt + W", "Edit the desktop widgets", "widgets"], ["Super + M", "Log out", ""]]),
 ]
 SHEET_NIRI = [
-    ("Apps and menus", "apps", [[("Super + D" if k[2] == "launcher" else k[0]), k[1], k[2]] for k in APPS]),
+    ("Apps and menus", "apps", [[{"launcher": "Super + D", "emoji": "Super + Shift + ."}.get(k[2], k[0]), k[1], k[2]] for k in APPS]),
     ("Windows", "select_window", [
         ["Super + Q", "Close the window", "close"], ["Super + Shift + V", "Float / tile the window", "float"],
         ["Super + F", "Make the column as wide as the screen", ""], ["Super + Shift + F", "Fullscreen", ""],
@@ -100,7 +102,7 @@ SHEET_NIRI = [
     ("Desktop", "desktop_windows", [["Super + Alt + W", "Edit the desktop widgets", "widgets"],
                                     ["Super + Shift + P", "Screens off", ""], ["Super + Shift + E", "Log out", ""]]),
 ]
-NICE = {"SUPER": "Super", "CTRL": "Ctrl", "ALT": "Alt", "SHIFT": "Shift", "slash": "/", "TAB": "Tab", "RETURN": "Return"}
+NICE = {"SUPER": "Super", "CTRL": "Ctrl", "ALT": "Alt", "SHIFT": "Shift", "slash": "/", "period": ".", "comma": ",", "TAB": "Tab", "RETURN": "Return"}
 
 
 def pretty(keys):
