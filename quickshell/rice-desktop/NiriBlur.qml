@@ -11,7 +11,7 @@ import QtQuick
 // The blur follows copies of the items placed by their plain positions (x, y of the item and of the items it
 // sits in), not by where an animation (scale, Translate) shows them for a moment: a region read in the middle of
 // an opening animation stayed there afterwards, a few pixels off (a pale band above menus, around the bar).
-// So `on` should be true only once the part has settled.
+// Callers that supply geometryProgress can follow their axis-aligned transforms during the animation.
 Item {
     id: nb
     property var win: null
@@ -19,6 +19,8 @@ Item {
     property real radius: 0
     property var radii: []
     property bool on: true
+    // Opt in for axis-aligned opening animations; the progress invalidates the mapped geometry each frame.
+    property real geometryProgress: -1
     // V8.60: a window whose parts move as one says how (WidgetWindow.qml): the blur moves with them, and ends exactly on
     // their place
     property real dx: 0
@@ -34,6 +36,13 @@ Item {
     // where an item is in the window: its plain position, and the scale of items that grow from their top left
     // corner (a widget's size); other scales and Translates are animations, which are left out
     function geo(t) {
+        if (nb.geometryProgress >= 0) {
+            const start = t.mapToItem(nb, 0, 0)
+            const end = t.mapToItem(nb, t.width, t.height)
+            const sx = t.width > 0 ? (end.x - start.x) / t.width : 1
+            const sy = t.height > 0 ? (end.y - start.y) / t.height : 1
+            return { x: start.x, y: start.y, k: sx, ky: sy }
+        }
         let x = 0, y = 0, k = 1
         for (let p = t; p && p !== nb.parent; p = p.parent) {
             const s = (p.transformOrigin === Item.TopLeft && p.scale > 0) ? p.scale : 1
@@ -54,10 +63,10 @@ Item {
             x: nb.grow === 1 && nb.dx === 0 && nb.dy === 0 ? g.x : Math.ceil(nb.cx + (g.x - nb.cx) * nb.grow + nb.dx)
             y: nb.grow === 1 && nb.dx === 0 && nb.dy === 0 ? g.y : Math.ceil(nb.cy + (g.y - nb.cy) * nb.grow + nb.dy)
             width: src && src.visible !== false ? src.width * k : 0
-            height: src ? src.height * k : 0
+            height: src ? src.height * (g.ky ?? g.k) * nb.grow : 0
             // the rounded corners as a few steps that stay inside the curve: rounded regions came out square on
             // some setups (pale squares at the corners of cards and menus), steps inside the corner never show
-            readonly property real rr: Math.min(width / 2, height / 2, ((nb.radii || []).length > index ? nb.radii[index] : nb.radius) * k)
+            readonly property real rr: Math.min(width / 2, height / 2, ((nb.radii || []).length > index ? nb.radii[index] : nb.radius) * Math.min(k, (g.ky ?? g.k) * nb.grow))
             Repeater {
                 id: steps
                 model: nb.steps

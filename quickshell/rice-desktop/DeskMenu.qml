@@ -135,8 +135,8 @@ Scope {
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "rice-deskmenu"
         WlrLayershell.keyboardFocus: dm.shown ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-        // niri: frosted glass behind the card once it has settled (gaming mode and Light mode: none, Look.flat)
-        NiriBlur { win: win; items: [card]; radius: Look.sq ? 0 : (card.radius); on: dm.open && dm.t > 0.98 }
+        // niri: frosted glass follows the animated card (gaming mode and Light mode: none, Look.flat)
+        NiriBlur { win: win; items: [card]; radius: Look.sq ? 0 : (card.radius); geometryProgress: dm.t; on: dm.t > 0 }
 
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: dm.close() }
         // the arrows and Enter work too
