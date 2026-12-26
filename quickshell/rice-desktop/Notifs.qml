@@ -195,7 +195,9 @@ Scope {
         anchors { top: nfy.posY === "top"; bottom: nfy.posY === "bottom"; right: nfy.posX === "right"; left: nfy.posX === "left" }
         margins { top: 50; bottom: 10; left: 4; right: 4 }
         implicitWidth: nfy.popW + 40
-        implicitHeight: Math.max(10, popCol.implicitHeight + 40)
+        // one size for a few of them: a window that grows is squeezed for a moment on Hyprland. Only the pop-ups take clicks
+        implicitHeight: Math.max(620, Math.ceil((popCol.implicitHeight + 40) / 310) * 310)
+        mask: Region { item: popCol }
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "rice-notify-popup"

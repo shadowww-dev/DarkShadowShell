@@ -3,7 +3,8 @@ import QtQuick.Shapes
 
 // The battery, Material 3 style (the bar, the dock, the battery menu; Settings has the same file for its pictures).
 // kind: pixel (the number inside, like on Google's Pixels), capsule, ring, upright, outline, segments, number.
-// Green while it charges (with a bolt), amber in Power saver (with a plus), red when it is nearly empty.
+// V9.1.3: in the color of your wallpaper, also while it charges (a bolt, a lighter tone) and in Power saver (a plus); red when
+// it is nearly empty. signs: the old colors, green while it charges and amber in Power saver.
 Item {
     id: bi
     property string kind: "pixel"
@@ -13,10 +14,13 @@ Item {
     property real s: 18                       // how tall it is
     property color fg: "#F6F5F4"              // the text beside it, the empty part
     property color accent: fg                 // the full part, when nothing is special
+    property bool signs: false
     property string family: "Google Sans Flex"
     readonly property bool low: !charging && pct <= 15
-    readonly property color tone: charging ? "#8FD9A8" : (low ? "#FF8A80" : (saver ? "#F5C860" : accent))
-    readonly property color ink: "#15191B"
+    readonly property bool bright: 0.3 * accent.r + 0.59 * accent.g + 0.11 * accent.b > 0.5
+    readonly property color tone: low ? (bright ? "#FF8A80" : "#C4382F") : signs && charging ? "#8FD9A8" : signs && saver ? "#F5C860"
+        : charging ? (bright ? Qt.tint(accent, "#40FFFFFF") : Qt.tint(accent, "#30000000")) : accent
+    readonly property color ink: 0.3 * tone.r + 0.59 * tone.g + 0.11 * tone.b > 0.5 ? "#15191B" : "#FFFFFF"
     readonly property color empty: Qt.rgba(fg.r, fg.g, fg.b, 0.26)
     readonly property bool mark: charging || saver
     // it glides to a new level

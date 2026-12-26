@@ -1,6 +1,7 @@
 import Quickshell
 import Quickshell.Wayland
 import QtQuick
+import "pour.js" as P
 
 // V9.1.2: a window that is one big card and comes out of the bar. With the Flow bar it is one piece with it and pours out of its
 // middle; over a game (or with another bar) it drops in from the edge of the screen. The window is as big as the card, so a
@@ -12,6 +13,7 @@ PanelWindow {
     property bool open: false
     property real cardW: 880
     property real cardH: 400
+    property real room: cardH                   // the most it can grow to while it is open (the window keeps one size)
     property color fill: pal ? pal.surface : "#141414"
     default property alias inside: hold.data
     readonly property alias card: shape
@@ -26,26 +28,31 @@ PanelWindow {
         pre = true
         Qt.callLater(function() { if (pw.pre) { pw.open = true; goT.restart() } })
     }
-    function hide() { pre = false; if (!open) return; open = false; goT.stop(); run(0, 230) }
+    function hide() { pre = false; if (!open) return; open = false; goT.stop(); if (hug) t = P.turn(t, false, give); run(0, 280) }
     NumberAnimation { id: tA; target: pw; property: "t"; easing.type: Easing.Linear }
     Timer { id: goT; interval: 30; onTriggered: pw.run(1, 480) }
     function run(v, ms) { tA.stop(); tA.from = t; tA.to = v; tA.duration = Math.max(1, ms * Math.abs(v - t)); tA.start(); Look.hush(ms + 80) }
-    function back(x, s) { const p = Math.max(0, Math.min(1, x)) - 1; return 1 + (s + 1) * p * p * p + s * p * p }
-    readonly property real kh: open ? back(t / 0.85, hug ? 0.7 : 0.4) : t * t
-    readonly property real kw: open ? back((t - 0.08) / 0.92, 0.45) : Math.pow(t, 1.4)
+    // out of the bar (pour.js); without the Flow bar the whole card comes down and grows the last bit
+    readonly property real give: 0.6
+    readonly property real kh: hug ? P.high(t, open, give) : 1
+    readonly property real kw: hug ? P.wide(t, open, give, 0.42) : 1
+    readonly property real fit: P.fit(kw, kh)
+    readonly property real soft: hug ? 1 : open ? P.back(t, 0.5) : 1 - Math.pow(1 - t, 2)
 
     // where it lies on the screen
     readonly property rect spot: { const w = screen ? screen.width : 1920, h = screen ? screen.height : 1080; return Qt.rect((w - cardW) / 2, up ? h - edge - off - cardH : edge + off, cardW, cardH) }
     screen: Mon.screen
     visible: open || (t > 0.005 && !closeT.done)
     Timer { id: closeT; property bool done: false; interval: 600; running: !pw.open; onRunningChanged: if (running) done = false; onTriggered: done = true }
+    // V9.1.3: (the timer is still "done" from the last time: the window went away and came back at the start of every close)
+    Connections { target: pw; function onOpenChanged() { if (pw.open) closeT.done = false } }
     color: "transparent"
     anchors { top: !pw.up; bottom: pw.up }
     readonly property int off: hug ? 0 : 12
     readonly property real edge: hug && bar.shownBar ? bar.barH + bar.gap * 2 : 0
     margins { top: pw.edge; bottom: pw.edge }
     implicitWidth: cardW + 52
-    implicitHeight: cardH + off + 34
+    implicitHeight: Math.max(room, cardH) + off + 34
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
@@ -54,11 +61,12 @@ PanelWindow {
 
     Item {
         id: shape
-        width: Math.max(20, 96 + (pw.cardW - 96) * pw.kw)
+        width: Math.max(20, pw.cardW * pw.kw)
         height: Math.max(0, pw.cardH * pw.kh)
         x: (pw.width - width) / 2
-        y: pw.up ? pw.height - height - pw.off : pw.off - (pw.hug ? 0 : (1 - Math.min(1, pw.kh)) * 30)
-        opacity: pw.hug ? 1 : Math.min(1, pw.t * 5)
+        y: pw.up ? pw.height - height - pw.off : pw.off - (1 - pw.soft) * 26
+        scale: 0.94 + 0.06 * pw.soft; transformOrigin: pw.up ? Item.Bottom : Item.Top
+        opacity: pw.hug ? 1 : Math.min(1, pw.t * 3)
         Rectangle {
             anchors.fill: parent
             readonly property real r: Look.sq ? 0 : Math.min(height / 2, width / 2, 32)
@@ -78,8 +86,8 @@ PanelWindow {
                 id: hold
                 x: (shape.width - width) / 2; y: pw.up ? shape.height - height : 0
                 width: pw.cardW; height: pw.cardH
-                opacity: Math.max(0, Math.min(1, (pw.t - 0.05) / 0.25))
-                transform: Translate { y: (1 - Math.min(1, pw.kh)) * (pw.up ? 60 : -60) }
+                opacity: pw.hug ? P.seen(pw.fit, pw.open) : 1; scale: pw.fit
+                transformOrigin: pw.up ? Item.Bottom : Item.Top
             }
         }
     }

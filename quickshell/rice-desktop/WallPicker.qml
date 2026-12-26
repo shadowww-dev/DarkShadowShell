@@ -33,6 +33,8 @@ PanelWindow {
     visible: open || (t > 0.01 && !closeT.done)
     // if the closing animation ever stalls (the compositor sent no frames for a moment), it still goes away
     Timer { id: closeT; property bool done: false; interval: 600; running: !open; onRunningChanged: if (running) done = false; onTriggered: done = true }
+    // V9.1.3: (the timer is still "done" from the last time: the window went away and came back at the start of every close)
+    Connections { target: wp; function onOpenChanged() { if (wp.open) closeT.done = false } }
     NiriBlur { win: wp; items: [bar]; radius: Look.sq ? 0 : (bar.radius); on: wp.open && wp.et > 0.97 }
     color: "transparent"
     anchors { top: true; left: true; right: true; bottom: true }

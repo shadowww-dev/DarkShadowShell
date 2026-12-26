@@ -22,7 +22,7 @@ Item {
     property var pp: (bp && bp.memo.pp) || ({ installed: false, running: false, profiles: [], active: "", why: "" })
     property bool awake: false
     property bool ppWait: false
-    readonly property color tone: charging ? "#8FD9A8" : (pct <= 15 ? "#FF8A80" : (pp.active === "power-saver" ? "#F5C860" : bp.acc))
+    readonly property color tone: !charging && pct <= 15 ? "#FF8A80" : bp.acc        // (V9.1.3: your wallpaper's color while it charges too)
     function span(sec) {
         const m = Math.round(sec / 60)
         if (m <= 0 || m > 2880) return ""

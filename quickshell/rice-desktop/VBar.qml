@@ -405,7 +405,7 @@ PanelWindow {
         Item { id: vbt; visible: vb.hasBatt; width: vbi.width; height: vbi.height + 6
             // narrow: a ring or the plain number fits a side bar best
             BattIcon { id: vbi; anchors.centerIn: parent; kind: vb.bc.batt_style === "number" ? "number" : (vb.bc.batt_style === "ring" ? "ring" : "pixel"); s: kind === "number" ? 14 : (kind === "ring" ? 20 : 15)
-                pct: vb.battPct; charging: vb.charging; fg: vb.fg; accent: vb.bc.batt_color === "theme" ? Look.accentHi : vb.fg; family: Fonts.main }
+                pct: vb.battPct; charging: vb.charging; fg: vb.fg; accent: vb.bc.batt_tint === "white" ? vb.fg : Look.accentHi; signs: vb.bc.batt_tint === "signs"; family: Fonts.main }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("click"); vb.run("\"$HOME/.local/bin/rice-battery\" menu " + vb.menuAt(vbt)) } }
         }
     }

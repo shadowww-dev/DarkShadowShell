@@ -12,7 +12,7 @@ Item {
     property var set: function(k, v, live) { }
     property int rev: 0                        // changes with every change: get() is asked again
     property int tab: 0
-    readonly property var drawn: ["pen", "bubble", "fine", "rail", "beads"]
+    readonly property var drawn: ["pen", "bubble", "glass", "fine", "rail", "beads"]
     readonly property string sty: { rev; return String(get("style", lock ? "pen" : "expressive")) }
     readonly property bool isDrawn: drawn.indexOf(sty) >= 0
     function g(k, d) { rev; return get(k, d) }
@@ -92,9 +92,9 @@ Item {
         y: tabsRow.height + 18; width: parent.width; spacing: 10
         Head { text: Tr.t("Drawn digits") }
         Grid { columns: 2; spacing: 8
-            Repeater { model: [["pen", Tr.t("Line")], ["bubble", Tr.t("Bubble")], ["fine", Tr.t("Hair")], ["rail", Tr.t("Rail")], ["beads", Tr.t("Beads")]]
+            Repeater { model: [["pen", Tr.t("Line")], ["bubble", Tr.t("Bubble")], ["glass", Tr.t("Glass")], ["fine", Tr.t("Hair")], ["rail", Tr.t("Rail")], ["beads", Tr.t("Beads")]].filter(function(x) { return !ic.lock || x[0] !== "glass" })
                 delegate: Tile { required property var modelData; width: (ic.width - 8) / 2; on: ic.sty === modelData[0]; name: modelData[1]; onHit: ic.set("style", modelData[0], false)
-                    Digits { anchors.centerIn: parent; live: false; text: ic.hh + ic.mm; look: modelData[0] === "pen" ? "line" : modelData[0]; size: 44; tall: 1.7; points: 36; colA: ic.pal.primary; colB: ic.pal.fg } } } }
+                    Digits { anchors.centerIn: parent; live: false; text: ic.hh + ic.mm; opacity: modelData[0] === "glass" ? 0.4 : 1; layer.enabled: modelData[0] === "glass"; look: modelData[0] === "pen" ? "line" : modelData[0] === "glass" ? "bubble" : modelData[0]; size: 44; tall: 1.7; points: 36; colA: ic.pal.primary; colB: ic.pal.fg } } } }
         Head { visible: !ic.lock; text: Tr.t("Letters") }
         Grid { visible: !ic.lock; columns: 2; spacing: 8
             Repeater { model: ic.lock ? [] : [["expressive", Tr.t("Expressive")], ["stacked", Tr.t("Stacked")], ["shape", Tr.t("Shape")], ["analog", Tr.t("Analog")]]
@@ -119,7 +119,7 @@ Item {
             delegate: Rectangle { required property var modelData; readonly property bool on: ic.g("tint", "accent") === modelData[0]
                 width: ic.width; height: 64; radius: Look.sq ? 0 : (on ? 32 : 20); color: on ? ic.pal.container : (cm.containsMouse ? ic.pal.cardHi : ic.pal.card); border.width: on ? 2 : 0; border.color: ic.pal.primary; opacity: ic.isDrawn ? 1 : 0.5
                 Behavior on radius { NumberAnimation { duration: 280; easing.type: Easing.OutBack } } Behavior on color { ColorAnimation { duration: 160 } }
-                Digits { x: 20; anchors.verticalCenter: parent.verticalCenter; live: false; text: ic.hh + ic.mm; look: ic.isDrawn && ic.sty !== "pen" ? ic.sty : "line"; size: 32; tall: 1.6; points: 30; colA: modelData[0] === "white" ? ic.pal.fg : ic.pal.primary; colB: modelData[0] === "full" ? ic.pal.primary : ic.pal.fg }
+                Digits { x: 20; anchors.verticalCenter: parent.verticalCenter; live: false; text: ic.hh + ic.mm; look: ic.sty === "glass" ? "bubble" : ic.isDrawn && ic.sty !== "pen" ? ic.sty : "line"; size: 32; tall: 1.6; points: 30; colA: modelData[0] === "white" ? ic.pal.fg : ic.pal.primary; colB: modelData[0] === "full" ? ic.pal.primary : ic.pal.fg }
                 Text { anchors.right: parent.right; anchors.rightMargin: 20; anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: on ? ic.pal.inkContainer : ic.pal.fg; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.Medium }
                 MouseArea { id: cm; anchors.fill: parent; enabled: ic.isDrawn; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("select"); ic.set("tint", modelData[0], false) } } } }
         Text { visible: !ic.isDrawn; width: parent.width; wrapMode: Text.WordWrap; text: Tr.t("The drawn digits have these; the others follow your theme"); color: ic.pal.dim; font.family: Fonts.main; font.pixelSize: 12 }
@@ -135,7 +135,7 @@ Item {
         Head { text: Tr.t("Layout") }
         Pick { visible: ic.isDrawn; options: [["row", Tr.t("In a row")], ["stack", Tr.t("Hours on top")]]; cur: ic.g("stack", false) === true ? "stack" : "row"; onChosen: function(v) { ic.set("stack", v === "stack", false) } }
         Slide { name: Tr.t("Size"); lo: ic.lock ? 0.1 : 0.4; hi: ic.lock ? 0.8 : 3; v: Number(ic.g("size", ic.lock ? 0.32 : 1)); onMoved: function(x, l) { ic.set("size", Math.round(x * 1000) / 1000, l) } }
-        Slide { visible: ic.isDrawn; name: Tr.t("Stretch"); lo: 0.9; hi: 3.6; v: Number(ic.g("tall", 2)); show: function(x) { return x.toFixed(1) + "×" } onMoved: function(x, l) { ic.set("tall", Math.round(x * 100) / 100, l) } }
+        Slide { visible: ic.isDrawn; name: ic.lock ? Tr.t("Stretch") : Tr.t("Height"); lo: 0.9; hi: ic.lock ? 3.6 : 6; v: Number(ic.g("tall", 2)); show: function(x) { return x.toFixed(1) + "×" } onMoved: function(x, l) { ic.set("tall", Math.round(x * 100) / 100, l) } }
         Rectangle { visible: ic.lock || (ic.isDrawn && Depth.on); width: parent.width; height: 48; radius: Look.sq ? 0 : 24; color: am.containsMouse ? ic.pal.cardHi : ic.pal.card
             Row { anchors.centerIn: parent; spacing: 8
                 MIcon { anchors.verticalCenter: parent.verticalCenter; size: 18; name: "auto_awesome"; glyph: ""; color: ic.pal.primary }

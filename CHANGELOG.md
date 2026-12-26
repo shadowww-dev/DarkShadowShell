@@ -1,5 +1,14 @@
 # Changelog
 
+## V9.1.3: clean moves, one color, and a clock you pull
+- **The bar no longer jumps when a card opens.** In V9.1.2 its window grew for every card, and Hyprland squeezed the whole bar for a moment each time. It keeps one size again, and so do the control center, the game hub and the notifications.
+- **The launcher, the cards of the bar and the game hub open and close cleanly.** Their contents were cut at the sides while the card was still narrow; now they grow and shrink with it, and are only seen once there is room.
+- **No blink when they close.** The launcher, the control center, the clipboard, the apps of the dock and the wallpaper picker went away for a moment and came back at the start of every close.
+- **The battery takes the color of your wallpaper**, on the bar and in its card, also while it charges and in Power saver. Nearly empty stays red. Settings > Bar > Battery color has White, and Green while charging.
+- **Settings in one color**: the signs of the groups, the badges and the tiles of the widgets follow your wallpaper. V9.1.2 gave every group a hue of its own, and a few signs were plain white.
+- **A clock you pull up and down.** Edit mode (`SUPER + ALT + W`), a click on the clock with drawn digits: its lower and upper edges make it taller, up to six times as high as a digit is wide, and the digits keep their width. The corners still make it bigger.
+- **Glass**, a new style of the clock: your wallpaper shows through the digits, blurred, with a light rim.
+
 ## V9.1.2: smooth, and in color
 - **The launcher, notifications, the control center and the desktop menu no longer stutter.** Their windows were as big as the screen, so every frame of their way in was a whole screen to draw and to blur; now they are as big as the card. While one of them moves, everything that only decorates holds still (the visualizer, the waves, lyrics, turning shapes), and nothing is loaded in the middle of it.
 - **The bar draws only itself.** Its window was 460 px taller than the bar all the time, for the cards that may open under it, and a long song title redrew all of that on every frame of the screen. It grows now when a card opens.

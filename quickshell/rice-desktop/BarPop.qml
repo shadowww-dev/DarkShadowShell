@@ -1,5 +1,6 @@
 import Quickshell
 import QtQuick
+import "pour.js" as P
 
 // The cards that pour out of the bar under its modules (Settings > Bar > Modules: Music, Weather, System, Date). V8.10: each
 // has a row of tabs at the top (the open one stretches into a pill with its name) and its pages slide beside each other
@@ -67,13 +68,13 @@ Item {
         other.put(1); other.kind = ""
         leaf.put(0); leaf.kind = k; kind = k
         moving = false; ax = x; moving = true
-        if (open) { tAnim.stop(); t = 0; tAnim.to = 1; tAnim.duration = 480; tAnim.start() } else open = true
+        if (open) { tAnim.stop(); folding = false; t = 0; tAnim.to = 1; tAnim.duration = 480; tAnim.start() } else open = true
     }
-    function close() { later = null; fold.stop(); open = false }
+    function close() { later = null; fold.stop(); open = false; folding = false }
     SequentialAnimation {
         id: fold
-        ScriptAction { script: tAnim.stop() }
-        NumberAnimation { target: pop; property: "t"; to: 0.02; duration: 170; easing.type: Easing.InQuad }
+        ScriptAction { script: { tAnim.stop(); pop.t = P.turn(pop.t, false, pop.give); pop.folding = true } }
+        NumberAnimation { target: pop; property: "t"; to: 0.02; duration: 200 }
         ScriptAction { script: { const l = pop.later; pop.later = null; if (l && pop.open) { pop.fromW = l[2]; pop.start(l[0], l[1]) } } }
     }
 
@@ -81,14 +82,21 @@ Item {
     property real fromW: 60
     property real barH: 38
     property real t: 0
-    onOpenChanged: { Look.hush(open ? 560 : 300); tAnim.stop(); tAnim.to = open ? 1 : 0; tAnim.duration = open ? 480 : 240; tAnim.start() }
+    onOpenChanged: {
+        Look.hush(open ? 560 : 360); tAnim.stop()
+        if (t > 0.01) t = P.turn(t, open, give)
+        tAnim.to = open ? 1 : 0; tAnim.duration = Math.max(1, open ? 480 * (1 - t) : 280 * t); tAnim.start()
+    }
     NumberAnimation { id: tAnim; target: pop; property: "t"; easing.type: Easing.Linear }
     visible: t > 0.01
-    // it pours: first down out of the module, then out to both sides, and it settles with a little give
-    function back(x, s) { const p = Math.max(0, Math.min(1, x)) - 1; return 1 + (s + 1) * p * p * p + s * p * p }
-    readonly property bool pours: open && !fold.running
-    readonly property real kh: pours ? back(t / 0.85, 0.9) : t * t
-    readonly property real kw: pours ? back((t - 0.1) / 0.9, 0.55) : Math.pow(t, 1.4)
+    // it pours (pour.js): down out of the module and out to both sides, and it settles with a little give
+    readonly property real give: 0.8
+    property bool folding: false
+    readonly property bool pours: open && !folding
+    readonly property real part: Math.min(0.9, Math.max(fromW / width, 0.38))
+    readonly property real kh: P.high(t, pours, give)
+    readonly property real kw: P.wide(t, pours, give, part)          // of its full width
+    readonly property real fit: P.fit(kw, kh)
     readonly property real k1: Math.max(0, Math.min(1, t))
 
     readonly property int pad: 16
@@ -123,12 +131,14 @@ Item {
 
     property real edgeAt: NaN                   // beside a side bar: it grows out of here (within the card)
     readonly property real cx: isNaN(edgeAt) ? gx - x : edgeAt
-    readonly property real w: Math.max(20, fromW + (width - fromW) * kw)
+    readonly property real w: Math.max(20, width * kw)
     readonly property real h: Math.max(0, height * kh)
     Item {
         id: shape
         width: pop.w; height: pop.h
-        x: pop.cx + (pop.width / 2 - pop.cx) * Math.min(1, Math.max(0, pop.kw)) - width / 2
+        // under its module at first, and never over the card's own edges
+        readonly property real go: Math.max(0, Math.min(1, (pop.kw - pop.part) / (1 - pop.part)))
+        x: { const x = pop.cx + (pop.width / 2 - pop.cx) * go - width / 2; return width > pop.width ? (pop.width - width) / 2 : Math.max(0, Math.min(pop.width - width, x)) }
         y: pop.down ? 0 : pop.height - height
         opacity: pop.hug ? 1 : Math.min(1, pop.t * 5)
         Shadow { anchors.fill: bg; radius: bg.radius; on: !pop.hug && Look.shadows && Look.shadowPanels; size: Look.shadowSize * 0.8; strength: Look.shadowStrength * pop.k1 }
@@ -152,14 +162,13 @@ Item {
         Item {
             anchors.fill: parent
             clip: true
-            // the content stays where it belongs while the shape opens over it
+            // the content is as big as the shape has room for, so nothing of it is ever cut off
             Item {
                 id: content
-                x: -shape.x; y: pop.down ? 0 : shape.height - pop.height
+                x: (shape.width - width) / 2; y: pop.down ? 0 : shape.height - height
                 width: pop.width; height: pop.height
-                // there from the start and coming down with the shape, which uncovers it (it was empty at first and faded in later)
-                opacity: Math.max(0, Math.min(1, (pop.k1 - 0.04) / 0.22))
-                transform: Translate { y: (1 - Math.min(1, pop.kh)) * pop.height * (pop.down ? -0.12 : 0.12) }
+                opacity: P.seen(pop.fit, pop.pours); scale: pop.fit
+                transformOrigin: pop.down ? Item.Top : Item.Bottom
                 CardLeaf { id: la; pop: pop }
                 CardLeaf { id: lb; pop: pop; off: 1 }
             }

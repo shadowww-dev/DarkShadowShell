@@ -194,17 +194,10 @@ PanelWindow {
     color: "transparent"
     anchors { top: !atBottom; bottom: atBottom; left: true; right: true }
     // room below for the recording island; windows only keep away from the bar itself
-    // V9.1.2: the window is only as tall as the bar, and grows the moment a card, a menu or the island opens under it. It was
-    // always 460 px taller: the compositor put all of that together again, blur included, for every note of the visualizer
+    // V9.1.3: the window keeps one size, with room for a card under the bar. In 9.1.2 it grew when a card opened, and Hyprland
+    // squeezed the whole bar for a moment each time (it draws the old picture in the new size until the next one comes)
     readonly property real fullH: barH + gap * 2 + 460
-    readonly property real restH: barH + gap * 2 + Math.max(24, flowR + 4, Look.shadows ? Math.ceil(Look.shadowSize * 1.3) + 4 : 0)
-    // (a notification of the island needs a small one, a card all of it)
-    readonly property real needH: atBottom || ghostOnly || !styReady || barPop.open || barPop.visible || trayMenu.visible || trayMenu.open ? fullH
-        : Math.max(restH, isl.big || isl.cardShown ? barH + gap * 2 + isl.ch + 56 : 0, recIsland.visible ? barH + gap * 2 + 70 : 0, isl.uh > barH + 2 ? barH + gap * 2 + isl.uh : 0)
-    property real winH: fullH
-    onNeedHChanged: if (needH >= winH) { shrinkT.stop(); winH = needH } else shrinkT.restart()
-    Timer { id: shrinkT; interval: 600; running: true; onTriggered: bar.winH = bar.needH }
-    implicitHeight: winH
+    implicitHeight: fullH
     // V6.80: with the frame the bar takes the whole edge, ignoring the room the frame keeps at the sides (its
     // strips were placed first, so the bar was 8 px short at both ends and the wallpaper showed in its corners);
     // the frame keeps the bar's room for it instead (ScreenFrame.qml).
@@ -571,7 +564,7 @@ PanelWindow {
             BattIcon { id: bt; anchors.centerIn: parent
                 kind: bar.bc.batt_style || "pixel"; s: Math.round(bar.barH * 0.48)
                 pct: bar.battPct; charging: bar.charging; saver: bar.saver
-                fg: bar.fg; accent: bar.bc.batt_color === "theme" ? gp.primary : bar.fg; family: Fonts.main }
+                fg: bar.fg; accent: bar.bc.batt_tint === "white" ? bar.fg : gp.primary; signs: bar.bc.batt_tint === "signs"; family: Fonts.main }
             MouseArea { id: btm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                 onClicked: { Sfx.play("click"); bar.popAt(parent, "battery") } }
             HoverLine { on: btm.containsMouse; full: bt.width * 0.7; color: bar.fg }

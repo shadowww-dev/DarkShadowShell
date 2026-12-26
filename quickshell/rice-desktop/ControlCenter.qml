@@ -29,7 +29,7 @@ PanelWindow {
     }
     property bool open: false
     property bool edit: false
-    onEditChanged: if (edit) { fl.contentY = 0; roomT.stop(); roomy = true } else roomT.restart()
+    onEditChanged: if (edit) fl.contentY = 0
     property real t: 0
     // t runs evenly in time; every part eases on its own (quick start, long soft landing, like Material 3's
     // emphasized-decelerate), so the panel opens in one smooth wave and closes with a quick, accelerating fade
@@ -158,21 +158,20 @@ PanelWindow {
     visible: open || (t > 0.01 && !closeT.done)
     // if the closing animation ever stalls (the compositor sent no frames for a moment), it still goes away
     Timer { id: closeT; property bool done: false; interval: 600; running: !open; onRunningChanged: if (running) done = false; onTriggered: done = true }
+    // V9.1.3: (the timer is still "done" from the last time: the window went away and came back at the start of every close)
+    Connections { target: cc; function onOpenChanged() { if (cc.open) closeT.done = false } }
     // niri: blur behind it (Hyprland blurs this layer with its own rule)
     NiriBlur { win: cc; items: [panel]; radius: Look.sq ? 0 : (panel.radius); on: cc.open && cc.et > 0.94 }
     color: "transparent"
     anchors { top: true; right: true; bottom: true }
-    implicitWidth: roomy ? sw : 440 + 12 + 50
-    // (the tiles to add lie beside the panel while you edit)
-    property bool roomy: false
-    Timer { id: roomT; interval: 400; onTriggered: cc.roomy = false }
+    // the panel, and room beside it for the tiles to add. Always the same size: a window that grows while you see it is squeezed
+    // for a moment on Hyprland. (the rest of the screen steps back while you edit: Catch.qml in shell.qml)
+    implicitWidth: Math.min(sw, 440 + 12 + 314 + 50)
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "rice-cc"
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     MouseArea { anchors.fill: parent; onClicked: cc.away() }
-    // the rest of the screen steps back while you edit
-    Rectangle { anchors.fill: parent; color: "black"; opacity: cc.edit ? 0.45 : 0; visible: opacity > 0; Behavior on opacity { NumberAnimation { duration: 320 } } }
     Item { focus: cc.open; Keys.onEscapePressed: cc.away() }
 
     // ---------- the panel ----------

@@ -57,7 +57,7 @@ Item {
     // the real level in the little pictures (a computer without a battery: 76)
     property bool laptop: false
     property int battPct: 76
-    readonly property color battAccent: v("batt_color", "mono") === "theme" ? M3.primary : "#F6F5F4"
+    readonly property color battAccent: v("batt_tint", "theme") === "white" ? "#F6F5F4" : M3.primary
     Process {
         command: ["bash", "-c", "\"$HOME/.local/bin/rice-battery\" 2>/dev/null"]
         running: true
@@ -463,8 +463,8 @@ Item {
                     // on the bar: as it is now, and while it charges
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter; y: 16; width: bi1.width + bi2.width + 46; height: 42; radius: M3.sq ? 0 : 21; color: "#101314"
-                        BattIcon { id: bi1; x: 15; anchors.verticalCenter: parent.verticalCenter; s: 19; kind: bt.modelData.k; pct: page.battPct; accent: page.battAccent }
-                        BattIcon { id: bi2; x: bi1.width + 31; anchors.verticalCenter: parent.verticalCenter; s: 19; kind: bt.modelData.k; pct: 45; charging: true; accent: page.battAccent }
+                        BattIcon { id: bi1; x: 15; anchors.verticalCenter: parent.verticalCenter; s: 19; kind: bt.modelData.k; pct: page.battPct; accent: page.battAccent; signs: page.v("batt_tint", "theme") === "signs" }
+                        BattIcon { id: bi2; x: bi1.width + 31; anchors.verticalCenter: parent.verticalCenter; s: 19; kind: bt.modelData.k; pct: 45; charging: true; accent: page.battAccent; signs: page.v("batt_tint", "theme") === "signs" }
                     }
                     T { anchors.horizontalCenter: parent.horizontalCenter; y: 78; text: I18n.t(bt.modelData.n); font.pixelSize: 13; font.weight: Font.DemiBold; color: bt.on ? M3.inkSecondaryC : M3.ink }
                     MouseArea { id: btm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.setv("batt_style", bt.modelData.k) }
@@ -473,10 +473,10 @@ Item {
         }
         SegRow {
             label: I18n.t("Battery color")
-            desc: I18n.t("Charging stays green, Power saver amber, and nearly empty red")
-            options: [{ label: I18n.t("White"), value: "mono" }, { label: I18n.t("Theme"), value: "theme" }]
-            current: page.v("batt_color", "mono")
-            onChosen: function(x) { page.setv("batt_color", x) }
+            desc: I18n.t("In the color of your wallpaper, also while it charges. Nearly empty is always red")
+            options: [{ label: I18n.t("Wallpaper"), value: "theme" }, { label: I18n.t("White"), value: "white" }, { label: I18n.t("Green while charging"), value: "signs" }]
+            current: page.v("batt_tint", "theme")
+            onChosen: function(x) { page.setv("batt_tint", x) }
         }
 
         SectionTitle { id: secSize; text: I18n.t("Size and behavior") }

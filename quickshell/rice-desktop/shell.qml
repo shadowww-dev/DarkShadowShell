@@ -30,7 +30,7 @@ ShellRoot {
         { id: "visualizer", name: "Visualizer", icon: "\udb85\udc7d", free: true,
           styles: [["bars", "Bars"], ["mirror", "Mirror"], ["wave", "Wave"], ["dots", "Dots"], ["liquid", "Liquid"], ["orb", "Orb"]],
           optKey: "color", opts: [["accent", "Theme color"], ["gradient", "Gradient"], ["rainbow", "Rainbow"], ["mono", "White / black"]], optDefault: "accent" },
-        { id: "clock", name: "Clock", icon: "\uf017", styles: [["pen", "Line"], ["bubble", "Bubble"], ["fine", "Hair"], ["rail", "Rail"], ["beads", "Beads"], ["expressive", "Expressive"], ["stacked", "Stacked"], ["shape", "Shape"], ["analog", "Analog"]],
+        { id: "clock", name: "Clock", icon: "\uf017", styles: [["pen", "Line"], ["bubble", "Bubble"], ["glass", "Glass"], ["fine", "Hair"], ["rail", "Rail"], ["beads", "Beads"], ["expressive", "Expressive"], ["stacked", "Stacked"], ["shape", "Shape"], ["analog", "Analog"]],
           optKey: "font", opts: [["default", "Font: Default"], ["bebas", "Bebas Neue"], ["orbitron", "Orbitron"], ["outfit", "Outfit"],
                                  ["grotesk", "Space Grotesk"], ["unbounded", "Unbounded"], ["shoulders", "Big Shoulders"]], optDefault: "default" },
         { id: "media", name: "Music", icon: "\uf001", card: true },
@@ -712,7 +712,7 @@ ShellRoot {
     Notifs { id: notifs; islandTakes: mainBar.islandNotifs && notifs.shellMode }
     // made only when opened, let go two minutes after it closed (less memory from the start)
     LazyPanel { id: ccP; name: "cc-open"; ready: true; ControlCenter { nf: notifs } }
-    Catch { on: ccP.item !== null && ccP.item.pre; hole: ccP.item ? Qt.rect(ccP.item.sw - 452, 0, 452, 9999) : Qt.rect(0, 0, 0, 0); onHit: ccP.item.away() }
+    Catch { on: ccP.item !== null && ccP.item.pre; dim: ccP.item && ccP.item.edit ? 0.45 : 0; hole: ccP.item ? Qt.rect(ccP.item.sw - ccP.item.implicitWidth, 0, ccP.item.implicitWidth, 9999) : Qt.rect(0, 0, 0, 0); onHit: ccP.item.away() }
 
     Dock { id: dockObj; dc: root.cfg.dock ? root.cfg.dock : ({}); ic: root.iconCfg; desk: root; editing: root.editing }
 

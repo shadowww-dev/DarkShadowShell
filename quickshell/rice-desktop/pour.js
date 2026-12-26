@@ -1,0 +1,20 @@
+.pragma library
+// V9.1.3: how a card pours out of the bar and goes back into it (BarPop.qml, Pour.qml, LauncherM3.qml): one feel for all of
+// them. `t` runs evenly, 0 the card is in the bar, 1 it is all there; every function gives a part of the full size.
+// What is in the card is never cut: it is scaled with the shape (fit) and is only seen once there is room for it (seen).
+function clamp(x) { return Math.max(0, Math.min(1, x)) }
+function back(x, s) { const p = clamp(x) - 1; return 1 + (s + 1) * p * p * p + s * p * p }
+// the height: quickly out, with a little give; on the way back slowly off and then into the bar
+function high(t, out, give) { return out ? back(t / 0.88, give) : 1 - Math.pow(1 - clamp(t), 2.2) }
+// the width: from `part` of it to all of it, a moment after the height
+function wide(t, out, give, part) { return part + (1 - part) * (out ? back((t - 0.05) / 0.95, give * 0.6) : 1 - Math.pow(1 - clamp(t), 2.6)) }
+function fit(w, h) { return Math.max(0.01, Math.min(1, w, h)) }
+function seen(k, out) { return clamp(out ? (k - 0.42) / 0.36 : (k - 0.5) / 0.42) }
+// it turns round on its way: the t of the other direction with the same height, so nothing jumps
+function turn(t, out, give) {
+    const h = clamp(high(t, !out, give))
+    if (!out) return 1 - Math.pow(1 - h, 1 / 2.2)
+    let a = 0, b = 0.6
+    for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (high(m, true, give) < h) a = m; else b = m }
+    return a
+}

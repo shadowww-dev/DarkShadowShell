@@ -115,6 +115,7 @@ PanelWindow {
         const o = {}; o[k] = v; root.patch("clock", o)
         if (!live) root.wset("clock", k, v === true ? "on" : v === false ? "off" : v)
     }
+    readonly property bool clockPull: !!root && ["pen", "bubble", "glass", "fine", "rail", "beads"].indexOf(root.styleOf("clock")) >= 0
     property var now: new Date()
     Timer { interval: 5000; running: ed.visible; repeat: true; onTriggered: ed.now = new Date() }
     function two(n) { return n < 10 ? "0" + n : "" + n }
@@ -244,18 +245,21 @@ PanelWindow {
 
                     // resize handles: corners (and edges for free-size widgets)
                     Repeater {
-                        model: fr.picked ? (modelData.free ? ["tl", "tr", "bl", "br", "t", "b", "l", "r"] : ["tl", "tr", "bl", "br"]) : []
+                        // (V9.1.3: the clock with drawn digits is pulled up and down by its edges: taller, not bigger)
+                        model: fr.picked ? (modelData.free ? ["tl", "tr", "bl", "br", "t", "b", "l", "r"] : fr.pull ? ["tl", "tr", "bl", "br", "t", "b"] : ["tl", "tr", "bl", "br"]) : []
                         delegate: Rectangle {
                             readonly property string h: modelData
                             readonly property bool corner: h.length === 2
-                            width: corner ? 14 : (h === "t" || h === "b" ? 26 : 8)
-                            height: corner ? 14 : (h === "t" || h === "b" ? 8 : 26)
-                            radius: Look.sq ? 0 : (corner ? 7 : 4)
-                            color: "#F6F5F4"
+                            readonly property bool grip: fr.pull && !corner
+                            width: corner ? 14 : grip ? 58 : (h === "t" || h === "b" ? 26 : 8)
+                            height: corner ? 14 : grip ? 16 : (h === "t" || h === "b" ? 8 : 26)
+                            radius: Look.sq ? 0 : (corner ? 7 : height / 2)
+                            color: grip ? pal.primary : "#F6F5F4"
+                            Rectangle { visible: parent.grip; anchors.centerIn: parent; width: 22; height: 3; radius: 1.5; color: pal.inkPrimary }
                             border.width: 2
                             border.color: "#101012"
                             x: (h.indexOf("l") >= 0 ? 0 : (h.indexOf("r") >= 0 ? fr.width : fr.width / 2)) - width / 2
-                            y: (h.indexOf("t") >= 0 ? 0 : (h.indexOf("b") >= 0 ? fr.height : fr.height / 2)) - height / 2
+                            y: (h.indexOf("t") >= 0 ? 0 : (h.indexOf("b") >= 0 ? fr.height : fr.height / 2)) - height / 2 - (grip && h === "t" ? 12 / ed.k : 0)       // (the date stays readable)
                             scale: (hm.containsMouse || hm.pressed ? 1.25 : 1) / ed.k
                             Behavior on scale { NumberAnimation { duration: 100 } }
                             MouseArea {
@@ -275,13 +279,23 @@ PanelWindow {
                                     const w = fr.w
                                     l0 = w.px; t0 = w.py; r0 = w.px + w.dispW; b0 = w.py + w.dispH
                                     w.dragging = true
+                                    tall0 = ed.root.cfg.clock && ed.root.cfg.clock.tall !== undefined ? Number(ed.root.cfg.clock.tall) : 2
                                 }
+                                property real tall0: 2
                                 onPositionChanged: function(m) {
                                     if (!pressed) return
                                     const w = fr.w, h = parent.h
                                     const g = mapToItem(stage, m.x, m.y)
                                     const SW = ed.root.sw, SH = ed.root.sh
-                                    if (fr.modelFree) {
+                                    if (parent.grip) {
+                                        // the other edge stays; the date over the digits keeps its size
+                                        const top = h === "t", d = 44 * w.sc
+                                        const want = top ? b0 - Math.max(0, g.y) : Math.min(SH, g.y) - t0
+                                        const most = ((top ? b0 : SH - t0) - d) / Math.max(1, b0 - t0 - d) * tall0
+                                        const v = Math.max(0.9, Math.min(6, most, (want - d) / Math.max(1, b0 - t0 - d) * tall0))
+                                        ed.root.patch("clock", { tall: Math.round(v * 100) / 100 })
+                                        if (top) w.py = Math.max(0, b0 - w.dispH)
+                                    } else if (fr.modelFree) {
                                         let l = l0, t = t0, r = r0, b = b0
                                         if (h.indexOf("l") >= 0) l = Math.max(0, Math.min(r0 - 120, g.x))
                                         if (h.indexOf("r") >= 0) r = Math.min(SW, Math.max(l0 + 120, g.x))
@@ -305,12 +319,14 @@ PanelWindow {
                                     w.px = Math.round(w.px); w.py = Math.round(w.py)
                                     w.fw = Math.round(w.fw); w.fh = Math.round(w.fh)
                                     w.dragging = false
+                                    if (parent.grip) ed.root.wset("clock", "tall", ed.root.cfg.clock.tall)
                                     ed.root.saveGeom(fr.wid)
                                 }
                             }
                         }
                     }
                     readonly property bool modelFree: modelData.free === true
+                    readonly property bool pull: modelData.id === "clock" && ["pen", "bubble", "glass", "fine", "rail", "beads"].indexOf(ed.root.styleOf("clock")) >= 0
                     readonly property string wid: modelData.id
                 }
             }
@@ -629,7 +645,7 @@ PanelWindow {
     }
     Text {
         x: 34; y: 58 - (1 - ed.ui) * 30; width: ed.width - 520; elide: Text.ElideRight; opacity: ed.ui * (ed.mode === "dock" ? 0 : 1)
-        text: ed.mode === "lock" ? Tr.t("Click a part to change it  ·  drag the clock, its lower edge stretches it") : Tr.t("Drag to move, pull a corner  ·  arrows nudge  ·  Ctrl+Z undoes  ·  Alt: no magnets"); color: pal.dim; font.family: Fonts.main; font.pixelSize: 12
+        text: ed.mode === "lock" ? Tr.t("Click a part to change it  ·  drag the clock, its lower edge stretches it") : ed.sel === "clock" && ed.clockPull ? Tr.t("Pull the upper or lower edge of the clock: it gets taller  ·  a corner makes it bigger") : Tr.t("Drag to move, pull a corner  ·  arrows nudge  ·  Ctrl+Z undoes  ·  Alt: no magnets"); color: pal.dim; font.family: Fonts.main; font.pixelSize: 12
     }
     Row {
         anchors.right: parent.right; anchors.rightMargin: 28 + ed.rightRoom; y: 22 + ed.topRoom - (1 - ed.ui) * 30; opacity: ed.ui; spacing: 8; z: 31

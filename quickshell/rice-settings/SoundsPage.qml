@@ -81,7 +81,7 @@ Item {
                     Rectangle {
                         width: 6; radius: M3.sq ? 0 : (3)
                         anchors.verticalCenter: parent.verticalCenter
-                        color: "#F6F5F4"
+                        color: M3.primary
                         opacity: page.v("enabled", true) ? 0.9 : 0.25
                         property real h: 0.3
                         height: 10 + 40 * h

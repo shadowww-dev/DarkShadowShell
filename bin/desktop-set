@@ -25,7 +25,7 @@ GEOM = ("x", "y", "scale", "w", "h", "opacity", "bg", "style", "flip", "color", 
 # the visualizer's bars (Edit mode > Visualizer)
 VIZ = {"bars": ["16", "32", "48", "64"], "shape": ["square", "rounded", "pill"], "gap": ["thin", "normal", "wide"], "gain": ["1", "1.4", "2", "2.8"],
        "edge": ["bottom", "top", "left", "right"]}
-STYLES = {"visualizer": ["bars", "mirror", "wave", "dots", "liquid", "orb"], "clock": ["expressive", "stacked", "shape", "analog", "pen", "bubble", "fine", "rail", "beads", "digital", "line", "cookie", "pixel"],
+STYLES = {"visualizer": ["bars", "mirror", "wave", "dots", "liquid", "orb"], "clock": ["expressive", "stacked", "shape", "analog", "pen", "bubble", "glass", "fine", "rail", "beads", "digital", "line", "cookie", "pixel"],
           "date": ["flower", "cookie", "clover", "sun", "square", "circle"], "words": ["left", "middle"],
           "count": ["auto", "flower", "cookie", "clover", "sun", "square", "circle"], "photo": ["auto", "flower", "cookie", "clover", "sun", "square", "circle"]}
 CITIES = ["warsaw", "london", "berlin", "paris", "kyiv", "istanbul", "dubai", "delhi", "singapore", "beijing", "seoul", "tokyo", "sydney",
@@ -183,7 +183,7 @@ def clean_geom(wid, k, v):
         if k in ("stack", "depth"):
             return v is True or str(v).lower() in ("1", "true", "on", "yes") if wid == "clock" else None
         if k == "tall":
-            return round(max(0.9, min(3.6, float(v))), 2) if wid == "clock" else None
+            return round(max(0.9, min(6, float(v))), 2) if wid == "clock" else None
         if k == "tint":
             return v if wid == "clock" and v in ("accent", "full", "white") else None
         if k == "words":           # the words in the Player

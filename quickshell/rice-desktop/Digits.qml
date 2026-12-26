@@ -17,6 +17,7 @@ Item {
     property color colB: "#ffffff"            // the minutes
     property real draw: 1                     // the pen: 0 nothing yet, 1 all of it
     property int points: 52                   // of each line
+    property real inset: 0                    // the line this much thinner on each side, in the same place (the rim of the Glass clock)
     property bool live: true                  // off in small pictures: no flow
 
     readonly property real wide: look === "bubble" ? 1.12 : 1
@@ -158,7 +159,7 @@ Item {
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
                 strokeColor: one.color
-                strokeWidth: dg.pen; fillColor: "transparent"
+                strokeWidth: Math.max(0.5, dg.pen - 2 * dg.inset); fillColor: "transparent"
                 capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
                 PathPolyline { path: one.line }
             }

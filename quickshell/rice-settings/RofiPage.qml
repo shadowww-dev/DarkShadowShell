@@ -321,9 +321,9 @@ Item {
                 topPadding: 8
                 Rectangle {
                     width: 150; height: 38; radius: M3.sq ? 0 : (12)
-                    color: pMouse.containsMouse ? "#ffffff" : "#F6F5F4"
+                    color: pMouse.containsMouse ? Qt.lighter(M3.primary, 1.08) : M3.primary
                     Behavior on color { ColorAnimation { duration: 120 } }
-                    T { anchors.centerIn: parent; text: I18n.t("Open it"); font.pixelSize: 13; font.bold: true; color: "#0d0d0d" }
+                    T { anchors.centerIn: parent; text: I18n.t("Open it"); font.pixelSize: 13; font.bold: true; color: M3.inkPrimary }
                     MouseArea {
                         id: pMouse
                         anchors.fill: parent

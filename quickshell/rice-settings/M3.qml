@@ -47,7 +47,7 @@ Singleton {
     readonly property real hue: mono ? 0.6 : sc.hslHue
     readonly property real sat: mono ? 0.16 : Math.max(0.34, Math.min(0.72, sc.hslSaturation * 1.1))
     function hsl(h, s, l) { return Qt.hsla(((h % 1) + 1) % 1, Math.max(0, Math.min(1, s)), l, 1) }
-    readonly property color primary: hsl(hue, mono ? 0.22 : Math.max(0.55, sat), 0.77)
+    readonly property color primary: hsl(hue, mono ? 0.22 : Math.max(0.38, Math.min(0.85, sc.hslSaturation)), 0.78)
     readonly property color inkPrimary: hsl(hue, sat * 0.8, 0.12)
     readonly property color primaryContainer: hsl(hue, sat * 0.8, 0.27)
     readonly property color inkPrimaryC: hsl(hue, sat, 0.9)
@@ -79,16 +79,11 @@ Singleton {
     readonly property color stageTop: mix(surfaceHigh, primary, 0.14)
     readonly property color stageBottom: surfaceLow
 
-    // every group of Settings has a color of its own, pulled a little towards the one of your theme so they belong together.
-    // group: the one that is open (shell.qml); tone: its colors, for the badge of a section, the open tab, the sign in the header
+    // the signs of the groups, the badge of a section, the open tab, the sign in the header. V9.1.3: all of them in the one color of
+    // your wallpaper (every group had a hue of its own)
     property int group: 0
-    readonly property var hues: [hue, 0.93, 0.76, 0.5, 0.61, 0.45, 0.07, 0.31, 0.985, 0.13, 0.39]
-    readonly property var tones: hues.map(function(h) {
-        let d = m.hue - h; d -= Math.round(d)
-        const x = m.mono ? h : h + d * 0.16, s = m.mono ? 0.42 : 0.6
-        return { c: m.hsl(x, s, 0.76), ink: m.hsl(x, s * 0.8, 0.13), box: m.hsl(x, s * 0.62, 0.225), inkBox: m.hsl(x, s, 0.86) }
-    })
-    readonly property var tone: tones[Math.max(0, Math.min(tones.length - 1, group))]
+    readonly property var tone: ({ c: primary, ink: inkPrimary, box: primaryContainer, inkBox: inkPrimaryC })
+    readonly property var tones: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function(i) { return m.tone })
 
     // shape: corner sizes
     readonly property real shapeK: Prefs.cornerScale

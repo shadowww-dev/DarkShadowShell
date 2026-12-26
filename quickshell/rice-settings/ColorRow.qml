@@ -35,7 +35,7 @@ SettingRow {
                 anchors.leftMargin: 10
                 anchors.rightMargin: 10
                 verticalAlignment: TextInput.AlignVCenter
-                color: "#F6F5F4"
+                color: M3.ink
                 font.family: Fonts.code
                 font.pixelSize: 13
                 text: row.hex

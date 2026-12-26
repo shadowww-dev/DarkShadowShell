@@ -154,6 +154,7 @@ Pour {
     readonly property int pad: 18
     readonly property int gap: 12
     cardW: Math.min(920, (screen ? screen.width : 1920) - 80)
+    room: pad + 54 + gap + mid.height + gap + 3 * 50 + 2 * gap + gap + 92 + pad
     cardH: pad + 54 + gap + mid.height + gap + mixer.height + (showGames ? gap + 92 : 0) + pad
 
     // ---------- pieces ----------

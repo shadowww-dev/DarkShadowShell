@@ -97,9 +97,10 @@ Item {
                 Behavior on color { ColorAnimation { duration: 140 } }
                 Rectangle {
                     x: 16; anchors.verticalCenter: parent.verticalCenter
-                    width: 42; height: 42; radius: M3.sq ? 0 : (12)
-                    color: "#F6F5F4"
-                    T { kind: "icon"; anchors.centerIn: parent; text: "\uf044"; font.pixelSize: 17; color: "#0d0d0d" }
+                    width: 42; height: 42; radius: M3.sq ? 0 : (edMouse.containsMouse ? 21 : 13)
+                    color: M3.primary
+                    Behavior on radius { NumberAnimation { duration: M3.d(260); easing.type: Easing.OutBack } }
+                    Icon { anchors.centerIn: parent; name: "edit"; glyph: "\uf044"; size: 20; color: M3.inkPrimary }
                 }
                 Column {
                     x: 72; anchors.verticalCenter: parent.verticalCenter
@@ -173,9 +174,9 @@ Item {
                                 width: 40
                                 height: 40
                                 radius: M3.sq ? 0 : (12)
-                                color: card.on ? M3.primary : M3.surfaceHighest
+                                color: card.on ? M3.primary : M3.primaryContainer
                                 Behavior on color { ColorAnimation { duration: 200 } }
-                                T { anchors.centerIn: parent; text: modelData.icon; font.pixelSize: 18; color: card.on ? M3.inkPrimary : "#F6F5F4" }
+                                T { anchors.centerIn: parent; text: modelData.icon; font.pixelSize: 18; color: card.on ? M3.inkPrimary : M3.inkPrimaryC }
                             }
                             Column {
                                 x: 14
@@ -390,10 +391,11 @@ Item {
             }
             SegRow {
                 label: I18n.t("Drawn digits")
-                desc: I18n.t("One line that flows into the next digit, and can stand behind the person in your wallpaper")
+                desc: I18n.t("One line that flows into the next digit, and can stand behind the person in your wallpaper") + ". " + I18n.t("Edit widgets: pull its lower edge and it gets taller")
                 options: [
                     { label: I18n.t("Line"), value: "pen" },
                     { label: I18n.t("Bubble"), value: "bubble" },
+                    { label: I18n.t("Glass"), value: "glass" },
                     { label: I18n.t("Hair"), value: "fine" },
                     { label: I18n.t("Rail"), value: "rail" },
                     { label: I18n.t("Beads"), value: "beads" }
@@ -448,7 +450,7 @@ Item {
                                 text: I18n.t("<b>18</b><font color='#8c8c8c'>:36</font>")
                                 font.family: modelData.f !== "" ? modelData.f : Fonts.family("number")
                                 font.pixelSize: 34
-                                color: "#F6F5F4"
+                                color: M3.ink
                                 opacity: ft.here ? 1 : 0.4
                             }
                             T {

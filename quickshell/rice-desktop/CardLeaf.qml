@@ -40,6 +40,7 @@ Item {
     height: pop.height
     visible: kind !== "" && Math.abs(off) < 0.999
     x: (pop.width - width) / 2 + off * (pop.width + 10)
+    opacity: Math.min(1, 1.45 - Math.abs(off) * 1.45)          // (it does not end hard at the card's side)
     NumberAnimation { id: go; target: lf; property: "off"; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph; onFinished: if (!lf.front) lf.kind = "" }
     function put(v) { go.stop(); off = v }
     function slide(v) { go.stop(); go.to = v; go.duration = pop.glide; go.start() }

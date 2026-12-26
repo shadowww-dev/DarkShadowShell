@@ -1,5 +1,6 @@
 import Quickshell
 import QtQuick
+import "pour.js" as P
 
 // How the launcher looks (V9.1.2, made anew). Launcher.qml finds things and owns the window; this file draws them.
 //   from the bar   with the Flow bar it is one piece with it: it pours out of the middle like the battery or the Bluetooth card
@@ -43,20 +44,23 @@ Item {
     NumberAnimation { id: tA; target: m3; property: "t"; easing.type: Easing.Linear }
     Timer { id: goT; interval: 30; onTriggered: m3.run(1, m3.hug ? 480 : 420) }
     function run(v, ms) { tA.stop(); tA.from = t; tA.to = v; tA.duration = Math.max(1, ms * Math.abs(v - t)); tA.start(); Look.hush(ms + 80) }
-    Connections { target: ln; function onOpenChanged() { if (ln.open) { Look.hush(560); goT.restart() } else { goT.stop(); m3.run(0, 230) } } }
-    function back(x, s) { const p = Math.max(0, Math.min(1, x)) - 1; return 1 + (s + 1) * p * p * p + s * p * p }
+    Connections { target: ln; function onOpenChanged() { if (ln.open) { Look.hush(560); goT.restart() } else { goT.stop(); if (m3.hug) m3.t = P.turn(m3.t, false, m3.give); m3.run(0, m3.hug ? 280 : 220) } } }
     function quart(x) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 4) }
-    readonly property real kh: !ln.open ? t * t : hug ? back(t / 0.85, 0.7) : quart(t)
-    readonly property real kw: !hug ? 1 : ln.open ? back((t - 0.08) / 0.92, 0.45) : Math.pow(t, 1.4)
+    // out of the bar (pour.js); in the middle of the screen the whole card grows the last bit
+    readonly property real give: 0.6
+    readonly property real kh: hug ? P.high(t, ln.open, give) : 1
+    readonly property real kw: hug ? P.wide(t, ln.open, give, 0.42) : 1
+    readonly property real fit: P.fit(kw, kh)
+    readonly property real soft: hug || side ? 1 : ln.open ? P.back(t, 0.5) : 1 - Math.pow(1 - t, 2)
 
     Item {
         id: shape
-        readonly property real h0: m3.hug ? 0 : m3.headH
-        width: m3.hug ? Math.max(20, 96 + (m3.cw - 96) * m3.kw) : m3.cw
-        height: m3.side ? m3.fullH : Math.max(0, h0 + (m3.fullH - h0) * m3.kh)
+        width: Math.max(20, m3.cw * m3.kw)
+        height: Math.max(0, m3.fullH * m3.kh)
         x: m3.side ? ln.padX - (m3.cw + 40) * (1 - m3.quart(m3.t)) : (m3.width - width) / 2
         y: m3.side ? ln.padY : (m3.up ? m3.height - height - ln.padEdge : ln.padEdge)
-        opacity: m3.hug ? 1 : Math.min(1, m3.t * 4)
+        scale: 0.92 + 0.08 * m3.soft; transformOrigin: ln.atTop ? Item.Top : ln.atEnd ? Item.Bottom : Item.Center
+        opacity: m3.hug ? 1 : Math.min(1, m3.t * 3)
         Rectangle {
             id: bg
             anchors.fill: parent
@@ -75,13 +79,13 @@ Item {
         Item {
             anchors.fill: parent
             clip: true
-            // everything keeps its place while the shape opens over it, and comes down with it
+            // everything is as big as the shape has room for, so nothing is ever cut off
             Item {
                 id: card
                 x: (shape.width - width) / 2; y: m3.up ? shape.height - height : 0
                 width: m3.cw; height: m3.fullH
-                opacity: m3.side ? 1 : Math.max(0, Math.min(1, (m3.t - 0.05) / 0.25))
-                transform: Translate { y: m3.side ? 0 : (1 - Math.min(1, m3.kh)) * (m3.up ? 60 : -60) }
+                opacity: m3.hug ? P.seen(m3.fit, ln.open) : 1; scale: m3.fit
+                transformOrigin: m3.up ? Item.Bottom : Item.Top
 
                 // ---------- the search ----------
                 Rectangle {

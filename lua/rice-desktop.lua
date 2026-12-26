@@ -19,7 +19,7 @@ pcall(hl.layer_rule, { name = "rice-arrive-noanim", match = { namespace = "rice-
 pcall(hl.layer_rule, { name = "rice-catch-noanim", match = { namespace = "rice-catch" }, no_anim = true })
 -- V9.1.2: these move by themselves: Hyprland's own pop-in and fade on top of it made them start late and heavy (and pulled the
 -- launcher off the bar it grows out of)
-for _, n in ipairs({ "launcher", "gamebar", "cc", "deskmenu", "barmenu", "emoji", "notify-popup" }) do
+for _, n in ipairs({ "launcher", "gamebar", "cc", "deskmenu", "barmenu", "emoji", "notify-popup", "bar" }) do
     pcall(hl.layer_rule, { name = "rice-" .. n .. "-noanim", match = { namespace = "rice-" .. n }, no_anim = true })
 end
 pcall(hl.layer_rule, { name = "rice-wallfx-noanim", match = { namespace = "rice-wallfx" }, no_anim = true })

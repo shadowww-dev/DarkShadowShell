@@ -3,7 +3,9 @@ import QtQuick.Effects
 
 // The clock of the desktop (V4.93: new, Material 3 Expressive). Its styles (Edit mode, the clock's style):
 //   pen, bubble, fine, rail, beads   V8.10: drawn digits (Digits.qml) of any height, which can stand behind the person
-//               in your wallpaper (Depth.qml)
+//               in your wallpaper (Depth.qml). V9.1.3: pull their lower or upper edge in Edit mode: they get as tall as you
+//               like and keep their width
+//   glass       V9.1.3: the same digits as clear glass: your wallpaper shows through them, blurred, with a light rim
 //   expressive  hours and minutes side by side, big and heavy, the hours in your theme's light tone, the minutes in
 //               white; the date under them
 //   stacked     the hours over the minutes, the date on a small pill
@@ -23,7 +25,7 @@ Item {
     property real fy: -1
     // the old styles map to the new ones
     readonly property string sty: ({ digital: "stacked", line: "expressive", cookie: "shape", pixel: "expressive" })[clockStyle] || clockStyle
-    readonly property bool drawn: ["pen", "bubble", "fine", "rail", "beads"].indexOf(sty) >= 0
+    readonly property bool drawn: ["pen", "bubble", "glass", "fine", "rail", "beads"].indexOf(sty) >= 0
     // never moved: a place where the person covers only a little of it (Depth.qml)
     readonly property var spot: wantCut ? Depth.place(natW / Math.max(1, bw), natH / Math.max(1, bh), dgt.boxes, bw, bh) : null
     readonly property bool wantCut: drawn && behind && Depth.on
@@ -49,6 +51,8 @@ Item {
     // frosted like the other widgets when blur is on (Hyprland: its layer rule; niri: the round region below)
     readonly property bool glass: Look.blur && !Look.flat
 
+    // a layer as sharp as the clock is big on the screen
+    function tex(w, h) { const k = Math.max(1, Math.min(3, osc)); return Qt.size(Math.max(1, Math.ceil(w * k)), Math.max(1, Math.ceil(h * k))) }
     function pad(n) { return n < 10 ? "0" + n : "" + n }
     readonly property string hh: pad(now.getHours())
     readonly property string mm: pad(now.getMinutes())
@@ -81,6 +85,7 @@ Item {
         Text { id: cur; y: (dg.height - implicitHeight) / 2 + (1 - dg.roll) * dg.height; text: dg.shown
             font.family: ck.fam; font.pixelSize: dg.px; font.weight: Font.Black; color: dg.color }
     }
+    component Copy: Digits { visible: false; layer.enabled: true; layer.textureSize: ck.tex(width, height); text: dgt.text; look: dgt.look; stack: dgt.stack; tall: dgt.tall; size: dgt.size }
     component Pair: Row {
         property string txt: "00"
         property real px: 150
@@ -99,17 +104,30 @@ Item {
         Item {
         id: dgtBox
         y: 44; width: dgt.width; height: dgt.height
-        visible: !ck.masked; layer.enabled: ck.masked
+        visible: !ck.masked; layer.enabled: ck.masked; layer.textureSize: ck.tex(width, height)
         // behind the person: they rise into their place, and what stands in front stays where it is
-        Digits { id: dgt; y: ck.masked ? ck.gone * height * 0.34 : 0; text: ck.hh + ck.mm; look: ck.sty === "pen" || !ck.drawn ? "line" : ck.sty; stack: ck.stack; tall: ck.tall; size: ck.stack ? 190 : 210
+        Digits { id: dgt; y: ck.masked ? ck.gone * height * 0.34 : 0; text: ck.hh + ck.mm; look: ck.sty === "pen" || !ck.drawn ? "line" : ck.sty === "glass" ? "bubble" : ck.sty; stack: ck.stack
+            // the width of a digit stays, `tall` makes it higher
+            tall: ck.tall; size: (ck.stack ? 95 : 105) * ck.tall
+            opacity: ck.sty === "glass" ? 0.34 : 1; layer.enabled: ck.sty === "glass"; layer.textureSize: ck.tex(width, height)
             colA: ck.tint === "white" ? ck.ink : (ck.lightBg ? Qt.darker(ck.hand, 1.15) : ck.hand); colB: ck.tint === "full" ? colA : ck.ink }
+        // glass: only the edge of the digits, bright at the top and fading downwards
+        Loader {
+            active: ck.sty === "glass"
+            y: dgt.y; width: dgt.width; height: dgt.height
+            sourceComponent: Item {
+                Copy { id: rimA; colA: Qt.tint(dgt.colA, "#90FFFFFF"); colB: "#FFFFFF" }
+                Copy { id: rimB; inset: 2.2 }
+                MultiEffect { anchors.fill: parent; source: rimA; maskEnabled: true; maskSource: rimB; maskInverted: true; maskThresholdMin: 0.5; maskSpreadAtMin: 1; opacity: 0.85 }
+            }
+        }
         }
         // behind the person: the digits are cut away where the person is (the same cutout as on the lock screen, laid
         // exactly over the wallpaper), so nothing is drawn over the widgets around the clock
         Item {
             id: cutBox
             y: 44; width: dgt.width; height: dgt.height
-            visible: false; clip: true; layer.enabled: ck.masked
+            visible: false; clip: true; layer.enabled: ck.masked; layer.textureSize: ck.tex(width, height)
             Image {
                 id: cutImg
                 source: ck.wantCut ? "file://" + Depth.cut : ""

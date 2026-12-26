@@ -88,7 +88,7 @@ Item {
                     anchors.centerIn: parent
                     text: I18n.t(modelData)
                     font.pixelSize: 12
-                    color: page.tab === index ? M3.inkPrimary : "#F6F5F4"
+                    color: page.tab === index ? M3.inkPrimary : M3.ink
                 }
                 MouseArea {
                     id: tabMouse
@@ -118,7 +118,7 @@ Item {
             width: parent.width - 28 - minOff.width - 12
             wrapMode: Text.WordWrap
             font.pixelSize: 13
-            color: "#F6F5F4"
+            color: M3.ink
             text: I18n.t("Minimal mode is on: it decides the corners, the border width and the shadows")
                 + (M3.minSolid ? I18n.t(", and with Solid windows the blur and the transparency too") : "")
                 + I18n.t(". What you change here is saved and comes back when Minimal mode is off.")

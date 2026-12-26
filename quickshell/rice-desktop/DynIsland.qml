@@ -386,14 +386,14 @@ Item {
         }
 
         // ---------- the charger: plugged in or out ----------
-        // plugged in: the bolt pops in with two green rings spreading from it, a glow sweeps through the island,
+        // plugged in: the bolt pops in with two rings spreading from it, a glow sweeps through the island,
         // the bar fills up to the battery level and the number counts up. Unplugged: the bolt drops out, the
         // battery icon falls in with a small bounce, the bar shows what is left.
         Face {
             id: chgFace
             name: "charge"; width: 340; height: isl.bh
             readonly property bool on: isl.plugged
-            readonly property color green: "#9be08f"
+            readonly property color green: isl.pal ? isl.pal.primary : "#9be08f"       // (V9.1.3: your wallpaper's color)
             readonly property color tone: on ? green : (isl.bar && isl.bar.battPct <= 15 ? "#ff8a80" : (isl.pal ? isl.pal.primary : "white"))
             property real fillV: 0          // the bar, 0..1
             property real shown: 0          // the number

@@ -89,8 +89,8 @@ Item {
                         visible: on
                         anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 10
                         width: 18; height: 18; radius: M3.sq ? 0 : (9)
-                        color: "#F6F5F4"
-                        T { anchors.centerIn: parent; text: "✓"; font.pixelSize: 11; font.bold: true; color: "#0d0d0d" }
+                        color: M3.primary
+                        T { anchors.centerIn: parent; text: "✓"; font.pixelSize: 11; font.bold: true; color: M3.inkPrimary }
                     }
                     MouseArea {
                         id: tm

@@ -309,7 +309,7 @@ Item {
                             x: 16; anchors.verticalCenter: parent.verticalCenter
                             width: 80; height: 80
                             value: Math.max(0, gc0.g.v)
-                            col: gc0.warn ? M3.error : M3.tones[[3, 2, 5, 7][gc0.index]].c
+                            col: gc0.warn ? M3.error : M3.primary
                             Row { anchors.centerIn: parent
                                 T { text: Math.round(Math.max(0, gc0.g.v)); font.pixelSize: 21; font.weight: Font.DemiBold }
                                 T { text: "%"; font.pixelSize: 11; color: M3.inkDim; anchors.baseline: parent.children[0].baseline } }

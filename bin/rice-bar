@@ -4,7 +4,7 @@
   rice-bar state                  JSON for the settings app (options and layout)
   rice-bar set KEY VALUE          style (flow|flat|island|islands|pills|notch|dynamic|edge|frame|floating), island_dynamic|island_hover|island_volume|island_ws|island_notifs (on|off), autohide, shadow, position (top|bottom|left|right), height, opacity, tray_size (12-28),
                                   workspaces, seconds, ws_style (dots|pacman|letters|numbers|lines|squares|rings|bubbles|numpills), ws_anim (bouncy|smooth|snappy), frame_width (4-20), notch_all (on|off), logo (auto|apps|atom|moon|arch|gentoo|...), logo_color (default|white|gold|ice|rose|violet|theme),
-                                  batt_style (pixel|capsule|ring|upright|outline|segments|number), batt_color (mono|theme)
+                                  batt_style (pixel|capsule|ring|upright|outline|segments|number), batt_tint (theme|white|signs)
   rice-bar layout-set JSON        {"left": [...], "center": [...], "right": [...]}
   rice-bar layout-add ZONE NAME [BEFORE]   put a module on the bar (ZONE left|center|right)
   rice-bar layout-reset           the default layout
@@ -25,11 +25,11 @@ DEFAULTS = {"style": "flow", "position": "top", "height": 38, "workspaces": 5,
             "island_dynamic": True, "island_hover": True, "island_volume": True, "island_ws": True, "island_notifs": True, "tray_size": 18,
             "island_date": True, "island_weather": True, "island_charge": True, "island_off": False, "island_tab": "today", "island_close": 4,
             "logo_color": "default", "title_icon": "right", "logo_move": False,
-            "ws_anim": "bouncy", "notch_all": False, "batt_style": "pixel", "batt_color": "mono"}
+            "ws_anim": "bouncy", "notch_all": False, "batt_style": "pixel", "batt_tint": "theme"}
 CHOICES = {"style": ("flow", "flat", "islands", "pills", "notch", "dynamic", "floating"), "position": ("top", "bottom", "left", "right"),
            "ws_style": ("dots", "pacman", "letters", "numbers", "lines", "squares", "rings", "bubbles", "numpills"),
            "ws_anim": ("bouncy", "smooth", "snappy"),
-           "batt_style": ("pixel", "capsule", "ring", "upright", "outline", "segments", "number"), "batt_color": ("mono", "theme"), "title_icon": ("left", "right", "off"),
+           "batt_style": ("pixel", "capsule", "ring", "upright", "outline", "segments", "number"), "batt_tint": ("theme", "white", "signs"), "title_icon": ("left", "right", "off"),
            "logo_color": ("default", "white", "gold", "ice", "rose", "violet", "theme"), "island_tab": ("today", "system", "about"),
            "logo": ("auto", "apps", "atom", "moon", "tux", "arch", "gentoo", "fedora", "debian", "ubuntu", "nixos", "cachyos", "endeavouros",
                     "manjaro", "linuxmint", "opensuse", "void", "alpine", "pop", "kali", "centos", "raspbian",

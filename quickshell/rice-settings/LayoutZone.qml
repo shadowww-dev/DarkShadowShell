@@ -104,6 +104,6 @@ Rectangle {
         readonly property point mp: zr.marker >= 0 ? zr.markerPos(zr.marker) : Qt.point(0, 0)
         x: mp.x; y: mp.y
         width: 2; height: 36; radius: M3.sq ? 0 : (1)
-        color: "#F6F5F4"
+        color: M3.primary
     }
 }

@@ -119,10 +119,10 @@ Item {
             x: drag && !grip.pressed ? dx : tx; y: drag && !grip.pressed ? dy : ty
             width: p.w * (g.cw + g.gap) - g.gap; height: p.h * (g.ch + g.gap) - g.gap
             z: drag ? 5 : 1
-            Behavior on x { enabled: tl.born && !(tl.drag && !grip.pressed); NumberAnimation { duration: 340; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
-            Behavior on y { enabled: tl.born && !(tl.drag && !grip.pressed); NumberAnimation { duration: 340; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
-            Behavior on width { enabled: tl.born; NumberAnimation { duration: 340; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
-            Behavior on height { enabled: tl.born; NumberAnimation { duration: 340; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+            Behavior on x { enabled: tl.born && g.cc.t > 0.95 && !(tl.drag && !grip.pressed); NumberAnimation { duration: 340; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+            Behavior on y { enabled: tl.born && g.cc.t > 0.95 && !(tl.drag && !grip.pressed); NumberAnimation { duration: 340; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+            Behavior on width { enabled: tl.born && g.cc.t > 0.95; NumberAnimation { duration: 340; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+            Behavior on height { enabled: tl.born && g.cc.t > 0.95; NumberAnimation { duration: 340; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
             readonly property real in_: g.cc.stg(1 + Math.min(9, p.y * 1.6 + p.x * 0.7))
             opacity: in_ * (g.edit && !g.here(k) ? 0.45 : 1)
             scale: (0.82 + 0.18 * in_) * (drag ? 1.05 : 1)
