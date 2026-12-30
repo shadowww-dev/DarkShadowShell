@@ -25,7 +25,7 @@ Item {
     PageScroll {
         anchors.fill: parent
         SectionTitle { text: I18n.t("On this computer"); sym: "desktop_windows"; topPadding: 6
-            sub: I18n.t("Your files stay the same in every one of them. The shell runs on Hyprland, niri and MangoWM; in the others it stays off.") }
+            sub: Wmk.umbriel ? "Umbriel · DarkShadowShell" : I18n.t("Your files stay the same in every one of them. The shell runs on Hyprland, niri and MangoWM; in the others it stays off.") }
         Grid {
             id: grid
             width: parent.width; spacing: 12

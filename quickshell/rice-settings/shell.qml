@@ -435,6 +435,11 @@ FloatingWindow {
     // Hyprland, niri or MangoWM (the page of window settings is named after the one that runs)
     readonly property bool niri: Wmk.niri
     readonly property string wmLabel: Wmk.name
+    property string umbrielSection: ""
+    function showUmbriel(section) {
+        umbrielSection = section
+        page = 4
+    }
     // a page without a name is gone (its number stays, so the numbers of the others, which keys and scripts use, do not move)
     readonly property var pages: [
         { name: "Home", icon: "\uf015" },
@@ -536,7 +541,7 @@ FloatingWindow {
         { group: "wall", name: "Wallpaper", icon: "\uf03e", sym: "wallpaper", pages: [18, 51, 52, 53, 54], caption: I18n.t("Wallpaper and the colors it gives") },
         { group: "look", name: "Appearance", icon: "\udb80\udfd8", sym: "palette", pages: [34, 63, 8, 13, 60, 19, 47, 9, 14], caption: I18n.t("Themes, colors, glass and blur, fonts, cursors and the dock") },
         { group: "motion", name: "Motion", icon: "\uf1e6", sym: "animation", pages: [20, 55, 56, 57, 58, 59], caption: I18n.t("How windows and Settings move") },
-        { group: "desk", name: "Desktop", icon: "\uf108", sym: "desktop_windows", pages: [29, 12, 25, 36, 4, 42], caption: I18n.t("Look & feel, widgets, windows, window rules and %1", wmLabel) },
+        { group: "desk", name: "Desktop", icon: "\uf108", sym: "desktop_windows", pages: Wmk.umbriel ? [4, 29, 12, 25, 36, 42] : [29, 12, 25, 36, 4, 42], caption: I18n.t("Look & feel, widgets, windows, window rules and %1", wmLabel) },
         { group: "lock", name: "Lock & login", icon: "\uf023", sym: "lock", pages: [11, 64, 65, 66], caption: I18n.t("The lock screen, the picture while you're away, the login screen and the boot animation") },
         { group: "bar", name: "Bar & launcher", icon: "\uf0c9", sym: "toolbar", pages: [2, 6, 7, 48], caption: I18n.t("The bar, the dynamic island and the launcher") },
         { group: "snd", name: "Sound & language", icon: "\uf028", sym: "graphic_eq", pages: [1, 10, 26], caption: I18n.t("Sounds, notifications, language and region") },
@@ -980,7 +985,7 @@ FloatingWindow {
             PageSlot { nav: win; idx: 0; cur: win.page; HomePage { id: homePage; anchors.fill: parent; ctl: win } }
             PageSlot { nav: win; idx: 1; cur: win.page; file: "SoundsPage.qml" }
             PageSlot { nav: win; idx: 2; cur: win.page; file: "BarPage.qml" }
-            PageSlot { nav: win; idx: 4; cur: win.page; file: "HyprlandPage.qml" }
+            PageSlot { nav: win; idx: 4; cur: win.page; file: Wmk.umbriel ? "UmbrielPage.qml" : "HyprlandPage.qml" }
             PageSlot { nav: win; idx: 5; cur: win.page; file: "RecorderPage.qml" }
             PageSlot { nav: win; idx: 6; cur: win.page; file: "IslandPage.qml" }
             PageSlot { nav: win; idx: 7; cur: win.page; file: "RofiPage.qml" }
@@ -1010,12 +1015,12 @@ FloatingWindow {
             PageSlot { nav: win; idx: 57; cur: win.page; file: "MotionPage.qml"; part: "easing" }
             PageSlot { nav: win; idx: 58; cur: win.page; file: "MotionPage.qml"; part: "durations" }
             PageSlot { nav: win; idx: 59; cur: win.page; file: "MotionPage.qml"; part: "gesture" }
-            PageSlot { nav: win; idx: 23; cur: win.page; file: "KeyboardPage.qml" }
+            PageSlot { nav: win; idx: 23; cur: win.page; file: Wmk.umbriel ? "UmbrielPage.qml" : "KeyboardPage.qml"; part: Wmk.umbriel ? "input.keyboard" : "" }
             PageSlot { nav: win; idx: 25; cur: win.page; file: "WindowsPage.qml" }
             PageSlot { nav: win; idx: 26; cur: win.page; file: "RegionPage.qml" }
-            PageSlot { nav: win; idx: 28; cur: win.page; file: "ScreenPage.qml" }
+            PageSlot { nav: win; idx: 28; cur: win.page; file: Wmk.umbriel ? "UmbrielPage.qml" : "ScreenPage.qml"; part: Wmk.umbriel ? "output" : "" }
             PageSlot { nav: win; idx: 29; cur: win.page; file: "LookFeelPage.qml" }
-            PageSlot { nav: win; idx: 30; cur: win.page; file: "KeybindsPage.qml" }
+            PageSlot { nav: win; idx: 30; cur: win.page; file: Wmk.umbriel ? "UmbrielPage.qml" : "KeybindsPage.qml"; part: Wmk.umbriel ? "keybinds" : "" }
             PageSlot { nav: win; idx: 31; cur: win.page; file: "LanguagesPage.qml" }
             PageSlot { nav: win; idx: 34; cur: win.page; file: "ThemesPage.qml" }
             PageSlot { nav: win; idx: 63; cur: win.page; file: "ChristmasPage.qml" }
@@ -1031,7 +1036,7 @@ FloatingWindow {
             PageSlot { nav: win; idx: 49; cur: win.page; file: "CheckPage.qml" }
             PageSlot { nav: win; idx: 50; cur: win.page; file: "SessionsPage.qml" }
             PageSlot { nav: win; idx: 45; cur: win.page; file: "UsagePage.qml" }
-            PageSlot { nav: win; idx: 36; cur: win.page; file: "WindowRulesPage.qml" }
+            PageSlot { nav: win; idx: 36; cur: win.page; file: Wmk.umbriel ? "UmbrielPage.qml" : "WindowRulesPage.qml"; part: Wmk.umbriel ? "window_rule" : "" }
         }
 
         // Christmas (Fest.qml): lights along the top of the window

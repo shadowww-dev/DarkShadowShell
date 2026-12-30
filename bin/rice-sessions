@@ -49,7 +49,7 @@ def dm():
 def kind(name, ex):
     """which window manager a session starts"""
     s = (name + " " + ex).lower()
-    for k in KNOWN:
+    for k in (*KNOWN, "umbriel"):
         if re.search(r"(^|[^a-z])%s(wm|wc)?([^a-z]|$)" % k, s):
             return k
     return ""
@@ -57,6 +57,8 @@ def kind(name, ex):
 
 def now():
     c = (os.environ.get("XDG_SESSION_DESKTOP") or os.environ.get("XDG_CURRENT_DESKTOP") or "").lower()
+    if os.environ.get("UMBRIEL_SOCKET"):
+        return "umbriel"
     if os.environ.get("NIRI_SOCKET"):
         return "niri"
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):

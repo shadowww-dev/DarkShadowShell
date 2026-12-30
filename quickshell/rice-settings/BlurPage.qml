@@ -102,6 +102,7 @@ Item {
         // ---------- one press ----------
         Row {
             id: pr
+            visible: !Wmk.umbriel
             width: parent.width; spacing: 8
             Repeater {
                 model: [["solid", I18n.t("Solid"), I18n.t("No blur, fastest")], ["soft", I18n.t("Soft"), I18n.t("A hint of glass")], ["frosted", I18n.t("Frosted"), I18n.t("Like an icy window")], ["deep", I18n.t("Deep"), I18n.t("Strong and colorful")], ["clear", I18n.t("Clear"), I18n.t("Thin, almost water")]]
@@ -124,11 +125,16 @@ Item {
             }
         }
 
-        ToggleRow { label: I18n.t("Blur"); desc: page.ctl.niri === true ? I18n.t("niri blurs from version 26.04: the bar, panels, widgets and the terminal get it where they are see-through.") : I18n.t("Frosts what is behind the bar, panels and see-through windows")
+        Btn {
+            visible: Wmk.umbriel
+            text: "Umbriel · Размытие и насыщенность"
+            onClicked: page.ctl.showUmbriel("appearance.blur")
+        }
+        ToggleRow { visible: !Wmk.umbriel; label: I18n.t("Blur"); desc: page.ctl.niri === true ? I18n.t("niri blurs from version 26.04: the bar, panels, widgets and the terminal get it where they are see-through.") : I18n.t("Frosts what is behind the bar, panels and see-through windows")
             checked: page.on; dflt: true; onToggled: function(v) { page.put({ enabled: v }); page.run(["blur", v ? "on" : "off"], { blur: v }) } }
         SliderRow { id: aS; label: I18n.t("Transparency"); desc: I18n.t("The bar and its cards, the dock, menus, the launcher and notifications, together"); from: 0; to: 70; step: 2; unit: "%"; dflt: 24
             value: Math.round((1 - page.gs.alpha) * 100); onCommitted: function(x) { page.run(["alpha", (1 - x / 100).toFixed(2)], { alpha: 1 - x / 100 }) } }
-        SliderRow { id: sS; visible: page.on; label: I18n.t("Strength of the blur"); desc: I18n.t("Up to 4 is easy for any laptop. From 8 on it asks for a good graphics card"); from: 1; to: 10; step: 1; dflt: 4
+        SliderRow { id: sS; visible: !Wmk.umbriel && page.on; label: I18n.t("Strength of the blur"); desc: I18n.t("Up to 4 is easy for any laptop. From 8 on it asks for a good graphics card"); from: 1; to: 10; step: 1; dflt: 4
             value: page.step; onCommitted: function(x) { const s = page.gs.steps[Math.round(x)]; if (s) page.put({ size: s[0], passes: s[1] }); page.run(["strength", Math.round(x)]) } }
 
         SectionTitle { text: I18n.t("Where"); visible: page.on }
@@ -145,7 +151,7 @@ Item {
         SliderRow { label: I18n.t("See-through terminal"); from: 0; to: 70; step: 5; unit: "%"; value: Math.round((1 - (page.ctl.dst.terminalOpacity !== undefined ? Number(page.ctl.dst.terminalOpacity) : 0.6)) * 100)
             onCommitted: function(x) { const o = (1 - x / 100).toFixed(2), d = JSON.parse(JSON.stringify(page.ctl.dst)); d.terminalOpacity = Number(o); page.ctl.dst = d; page.tool(["desktop-set", "terminal-opacity", o]) } }
 
-        Pill { visible: page.on; label: page.more ? I18n.t("Hide the fine controls") : I18n.t("Fine controls"); onClicked: page.more = !page.more }
+        Pill { visible: !Wmk.umbriel && page.on; label: page.more ? I18n.t("Hide the fine controls") : I18n.t("Fine controls"); onClicked: page.more = !page.more }
         OptionsList {
             visible: page.on && page.more; width: parent.width; ctl: page.ctl
             specs: page.more ? [

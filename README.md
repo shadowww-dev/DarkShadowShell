@@ -115,7 +115,7 @@ On MangoWM too: the shell writes `~/.config/mango/config.conf` (`rice-mango`), a
 
 Umbriel 1.1 can run the desktop shell using its workspace and window event stream. Install the shell files and helper scripts, then add `rice-umbriel` to the existing `[general]` autostart array in Umbriel's TOML config. Use the full path to `~/.local/bin/rice-umbriel` if that directory is missing from the session's PATH.
 
-Use `spawn rice-launch` for the application launcher and `overview-toggle` for Umbriel's workspace overview. Configure output modes, window rules, and layer blur in Umbriel's TOML. The graphical installer and compositor-specific settings pages currently target Hyprland, niri, and MangoWM.
+Use `spawn rice-launch` for the application launcher and `overview-toggle` for Umbriel's workspace overview. For the settings editor, install Python 3 and `tomlkit` (Arch: `python-tomlkit`). Open **Desktop → Umbriel** or run `rice-settings 4`. The editor reads the installed compositor’s schema and edits the main config. It lists include paths but does not edit included files. Press Enter or the checkmark to stage a field, then apply the draft. Umbriel validates it before saving. Keep display changes within 20 seconds to confirm them. Startup commands run at the next login. The installer still targets Hyprland, niri, and MangoWM.
 
 ## Install
 **One command** (Arch and its family, Fedora, Ubuntu, Debian, openSUSE, Gentoo):

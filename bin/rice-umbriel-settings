@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Line-oriented settings session. Only a validated draft can replace config.toml."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import select
+import subprocess
+import sys
+import tempfile
+
+sys.path.append(str(Path.home() / ".local/share/rice/umbriel-python"))
+try:
+    import tomlkit
+except ImportError:
+    print(json.dumps({"error": "Установите python-tomlkit для редактора Umbriel"}), flush=True)
+    sys.exit(1)
+
+directory = Path(os.getenv("XDG_CONFIG_HOME", Path.home() / ".config")) / "umbriel"
+config = directory / "config.toml"
+backup = directory / "config.toml.previous"
+
+
+def query(*args):
+    return json.loads(subprocess.check_output(["umbriel", *args, "--json"], timeout=5))
+
+
+def write_file(path, data, validate=False):
+    with tempfile.NamedTemporaryFile(dir=directory, suffix=".toml", delete=False) as file:
+        tmp = Path(file.name)
+        file.write(data)
+        file.flush()
+        os.fsync(file.fileno())
+    try:
+        if validate:
+            result = subprocess.run(["umbriel", "config", "validate", "-c", str(tmp)],
+                                    capture_output=True, text=True, timeout=10)
+            if result.returncode:
+                raise ValueError((result.stderr + result.stdout).replace(str(tmp), "config.toml"))
+            write_file(backup, config.read_bytes() if config.exists() else b"")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def guard_display():
+    # A separate process restores the previous mode even if Settings exits.
+    if select.select([sys.stdin], [], [], 20)[0] and sys.stdin.readline().strip() == "keep":
+        return
+    with (directory / ".rice-settings.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if str(config.stat().st_ino) == sys.argv[2]:
+            write_file(config, backup.read_bytes())
+
+
+def save(original, data):
+    with (directory / ".rice-settings.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if (config.read_bytes() if config.exists() else b"") != original:
+            raise ValueError("Файл изменился. Обновите данные перед сохранением.")
+        if data == original:
+            return
+        write_file(config, data, validate=True)
+
+
+def edit(doc, request):
+    path = request["path"]
+    node = doc
+    for key in path[:-1]:
+        if isinstance(node, dict) and key not in node:
+            node[key] = tomlkit.table()
+        node = node[key]
+    key = path[-1]
+    action = request["op"]
+    if action == "remove":
+        del node[key]
+    elif action == "append":
+        if key not in node:
+            node[key] = tomlkit.aot()
+        node[key].append(tomlkit.table())
+    elif action == "add":
+        if key in node or not key.strip():
+            raise ValueError("Укажите новое имя")
+        node[key] = request["value"]
+    elif action == "set":
+        node[key] = request["value"]
+    elif action == "expand":
+        value = node[key]
+        if isinstance(value, str):
+            node[key] = {"action": value}
+        else:
+            node[key] = {"horizontal": value, "vertical": value}
+    else:
+        raise ValueError("Unknown operation")
+
+
+def main():
+    directory.mkdir(parents=True, exist_ok=True)
+    original = config.read_bytes() if config.exists() else b""
+    doc = tomlkit.parse(original.decode())
+    schema = query("config", "schema")
+    try:
+        outputs = query("outputs")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        outputs = []
+    print(json.dumps({"schema": schema["options"], "version": schema["version"],
+                      "outputs": outputs, "data": doc.unwrap(), "backup": backup.exists()}), flush=True)
+    guard = None
+    for line in sys.stdin:
+        try:
+            request = json.loads(line)
+            action = request["op"]
+            if guard:
+                if action == "keep" and guard.poll() is None:
+                    guard.stdin.write(b"keep\n")
+                guard.stdin.close()
+                guard.wait(timeout=3)
+                guard = None
+                if action in ("keep", "revert"):
+                    action = "reload"
+            if action == "reload":
+                raw = config.read_bytes()
+                doc = tomlkit.parse(raw.decode())
+                original = raw
+            elif action == "restore":
+                doc = tomlkit.parse(backup.read_text())
+            elif action == "apply":
+                raw = doc.as_string().encode()
+                old = tomlkit.parse(original.decode())
+                display_changed = doc.get("output") != old.get("output")
+                save(original, raw)
+                if display_changed:
+                    try:
+                        guard = subprocess.Popen([sys.executable, __file__, "guard", str(config.stat().st_ino)],
+                                                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                                 start_new_session=True)
+                    except OSError:
+                        write_file(config, original)
+                        raise
+                original = raw
+            else:
+                candidate = tomlkit.parse(doc.as_string())
+                edit(candidate, request)
+                doc = tomlkit.parse(candidate.as_string())
+            print(json.dumps({"data": doc.unwrap(), "dirty": doc.as_string().encode() != original,
+                              "backup": backup.exists(), "op": action, "preview": guard is not None}), flush=True)
+        except Exception as error:
+            print(json.dumps({"error": str(error)}), flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1:2] == ["guard"]:
+            guard_display()
+        else:
+            main()
+    except Exception as error:
+        print(json.dumps({"error": str(error)}), flush=True)

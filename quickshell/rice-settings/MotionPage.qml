@@ -63,7 +63,12 @@ Item {
         id: scroll
         anchors.fill: parent
 
-        Part { of: "style"; sourceComponent: Component { FoldColumn { foldId: "motion-" + page.part
+        Btn {
+            visible: Wmk.umbriel && page.part === "style"
+            text: "Umbriel · Анимации окон и рабочих столов"
+            onClicked: page.ctl.showUmbriel("animation")
+        }
+        Part { of: Wmk.umbriel ? "" : "style"; sourceComponent: Component { FoldColumn { foldId: "motion-" + page.part
                 // ---------- the stage: the style you have, playing ----------
                 Rectangle {
                     id: stage
@@ -172,6 +177,8 @@ Item {
                     value: page.ha.speed !== undefined ? page.ha.speed : 100
                     onCommitted: function(v) { page.ctl.setAnim("speed", Math.round(v)) }
                 }
+        } } }
+        Part { of: "style"; sourceComponent: Component { FoldColumn { foldId: "motion-goodbye"
                 // ---------- V9.6.1: the way out ----------
                 SectionTitle { text: I18n.t("Goodbye"); sym: "logout" }
                 ToggleRow {

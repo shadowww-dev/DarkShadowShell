@@ -46,8 +46,14 @@ Item {
     PageScroll {
         anchors.fill: parent
 
+        Btn {
+            visible: Wmk.umbriel
+            text: "Umbriel · Рамки, углы и тени окон"
+            onClicked: page.ctl.showUmbriel("appearance")
+        }
         // ---------- a live sample ----------
         Rectangle {
+            visible: !Wmk.umbriel
             width: parent.width; height: 150; radius: M3.sq ? 0 : (M3.rXL)
             gradient: Gradient { GradientStop { position: 0; color: M3.stageTop } GradientStop { position: 1; color: M3.stageBottom } }
             clip: true
@@ -84,14 +90,16 @@ Item {
         }
 
         // ---------- borders and corners ----------
-        Head { icon: "rounded_corner"; glyph: ""; title: I18n.t("Borders and corners"); sub: I18n.t("Applied live to ") + Wmk.name + I18n.t(" windows") }
+        Head { visible: !Wmk.umbriel; icon: "rounded_corner"; glyph: ""; title: I18n.t("Borders and corners"); sub: I18n.t("Applied live to ") + Wmk.name + I18n.t(" windows") }
         SliderRow {
+            visible: !Wmk.umbriel
             label: I18n.t("Border thickness"); desc: I18n.t("0 hides the border")
             from: 0; to: 8; step: 1; unit: " px"
             value: page.hv("general.border_size", 2)
             onCommitted: function(v) { page.ctl.hset("general.border_size", Math.round(v)) }
         }
         SliderRow {
+            visible: !Wmk.umbriel
             label: I18n.t("Corner rounding"); desc: I18n.t("Radius of window corners")
             from: 0; to: 30; step: 1; unit: " px"
             value: page.hv("decoration.rounding", 10)
@@ -99,19 +107,22 @@ Item {
         }
 
         // ---------- window shadows ----------
-        Head { icon: "shadow"; glyph: ""; title: I18n.t("Shadows"); sub: I18n.t("Drawn by ") + Wmk.name + I18n.t(" behind each window") }
+        Head { visible: !Wmk.umbriel; icon: "shadow"; glyph: ""; title: I18n.t("Shadows"); sub: I18n.t("Drawn by ") + Wmk.name + I18n.t(" behind each window") }
         ToggleRow {
+            visible: !Wmk.umbriel
             label: I18n.t("Shadows"); desc: I18n.t("A soft shadow behind windows")
             checked: page.hv("decoration.shadow.enabled", true) === true
             onToggled: function(v) { page.ctl.hset("decoration.shadow.enabled", v) }
         }
         SliderRow {
+            visible: !Wmk.umbriel
             label: I18n.t("Thickness"); desc: I18n.t("How far the shadow reaches")
             from: 0; to: 60; step: 1; unit: " px"
             value: page.hv("decoration.shadow.range", 4)
             onCommitted: function(v) { page.ctl.hset("decoration.shadow.range", Math.round(v)) }
         }
         SliderRow {
+            visible: !Wmk.umbriel
             label: I18n.t("Intensity"); desc: I18n.t("How dark the shadow is")
             from: 0; to: 100; step: 5; unit: " %"
             value: page.ctl ? page.ctl.hShadowInt : 60
