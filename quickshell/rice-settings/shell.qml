@@ -18,12 +18,16 @@ FloatingWindow {
     implicitWidth: Prefs.winW(sw0, Prefs.size)
     implicitHeight: Prefs.winH(sh0, Prefs.size)
     // While the size changes the window is pinned to it for a moment (Hyprland keeps a floating window inside these limits)
+    readonly property bool umbriel: !!Quickshell.env("UMBRIEL_SOCKET")
     property bool pin: false
     minimumSize: pin ? Qt.size(implicitWidth, implicitHeight) : Qt.size(0, 0)
     maximumSize: pin ? Qt.size(implicitWidth, implicitHeight) : Qt.size(16384, 16384)
     // A floating window cannot resize itself on Wayland, only Hyprland can. rice-settings-size asks it and checks the result.
     property bool sizeAgain: false
     function applySize() {
+        // Umbriel owns the size of tiled windows. Temporary client constraints leave
+        // the surface smaller than its tile if they race the initial configure.
+        if (umbriel) return
         pin = true
         unpin.restart()
         if (sizer.running) sizeAgain = true; else sizer.running = true

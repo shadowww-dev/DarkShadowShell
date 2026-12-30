@@ -41,6 +41,8 @@ Scope {
     readonly property real fade: open ? Math.min(1, t * 6) : t * t
     function stg(i) { return open ? quart((t - 0.16 - i * 0.045) / 0.58) : 1 }
 
+    readonly property bool spotlightGlass: Wm.umbriel &&
+        Quickshell.env("RICE_UMBRIEL_LAYER_GLASS") === "1" && !Look.flat && !Look.light
     NPal { id: pal; theme: "shell"; alpha: Look.panel; cardAlpha: Look.tiles }
 
     function show(x, y) {
@@ -160,7 +162,7 @@ Scope {
         WlrLayershell.namespace: "rice-deskmenu"
         WlrLayershell.keyboardFocus: dm.shown ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         // niri: frosted glass behind the card (gaming mode and Light mode: none, Look.flat)
-        NiriBlur { win: win; items: [card] }
+        NiriBlur { umbrielGlass: true; win: win; items: [card] }
 
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: dm.close() }
         // the arrows and Enter work too
@@ -185,7 +187,9 @@ Scope {
             y: up ? win.pad + fullH - height : win.pad
             clip: true
             radius: Look.sq ? 0 : (26)
-            color: pal.surface
+            color: dm.spotlightGlass
+                ? Qt.rgba(pal.surface.r, pal.surface.g, pal.surface.b, Math.min(pal.surface.a, 0.10))
+                : pal.surface
             border.width: 1
             border.color: pal.line
             opacity: dm.fade
