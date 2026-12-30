@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Start DarkShadow's Shell in Umbriel's graphical session.
+set -euo pipefail
+
+if [[ ! -S ${UMBRIEL_SOCKET:-} ]]; then
+    echo "rice-umbriel: start this command inside an Umbriel session" >&2
+    exit 1
+fi
+
+export PATH="$HOME/.local/bin:$PATH"
+config="$HOME/.config/quickshell/rice-desktop"
+cache="$HOME/.cache/rice"
+mkdir -p "$cache"
+for request in launcher-open clip-open wifi-open bluetooth-open power-open volume-open battery-open; do
+    touch "$cache/$request"
+done
+exec quickshell -n -p "$config"

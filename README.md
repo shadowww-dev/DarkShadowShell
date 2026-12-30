@@ -111,6 +111,12 @@ On niri everything works the same: the bar, the island, workspaces, widgets, doc
 
 On MangoWM too: the shell writes `~/.config/mango/config.conf` (`rice-mango`), asks your MangoWM whether it takes every line and leaves out what an older one does not know. Your own settings go in `~/.config/mango/user.conf` and always win, a key you use there is given up by the shell. MangoWM 0.18 or newer. `SUPER + K` gives a workspace the next layout, `SUPER + H` minimizes a window, `SUPER + O` shows MangoWM's own overview.
 
+### Umbriel preview
+
+Umbriel 1.1 can run the desktop shell using its workspace and window event stream. Install the shell files and helper scripts, then add `rice-umbriel` to the existing `[general]` autostart array in Umbriel's TOML config. Use the full path to `~/.local/bin/rice-umbriel` if that directory is missing from the session's PATH.
+
+Use `spawn rice-launch` for the application launcher and `overview-toggle` for Umbriel's workspace overview. Configure output modes, window rules, and layer blur in Umbriel's TOML. The graphical installer and compositor-specific settings pages currently target Hyprland, niri, and MangoWM.
+
 ## Install
 **One command** (Arch and its family, Fedora, Ubuntu, Debian, openSUSE, Gentoo):
 ```bash

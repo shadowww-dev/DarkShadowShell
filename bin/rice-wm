@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""rice-wm: which window manager runs DarkShadow's Shell (Hyprland, niri or MangoWM), and the few things the shell asks it.
+"""rice-wm: which window manager runs DarkShadow's Shell (Hyprland, niri, MangoWM or Umbriel), and the few things the shell asks it.
 
   rice-wm                          hyprland | niri | mango | none
   rice-wm label                    Hyprland | niri | MangoWM
   rice-wm version                  "Hyprland 0.56.2" / "niri 26.04" / "MangoWM 0.19.22"
   rice-wm workspace N|e+1|e-1      go to workspace N (the next / previous one)
+  rice-wm focus-or-spawn REGEX PROGRAM [ARG ...]  focus a matching Umbriel window or launch the command
   rice-wm move-to N                move the focused window to workspace N
   rice-wm dpms off|on              screens off / on (hypridle)
   rice-wm exit                     log out (leave the window manager)
@@ -15,10 +16,11 @@
   rice-wm kbd-next                 next keyboard layout
   rice-wm kbd                      JSON: {names: [...], active: "Polish"}
 
-Scripts and the Quickshell apps call this, so each of them works on all three window managers.
+Scripts and the Quickshell apps call this, so each of them works on the supported window managers.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -30,6 +32,9 @@ BIN = HOME + "/.local/bin"
 def detect():
     """niri, mango or hyprland: from the environment the compositor gives its programs, else from what runs"""
     run = os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid())
+    umbriel = os.environ.get("UMBRIEL_SOCKET", "")
+    if umbriel and os.path.exists(umbriel):
+        return "umbriel"
     # (a mango started in a window of another desktop has that one's variables too: its own name says which it is)
     if mango_socket(False) and "mango" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower():
         return "mango"
@@ -147,6 +152,13 @@ def md(what, client=None):
     return "success" in out(["mmsg", "dispatch", what] + (["client,%s" % client] if client is not None else []))
 
 
+def uj(query):
+    try:
+        return json.loads(out(["umbriel", query, "--json"]))
+    except (ValueError, TypeError):
+        return None
+
+
 def niri_version():
     v = out(["niri", "--version"]).strip()          # "niri 26.04 (abc123)"
     parts = v.split()
@@ -155,6 +167,8 @@ def niri_version():
 
 def version():
     wm = detect()
+    if wm == "umbriel":
+        return out(["umbriel", "--version"]).strip().replace("umbriel ", "Umbriel ", 1)
     if wm == "niri":
         v = niri_version()
         return ("niri " + v).strip()
@@ -190,6 +204,18 @@ def monitors():
                         "pw": mode.get("width") or lg["width"], "ph": mode.get("height") or lg["height"],
                         "scale": lg.get("scale", 1), "rate": round((mode.get("refresh_rate") or 60000) / 1000.0, 2),
                         "focused": name == foc})
+    elif wm == "umbriel":
+        for monitor in uj("outputs") or []:
+            if not monitor.get("enabled"):
+                continue
+            size = monitor["logical_size"]
+            position = monitor["position"]
+            mode = next((m for m in monitor["modes"] if m.get("current")), {})
+            res.append({"name": monitor["name"], "width": size["width"], "height": size["height"],
+                        "x": position["x"], "y": position["y"],
+                        "pw": mode.get("width", size["width"]), "ph": mode.get("height", size["height"]),
+                        "scale": monitor["scale"], "rate": round(mode.get("refresh_mhz", 60000) / 1000, 2),
+                        "focused": monitor["focused"]})
     elif wm == "mango":
         for m in mj("all-monitors").get("monitors") or []:
             sc = m.get("scale") or 1
@@ -207,6 +233,14 @@ def monitors():
 
 def window_rect(title):
     wm = detect()
+    if wm == "umbriel":
+        origins = {m["name"]: m["position"] for m in uj("outputs") or [] if m.get("enabled")}
+        for window in uj("windows") or []:
+            output = window["output"]
+            if window["title"] == title and output in origins:
+                pos = origins[output]
+                return "%s %d %d %d %d" % (output, window["x"] - pos["x"], window["y"] - pos["y"],
+                                          window["w"], window["h"])
     if wm == "hyprland":
         mons = {m.get("id"): m for m in hj("monitors") or []}
         for c in hj("clients") or []:
@@ -238,6 +272,12 @@ def window_rect(title):
 
 def workspace(n):
     wm = detect()
+    if wm == "umbriel":
+        if n == "e+1":
+            return quiet(["umbriel", "msg", "workspace-next"])
+        if n == "e-1":
+            return quiet(["umbriel", "msg", "workspace-previous"])
+        return n.isdecimal() and quiet(["umbriel", "msg", "workspace-switch", "--index", n])
     if wm == "niri":
         if n == "e+1":
             return quiet(["niri", "msg", "action", "focus-workspace-down"])
@@ -252,8 +292,23 @@ def workspace(n):
     return False
 
 
+def focus_or_spawn(pattern, command):
+    if detect() != "umbriel":
+        return False
+    app_id = re.compile(pattern, re.IGNORECASE)
+    windows = uj("windows")
+    if not isinstance(windows, list):
+        return False
+    for window in windows:
+        if app_id.search(window["app_id"] or ""):
+            return quiet(["umbriel", "msg", "window-focus", window["id"]])
+    return quiet(["umbriel", "msg", "spawn", *command])
+
+
 def move_to(n):
     wm = detect()
+    if wm == "umbriel":
+        return str(n).isdecimal() and quiet(["umbriel", "msg", "window-move-to-workspace", "--index", str(n)])
     if wm == "niri":
         return quiet(["niri", "msg", "action", "move-window-to-workspace", str(n)])
     if wm == "mango":
@@ -283,6 +338,8 @@ def dpms(state):
 
 def leave():
     wm = detect()
+    if wm == "umbriel":
+        return quiet(["umbriel", "msg", "session-quit"])
     if wm == "niri":
         return quiet(["niri", "msg", "action", "quit", "--skip-confirmation"])
     if wm == "mango":
@@ -312,6 +369,11 @@ def reload():
 
 def kbd():
     wm = detect()
+    if wm == "umbriel":
+        layouts = uj("keyboard-layouts") or {}
+        names = layouts.get("names", [])
+        index = layouts.get("current_index", 0)
+        return {"names": names, "active": names[index] if 0 <= index < len(names) else ""}
     if wm == "niri":
         j = nj("keyboard-layouts") or {}
         names = j.get("names") or []
@@ -328,6 +390,8 @@ def kbd():
 
 def kbd_next():
     wm = detect()
+    if wm == "umbriel":
+        return quiet(["umbriel", "msg", "keyboard-layout-next"])
     if wm == "niri":
         return quiet(["niri", "msg", "action", "switch-layout", "next"])
     if wm == "mango":
@@ -343,13 +407,18 @@ def main(a):
     if c in ("name", "detect"):
         print(detect())
     elif c == "label":
-        print({"niri": "niri", "hyprland": "Hyprland", "mango": "MangoWM"}.get(detect(), "Wayland"))
+        print({"niri": "niri", "hyprland": "Hyprland", "mango": "MangoWM", "umbriel": "Umbriel"}.get(detect(), "Wayland"))
     elif c == "version":
         print(version())
     elif c == "niri-version":
         print(niri_version())
     elif c == "workspace" and r:
         sys.exit(0 if workspace(r[0]) else 1)
+    elif c == "focus-or-spawn" and len(r) >= 2:
+        try:
+            sys.exit(0 if focus_or_spawn(r[0], r[1:]) else 1)
+        except re.error as error:
+            sys.exit(str(error))
     elif c == "move-to" and r:
         sys.exit(0 if move_to(r[0]) else 1)
     elif c == "dpms" and r and r[0] in ("on", "off"):

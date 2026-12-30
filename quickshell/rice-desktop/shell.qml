@@ -391,11 +391,11 @@ ShellRoot {
         command: ["bash", "-c", "exec \"$HOME/.local/bin/rice-watch\" \"$1\"", "_", root.scr ? root.scr.name : ""]
         // always on: everything the shell listens for in the background, in one process (rice-watch)
         // (it only listens to the window manager's events): hiding and the widgets' motion use it
-        running: true
+        running: !Wm.umbriel
         stdout: SplitParser { onRead: function(line) { root.busyH = line.trim() === "1"; if (!Wm.told) root.askedH = true } }
         onRunningChanged: if (!running) { root.busyH = false; watchT.restart() }
     }
-    Timer { id: watchT; interval: 3000; onTriggered: busyProc.running = true }
+    Timer { id: watchT; interval: 3000; onTriggered: if (!Wm.umbriel) busyProc.running = true }
 
     // ---- the desktop menu (right-click the desktop). Made before the widgets, so they stay on top of its catcher
     DeskMenu { editing: root.editing; wallpaper: (Mon.widgetScreen ? Walls.of(Mon.widgetScreen.name) : "") || root.wallpaper; holes: Object.keys(root.wins).map(function(k) { return root.wins[k] }).filter(function(w) { return w && w.passive !== true }) }
@@ -755,7 +755,7 @@ ShellRoot {
     }
 
     // niri: the blurred wallpaper behind the workspaces in the overview (SUPER + Tab)
-    NiriBackdrop { path: root.wallpaper }
+    NiriBackdrop { path: Wm.umbriel ? "" : root.wallpaper }
 
     // V4.96: the widget editor (and its big side panel) is made when Edit mode starts and let go when it ends; it sat
     // in memory all the time before

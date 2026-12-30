@@ -199,6 +199,14 @@ def data_mango():
 
 def main(a):
     cmd = a[1] if len(a) > 1 else "overview"
+    if os.environ.get("UMBRIEL_SOCKET"):
+        action = {"overview": "overview-toggle", "toggle": "overview-toggle",
+                  "next": "window-focus-last", "switch": "window-focus-last",
+                  "prev": "window-focus-last", "back": "window-focus-last"}.get(cmd)
+        if action:
+            return subprocess.call(["umbriel", "msg", action])
+        if cmd == "commit":
+            return 0
     if cmd in ("overview", "toggle"):
         tell("overview")
     elif cmd in ("switch", "next"):
@@ -265,7 +273,7 @@ def main(a):
             except ValueError:
                 pass
         put(c)
-        if k == "super" and not niri() and not mango() and shutil.which("hyprctl"):
+        if k == "super" and not os.environ.get("UMBRIEL_SOCKET") and not niri() and not mango() and shutil.which("hyprctl"):
             run(["hyprctl", "eval", "if RiceTask then RiceTask.super(%s) end" % ("true" if c["super"] else "false")])
     else:
         sys.stderr.write(__doc__)

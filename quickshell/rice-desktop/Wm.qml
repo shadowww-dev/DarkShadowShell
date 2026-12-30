@@ -4,18 +4,19 @@ import Quickshell.Io
 import Quickshell.Hyprland
 import QtQuick
 
-// The window manager the shell runs in: Hyprland, niri or MangoWM. The bar, the island and the game bar ask this for the
+// The window manager the shell runs in: Hyprland, niri, MangoWM or Umbriel. The bar, the island and the game bar ask this for the
 // workspaces and the focused window, so they work the same on all of them.
 // Hyprland: Quickshell's own Hyprland module. niri: `niri msg --json event-stream` (the workspaces of each monitor,
 // the windows, the focused one), kept up to date as niri sends changes. MangoWM (V9.7.1): `mmsg watch`; its tags are the
 // workspaces here, put into the same shape as niri's. `told`: one of those two, which tell the shell themselves
 Singleton {
     id: wm
-    readonly property bool niri: !!Quickshell.env("NIRI_SOCKET")
-    readonly property bool mango: !niri && !Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") && !!Quickshell.env("MANGO_INSTANCE_SIGNATURE")
-    readonly property bool told: niri || mango
+    readonly property bool umbriel: !!Quickshell.env("UMBRIEL_SOCKET")
+    readonly property bool niri: !umbriel && !!Quickshell.env("NIRI_SOCKET")
+    readonly property bool mango: !umbriel && !niri && !Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") && !!Quickshell.env("MANGO_INSTANCE_SIGNATURE")
+    readonly property bool told: umbriel || niri || mango
     readonly property bool hypr: !told
-    readonly property string name: niri ? "niri" : mango ? "MangoWM" : "Hyprland"
+    readonly property string name: umbriel ? "Umbriel" : niri ? "niri" : mango ? "MangoWM" : "Hyprland"
 
     // ---------- niri: what the event stream says ----------
     property var nWs: []                 // [{id, idx, name, output, is_active, is_focused, active_window_id}]
@@ -45,6 +46,39 @@ Singleton {
         onExited: restart.restart()
     }
     Timer { id: restart; interval: 1500; onTriggered: if (wm.niri) stream.running = true }
+
+    Process {
+        id: umbrielStream
+        running: wm.umbriel
+        command: ["umbriel", "subscribe", "workspaces,windows,overview"]
+        stdout: SplitParser {
+            onRead: function(line) {
+                let message
+                try { message = JSON.parse(line) } catch (e) { return }
+                wm.handleUmbriel(message)
+            }
+        }
+        onExited: umbrielRestart.restart()
+    }
+    Timer { id: umbrielRestart; interval: 1500; onTriggered: umbrielStream.running = true }
+
+    function handleUmbriel(message) {
+        const data = message.data
+        if (message.event === "workspaces" && Array.isArray(data)) {
+            handle({ WorkspacesChanged: { workspaces: data.map(w => ({
+                id: w.id, idx: w.index, name: w.named ? w.name : "",
+                output: w.output, is_active: w.active, is_focused: w.focused,
+                active_window_id: w.focused_window || null, is_urgent: w.urgent
+            })) } })
+        } else if (message.event === "windows" && Array.isArray(data)) {
+            handle({ WindowsChanged: { windows: data.filter(w => w.workspace && !w.minimized).map(w => ({
+                id: w.id, title: w.title, app_id: w.app_id, workspace_id: w.workspace,
+                is_focused: w.focused, is_floating: w.floating, is_fullscreen: w.fullscreen
+            })) } })
+        } else if (message.event === "overview" && data) {
+            handle({ OverviewOpenedOrClosed: { is_open: data.open === true } })
+        }
+    }
 
     // ---------- MangoWM ----------
     Process {
