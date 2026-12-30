@@ -31,15 +31,18 @@ PanelWindow {
     property bool edit: false
     onEditChanged: if (edit) fl.contentY = 0
     property real t: 0
-    // t runs evenly in time; every part eases on its own (quick start, long soft landing, like Material 3's
-    // emphasized-decelerate), so the panel opens in one smooth wave and closes with a quick, accelerating fade
-    // Light mode (slower computers): a quicker opening (fewer frames to draw)
-    Behavior on t { NumberAnimation { duration: Look.ms(cc.open ? 720 : 260); easing.type: Easing.Linear } }
+    readonly property int closeMs: Math.min(180, Look.ms(160))
+    Behavior on t {
+        NumberAnimation {
+            duration: cc.open ? Look.ms(720) : cc.closeMs
+            easing.type: cc.open ? Easing.Linear : Easing.OutCubic
+        }
+    }
     function ease(p) { return 1 - Math.pow(1 - p, 4) }
     readonly property real et: ease(t)
     // each part of the panel comes in a little after the one above it (i = its place, from the top)
     function stg(i) { return ease(Math.max(0, Math.min(1, (cc.t - i * 0.035) / 0.615))) }   // i up to 11
-    onOpenChanged: { Look.hush(open ? 760 : 300); t = open ? 1 : 0; if (open) lateT.restart(); else edit = false }
+    onOpenChanged: { Look.hush(open ? 760 : 300); t = open ? 1 : 0; if (open) lateT.restart(); else { lateT.stop(); edit = false } }
     Timer { id: lateT; interval: 420; onTriggered: cc.refresh() }     // V9.1.2: after its way in, not in the middle of it
     // the clear sheet behind it (Catch.qml) comes first, so it lies below
     property bool pre: false
@@ -159,7 +162,7 @@ PanelWindow {
     // ---------- the window ----------
     visible: open || (t > 0.01 && !closeT.done)
     // if the closing animation ever stalls (the compositor sent no frames for a moment), it still goes away
-    Timer { id: closeT; property bool done: false; interval: 900; running: !open; onRunningChanged: if (running) done = false; onTriggered: done = true }
+    Timer { id: closeT; property bool done: false; interval: cc.closeMs + 70; running: !open; onRunningChanged: if (running) done = false; onTriggered: done = true }
     // V9.1.3: (the timer is still "done" from the last time: the window went away and came back at the start of every close)
     Connections { target: cc; function onOpenChanged() { if (cc.open) closeT.done = false } }
     // niri: blur behind it (Hyprland blurs this layer with its own rule)
