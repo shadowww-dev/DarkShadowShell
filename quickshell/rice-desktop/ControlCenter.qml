@@ -31,11 +31,19 @@ PanelWindow {
     property bool edit: false
     onEditChanged: if (edit) fl.contentY = 0
     property real t: 0
-    readonly property int closeMs: Math.min(180, Look.ms(160))
+    readonly property int closeMs: Math.min(260, Look.ms(240))
+    property real exitSlide: open ? 0 : 1
+    Behavior on exitSlide {
+        enabled: !cc.open || cc.t > 0.01
+        NumberAnimation {
+            duration: cc.open ? Math.min(170, cc.closeMs) : cc.closeMs
+            easing.type: cc.open ? Easing.OutCubic : Easing.InCubic
+        }
+    }
     Behavior on t {
         NumberAnimation {
             duration: cc.open ? Look.ms(720) : cc.closeMs
-            easing.type: cc.open ? Easing.Linear : Easing.OutCubic
+            easing.type: Easing.Linear
         }
     }
     function ease(p) { return 1 - Math.pow(1 - p, 4) }
@@ -190,7 +198,7 @@ PanelWindow {
         id: panel
         Frame { }      // V4.98 Minimal mode
         width: 440
-        x: parent.width - width - 12 + 64 * (1 - cc.et)
+        x: parent.width - width - 12 + 64 * (1 - cc.et) + (width + 12) * cc.exitSlide
         scale: 0.94 + 0.06 * cc.et
         transformOrigin: Item.TopRight
         anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.topMargin: 58; anchors.bottomMargin: 12
