@@ -82,7 +82,7 @@ PanelWindow {
     // flow: the colors and the state layers of the Dynamic style on one solid bar without pills
     readonly property bool flow: sty === "flow"
     readonly property real flowR: (flow || notch) && !Look.sq ? 20 : 0
-    readonly property bool spotlightGlass: Wm.umbriel && Quickshell.env("RICE_UMBRIEL_PANEL_GLASS") === "1" && !Look.flat && !Look.light
+    readonly property bool spotlightGlass: Wm.umbriel && Quickshell.env("RICE_UMBRIEL_LAYER_GLASS") === "1" && !Look.flat && !Look.light
     readonly property color flowFill: Look.sq ? gp.minSurface : Qt.rgba(gp.surface.r, gp.surface.g, gp.surface.b, spotlightGlass ? Math.min(alpha, 0.10) : (Look.flat ? 1 : Math.min(1, alpha + 0.08)))
     readonly property bool goo: sty !== "islands" && sty !== "pills"     // the Material 3 look of the Dynamic style
     // the launcher and the game hub pour out of these too (Pour.qml, Launcher.qml)

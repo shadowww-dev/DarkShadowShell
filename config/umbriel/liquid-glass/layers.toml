@@ -1,7 +1,6 @@
 # Load after the main Umbriel configuration on builds with layer backdrop effects.
 [environment]
 RICE_UMBRIEL_LAYER_GLASS = "1"
-RICE_UMBRIEL_PANEL_GLASS = "1"
 
 [[layer_rule]]
 match.namespace = "^rice-(bar|dock|launcher|cc)$"
