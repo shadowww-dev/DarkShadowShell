@@ -82,7 +82,8 @@ PanelWindow {
     // flow: the colors and the state layers of the Dynamic style on one solid bar without pills
     readonly property bool flow: sty === "flow"
     readonly property real flowR: (flow || notch) && !Look.sq ? 20 : 0
-    readonly property color flowFill: Look.sq ? gp.minSurface : Qt.rgba(gp.surface.r, gp.surface.g, gp.surface.b, Look.flat ? 1 : Math.min(1, alpha + 0.08))
+    readonly property bool spotlightGlass: Wm.umbriel && Quickshell.env("RICE_UMBRIEL_PANEL_GLASS") === "1" && !Look.flat && !Look.light
+    readonly property color flowFill: Look.sq ? gp.minSurface : Qt.rgba(gp.surface.r, gp.surface.g, gp.surface.b, spotlightGlass ? Math.min(alpha, 0.10) : (Look.flat ? 1 : Math.min(1, alpha + 0.08)))
     readonly property bool goo: sty !== "islands" && sty !== "pills"     // the Material 3 look of the Dynamic style
     // the launcher and the game hub pour out of these too (Pour.qml, Launcher.qml)
     readonly property bool roots: flow || card || notch
@@ -178,7 +179,7 @@ PanelWindow {
     readonly property color dim: goo ? gp.dim : Look.mist(0.66)
     readonly property color line: goo ? "transparent" : Look.veil(0.09)
     readonly property real alpha: Look.flat ? 1 : (bc.opacity !== undefined ? bc.opacity : 0.72)
-    readonly property color bg: Look.sq ? gp.minSurface : (goo ? gp.surface : (Look.light ? Qt.rgba(0.965, 0.965, 0.97, alpha) : Qt.rgba(0.05, 0.05, 0.05, alpha)))
+    readonly property color bg: Look.sq ? gp.minSurface : spotlightGlass ? Qt.rgba(gp.surface.r, gp.surface.g, gp.surface.b, Math.min(alpha, 0.10)) : (goo ? gp.surface : (Look.light ? Qt.rgba(0.965, 0.965, 0.97, alpha) : Qt.rgba(0.05, 0.05, 0.05, alpha)))
     readonly property real gap: floating ? 8 : 0
     property string cfgText: ""
     property bool cfgReady: false

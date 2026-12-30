@@ -56,7 +56,9 @@ PanelWindow {
     readonly property color inkPrimary: pal.inkPrimary
     readonly property color container: pal.container
     readonly property color inkContainer: pal.inkContainer
-    readonly property color surface: pal.surface
+    readonly property bool spotlightGlass: Wm.umbriel && Quickshell.env("RICE_UMBRIEL_PANEL_GLASS") === "1" && !Look.flat && !Look.light
+    readonly property color surface: spotlightGlass
+        ? Qt.rgba(pal.surface.r, pal.surface.g, pal.surface.b, Math.min(pal.surface.a, 0.10)) : pal.surface
     readonly property color card: pal.card
     readonly property color cardHi: pal.cardHi
     readonly property color fg: pal.fg

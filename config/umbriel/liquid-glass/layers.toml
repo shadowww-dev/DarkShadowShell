@@ -1,6 +1,7 @@
 # Load after the main Umbriel configuration on builds with layer backdrop effects.
 [environment]
 RICE_UMBRIEL_LAYER_GLASS = "1"
+RICE_UMBRIEL_PANEL_GLASS = "1"
 
 [[layer_rule]]
 match.namespace = "^rice-(bar|dock|launcher|cc)$"
@@ -8,3 +9,19 @@ backdrop_effect = "liquid-glass"
 blur = true
 blur_ignore_alpha = 0.06
 blur_optimized = false
+
+[effects.preset.rice-panel-glass]
+kind = "backdrop"
+shader = "launcher-glass.glsl"
+
+[effects.preset.rice-panel-glass.backdrop_input]
+blur_radius = 0
+
+[effects.preset.rice-panel-glass.glass]
+refraction = 30
+bezel = 24
+highlight = 0.5
+
+[[layer_rule]]
+match.namespace = "^rice-(bar|cc)$"
+backdrop_effect = "rice-panel-glass"
