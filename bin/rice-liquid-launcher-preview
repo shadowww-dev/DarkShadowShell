@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Open the experimental glass surface without replacing the normal launcher.
+
+if [[ -z ${NIRI_SOCKET:-} ]]; then
+    printf '%s\n' 'Откройте превью из сеанса niri.' >&2
+    exit 1
+fi
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/rice-liquid-launcher-preview/shell.qml"
+exec quickshell --no-duplicate --path "$config"
