@@ -1,0 +1,39 @@
+[effects.preset.rice-liquid-glass]
+kind = "backdrop"
+shader = "lens.glsl"
+
+# Translucent windows receive the lens through their existing alpha mask.
+[[window_rule]]
+backdrop_effect = "rice-liquid-glass"
+blur_ignore_alpha = 0.07
+
+[[window_rule]]
+match.app_id = "^kitty$"
+corner_radius = 16
+border_width = 1
+border_color_focused = "#BEC6FF46"
+border_color_unfocused = "#BEC6FF28"
+
+[[window_rule]]
+match.app_id = "^darkshadow-files$"
+corner_radius = 16
+border_width = 1
+border_color_focused = "#BEC6FF46"
+border_color_unfocused = "#BEC6FF28"
+opacity = 0.78
+
+[[window_rule]]
+match.app_id = "^org[.]quickshell$"
+match.title = "^Rice Settings$"
+corner_radius = 16
+border_width = 1
+border_color_focused = "#BEC6FF46"
+border_color_unfocused = "#BEC6FF28"
+
+# Umbriel 1.1 supports built-in blur on layer surfaces. Match only visible
+# panels and cards, since the desktop click catcher covers the whole output.
+[[layer_rule]]
+match.namespace = "^rice-(bar|dock|deskmenu|launcher|cc|osd)$"
+blur = true
+blur_ignore_alpha = 0.34
+blur_optimized = false

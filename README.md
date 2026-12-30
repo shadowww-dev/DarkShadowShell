@@ -117,6 +117,10 @@ Umbriel 1.1 can run the desktop shell using its workspace and window event strea
 
 Use `spawn rice-launch` for the application launcher and `overview-toggle` for Umbriel's workspace overview. For the settings editor, install Python 3 and `tomlkit` (Arch: `python-tomlkit`). Open **Desktop → Umbriel** or run `rice-settings 4`. The editor reads the installed compositor’s schema and edits the main config. It lists include paths but does not edit included files. Press Enter or the checkmark to stage a field, then apply the draft. Umbriel validates it before saving. Keep display changes within 20 seconds to confirm them. Startup commands run at the next login. The installer still targets Hyprland, niri, and MangoWM.
 
+#### Liquid glass for Umbriel 1.1
+
+Copy `config/umbriel/liquid-glass` into `~/.config/umbriel/` and add `liquid-glass/effect.toml` to the existing `[include].files`. The lens follows the transparency of each window, and the profile adds a translucent window rule for DarkShadow Files. Set `background_opacity 0.38` for newly opened Kitty windows. The DarkShadow panel rules use native layer blur on Umbriel 1.1.
+
 ## Install
 **One command** (Arch and its family, Fedora, Ubuntu, Debian, openSUSE, Gentoo):
 ```bash
