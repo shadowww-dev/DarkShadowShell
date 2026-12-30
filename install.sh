@@ -6,6 +6,12 @@ set -Euo pipefail
 USER="${USER:-$(id -un 2>/dev/null || echo user)}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for arg in "$@"; do
+  if [[ "$arg" == --wm=umbriel ]]; then
+    exec bash "$ROOT/install/umbriel.sh" "$@"
+  fi
+done
+
 RICE_VERSION="$(tr -d ' \r\n' <"$ROOT/VERSION" 2>/dev/null || true)"; RICE_VERSION="${RICE_VERSION#[vV]}"; RICE_VERSION="${RICE_VERSION:-2.02}"
 HAVE_VERSION="$(tr -d ' \r\n' 2>/dev/null <"$HOME/.config/rice/version" || true)"; HAVE_VERSION="${HAVE_VERSION#[vV]}"
 # how a version is shown: the file says 9.12 for V9.1.2 (every shell before that only reads numbers with one dot, and would
@@ -44,6 +50,7 @@ Usage: ./install.sh [options]
       --use-saved-settings  take the settings saved in this copy (settings/) even where you changed yours
       --wm=hyprland|niri|mango  the window manager to set up (default: Hyprland). More than one: --wm=hyprland+mango, --wm=both
                          (Hyprland and niri), --wm=all; you pick one at login
+      --wm=umbriel  install the DarkShadow Umbriel session (Arch/CachyOS)
       --add-wm=mango     this one as well; what you have stays (hyprland, niri or mango)
       --helper=yay|paru   Arch: the AUR helper to use (or build yay); default: the one you have, paru first
       --doctor       check cursor theme, AUR helper and session, print a report to paste and repair the cursor

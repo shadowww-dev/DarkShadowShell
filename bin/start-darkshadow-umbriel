@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Launch the isolated DarkShadow profile from a login session.
+set -euo pipefail
+
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
+IFS= read -r prefix < "$config_dir/rice/umbriel-prefix"
+export PATH="$prefix/bin:$HOME/.local/bin:$PATH"
+export RICE_UMBRIEL_CONFIG="$config_dir/umbriel/darkshadow.toml"
+if [[ "${1:-}" == --check ]]; then
+    exec "$prefix/bin/umbriel" config validate -c "$RICE_UMBRIEL_CONFIG"
+fi
+exec "$prefix/bin/start-umbriel" -c "$RICE_UMBRIEL_CONFIG" "$@"

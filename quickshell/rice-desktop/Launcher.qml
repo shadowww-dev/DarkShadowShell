@@ -124,7 +124,11 @@ PanelWindow {
             return { kind: "emoji", name: n.charAt(0).toUpperCase() + n.slice(1), sub: Tr.lang === "pl" ? (x.e[4] || "") : x.e[2], val: x.e[0] }
         })
     }
-    function recompute() {
+    function resultKey(row) {
+        return row ? JSON.stringify([row.kind, row.id, row.path, row.cmd, row.name]) : ""
+    }
+    function recompute(preserveSelection) {
+        const selected = preserveSelection && cur > 0 ? resultKey(results[cur]) : ""
         if (query.indexOf(":") === 0) {
             emoWanted = true
             const eq = query.slice(1).trim().toLowerCase()
@@ -159,31 +163,58 @@ PanelWindow {
             const cvr = Conv.parse(query)
             if (cvr) out.push({ kind: "calc", name: "= " + cvr.text, sub: cvr.from + "  ·  " + Tr.t("Press Enter to copy the result"), val: cvr.val })
         }
-        for (let i = 0; i < list.length && (az || i < 80); i++) out.push(appRow(list[i].e))
-        // V9.1.2: what the shell can do, and the pages of Settings ("lock", "next wallpaper", "wi-fi")
-        if (q.length >= 2) {
-            const dl = []
-            for (const d of doDefs) {
-                const nm = Tr.t(d[1]), sc = Math.max(score({ name: nm }, q), score({ name: d[1] }, q), d[2] !== "" && (" " + d[2]).indexOf(" " + q) >= 0 ? 500 : -1)
-                if (sc >= 400) dl.push({ s: sc, r: { kind: "do", name: nm, sub: d[4] ? Tr.t("Settings") : Tr.t("DarkShadowShell"), sym: d[0], cmd: d[3] } })
+        const ranked = []
+        const fileOnly = query.trim().startsWith("/")
+        if (!fileOnly) {
+            for (let i = 0; i < list.length && (az || i < 80); i++) {
+                const app = list[i]
+                if (q === "") out.push(appRow(app.e))
+                else ranked.push({ s: score(app.e, q), order: ranked.length, r: appRow(app.e) })
             }
-            dl.sort(function(a, b) { return b.s - a.s })
-            // the very name of one of them: before the apps that only have the letters somewhere
-            const top = dl.length > 0 && dl[0].s >= 895 && (out.length === 0 || out[0].kind !== "app" || list[0].s < 700)
-            const at = top ? out.findIndex(function(x) { return x.kind === "app" }) : -1
-            const rows = dl.slice(0, 5).map(function(x) { return x.r })
-            if (top) out.splice.apply(out, [at < 0 ? out.length : at, 0].concat(rows)); else rows.forEach(function(x) { out.push(x) })
+            if (q.length >= 2) {
+                const actions = []
+                for (const d of doDefs) {
+                    const name = Tr.t(d[1])
+                    const match = Math.max(score({ name: name }, q), score({ name: d[1] }, q),
+                        d[2] !== "" && (" " + d[2]).indexOf(" " + q) >= 0 ? 500 : -1)
+                    if (match >= 400) actions.push({ s: match, r: { kind: "do", name: name,
+                        sub: d[4] ? Tr.t("Settings") : Tr.t("DarkShadowShell"), sym: d[0], cmd: d[3] } })
+                }
+                actions.sort((a, b) => b.s - a.s)
+                for (const action of actions.slice(0, 5))
+                    ranked.push({ s: action.s, order: ranked.length, r: action.r })
+            }
         }
-        // files in your home (rice-find files), after a few letters; "/" in front: only files
+        // Keep the existing asynchronous file lookup. Rank its matches together with apps and actions.
         const fq = query.trim().replace(/^\//, "").trim()
-        if (fq === filesFor) for (let i = 0; i < files.length; i++)
-            out.push({ kind: "file", name: files[i].name, sub: files[i].where, path: files[i].path, dir: files[i].dir })
+        if (fq !== "" && fq === filesFor) for (const file of files) {
+            const row = { kind: "file", name: file.name, sub: file.where, path: file.path, dir: file.dir }
+            const stem = file.dir ? file.name : file.name.replace(/\.[^.]+$/, "")
+            const match = stem.toLowerCase() === fq.toLowerCase() ? 980 : score(row, fq.toLowerCase())
+            ranked.push({ s: match, order: ranked.length, r: row })
+        }
+        ranked.sort((a, b) => b.s - a.s || a.order - b.order)
+        // Keep a strong match from each available source in the first few rows.
+        const first = ranked.slice(0, 3)
+        for (const kind of ["app", "file", "do"]) {
+            if (first.some(hit => hit.r.kind === kind)) continue
+            const best = ranked.find(hit => hit.r.kind === kind)
+            if (best) first.push(best)
+        }
+        for (const hit of first) out.push(hit.r)
+        for (const hit of ranked) if (!first.includes(hit)) out.push(hit.r)
         if (q !== "") out.push({ kind: "web", name: Tr.t("Search the web for") + " \"" + query.trim() + "\"", sub: "DuckDuckGo", q: query.trim() })
         if (query.trim().indexOf("/") === 0) { for (let i = out.length - 1; i >= 0; i--) if (out[i].kind !== "file") out.splice(i, 1) }
         if (q === "" && lay !== "spotlight") homeList = out
         results = out
-        resetScroll()
-        cur = 0
+        const index = selected ? out.findIndex(row => resultKey(row) === selected) : -1
+        if (index >= 0) {
+            cur = index
+            if (m3) m3.follow()
+        } else {
+            resetScroll()
+            cur = 0
+        }
     }
     function appRow(e) { return { kind: "app", name: e.name, sub: e.genericName || e.comment || "", icon: e.icon || "", id: e.id } }
     onLayChanged: recompute()
@@ -223,7 +254,7 @@ PanelWindow {
         }
         return out
     }
-    readonly property int mcols: m3 ? m3.cols : 6
+    readonly property int mcols: m3 && !useLiquidLauncher ? m3.cols : 6
     // the grid before you type moves by rows with up and down
     readonly property bool gridNow: lay !== "spotlight" && query.trim() === ""
     function groupName(k) { return ({ calc: "Result", app: "Apps", file: "Files", web: "The web", emoji: "Emoji", do: "What the shell can do" })[k] || "" }
@@ -281,7 +312,7 @@ PanelWindow {
             try { l = JSON.parse(text) } catch (e) { l = [] }
             if (fileP.want !== ln.query.trim().replace(/^\//, "").trim()) { fileT.restart(); return }
             ln.files = l; ln.filesFor = fileP.want
-            const keep = ln.cur; ln.recompute(); ln.cur = Math.min(keep, Math.max(0, ln.results.length - 1))
+            ln.recompute(true)
         } }
     }
     Connections { target: Conv; function onRatesChanged() { if (ln.open && ln.query !== "") ln.recompute() } }
@@ -314,7 +345,7 @@ PanelWindow {
         if (was.x < 0) return false
         return Math.abs(p.x - was.x) + Math.abs(p.y - was.y) >= 4
     }
-    Timer { id: focusTimer; interval: 40; onTriggered: m3.input.forceActiveFocus() }
+    Timer { id: focusTimer; interval: 40; onTriggered: if (m3) m3.input.forceActiveFocus() }
     function bump(id) {
         const n = Object.assign({}, usage); n[id] = (n[id] || 0) + 1; usage = n
         Quickshell.execDetached(["bash", "-c", "python3 - \"$1\" <<'PY'\nimport json, os, sys, fcntl\np = os.path.expanduser('~/.cache/rice/launcher-usage.json')\nos.makedirs(os.path.dirname(p), exist_ok=True)\nwith open(p + '.lock', 'a') as lk:\n    fcntl.flock(lk, fcntl.LOCK_EX)\n    try:\n        d = json.load(open(p))\n    except Exception:\n        d = {}\n    d[sys.argv[1]] = d.get(sys.argv[1], 0) + 1\n    t = p + '.tmp'\n    json.dump(d, open(t, 'w'))\n    os.replace(t, p)\nPY", "_", id])
@@ -442,14 +473,14 @@ PanelWindow {
     Trigger { name: "launcher-open"; fresh: true; onFired: function(o) { if (ln.pre) ln.hide(); else ln.show() } }
 
     // ---------- window ----------
-    visible: open || (m3.t > 0.005 && !closeT.done)
+    visible: open || (m3 && m3.t > 0.005 && !closeT.done)
     // if the closing animation ever stalls (the compositor sent no frames for a moment), it still goes away
     Timer { id: closeT; property bool done: false; interval: 900; running: !open; onRunningChanged: if (running) done = false; onTriggered: done = true }
     // V9.1.3: (the timer is still "done" from the last time: the window went away and came back at the start of every close)
     Connections { target: ln; function onOpenChanged() { if (ln.open) closeT.done = false } }
     // niri: blur behind the card (Hyprland blurs this layer with its own rule)
-    NiriBlur { umbrielGlass: true; win: ln; items: [ln.box, ctxM] }
-    readonly property Item box: m3.card
+    NiriBlur { umbrielGlass: true; win: ln; on: !ln.useLiquidLauncher; items: [ln.box, ctxM] }
+    readonly property Item box: m3 ? m3.card : null
     color: "transparent"
     // V9.1.2: one piece with the bar (Flow, Floating, Notch; Settings > Launcher > Grows out of the bar): it starts right at the bar's edge
     readonly property bool onFlow: !!bar && bar.roots && bar.on && !bar.vertical && rs.from_bar !== false && lay !== "side"
@@ -471,27 +502,39 @@ PanelWindow {
     readonly property bool sidew: lay === "side"
     property bool atTop: false
     property bool atEnd: false
-    anchors { left: ln.sidew; top: ln.atTop; bottom: ln.atEnd }
-    readonly property real edge: hug ? (bar.shownBar ? bar.pourEdge : 0) : (sidew ? 0 : 58)
+    anchors { left: ln.useLiquidLauncher || ln.sidew; right: ln.useLiquidLauncher; top: ln.useLiquidLauncher || ln.atTop; bottom: ln.useLiquidLauncher || ln.atEnd }
+    readonly property real edge: useLiquidLauncher ? 0 : hug ? (bar.shownBar ? bar.pourEdge : 0) : (sidew ? 0 : 58)
     margins { top: ln.edge; bottom: ln.edge }
     // where it lies on the screen
-    readonly property rect spot: { const w = screen ? screen.width : 1920, h = screen ? screen.height : 1080, c = m3.cw, f = m3.fullMax
+    readonly property rect spot: {
+        if (useLiquidLauncher) return box ? Qt.rect(box.x - 40, box.y - 40, box.width + 80, box.height + 160) : Qt.rect(0, 0, 0, 0)
+        if (!m3) return Qt.rect(0, 0, 0, 0)
+        const w = screen ? screen.width : 1920, h = screen ? screen.height : 1080, c = m3.cw, f = m3.fullMax
         return sidew ? Qt.rect(0, 0, c + padX, h) : Qt.rect((w - c) / 2, atTop ? edge + padEdge : atEnd ? h - edge - padEdge - f : (h - f) / 2 - 20, c, f + 20) }
-    implicitWidth: m3.cw + 2 * padX
-    implicitHeight: sidew ? 400 : m3.fullMax + padEdge + 34          // (a side sheet is as tall as the screen anyway)
+    implicitWidth: m3 ? m3.cw + 2 * padX : 0
+    implicitHeight: sidew ? 400 : m3 ? m3.fullMax + padEdge + 34 : 0          // (a side sheet is as tall as the screen anyway)
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "rice-launcher"
+    BackgroundEffect.blurRegion: useLiquidLauncher && m3 ? m3.backdropRegion : null
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     MouseArea { anchors.fill: parent; onClicked: ln.away() }
     function away() { if (ctx || qs) { ctx = null; qs = false } else hide() }
 
-    LauncherM3 { id: m3; ln: ln; pal: lpal }
+    readonly property bool useLiquidLauncher: Wm.umbriel && Quickshell.env("RICE_UMBRIEL_LAYER_GLASS") === "1"
+    readonly property Item m3: launcherUi.item
+    Component { id: classicLauncher; LauncherM3 { ln: ln; pal: lpal } }
+    Component { id: liquidLauncher; LauncherLiquidGlass { ln: ln; pal: lpal } }
+    Loader {
+        id: launcherUi
+        anchors.fill: parent
+        sourceComponent: ln.useLiquidLauncher ? liquidLauncher : classicLauncher
+    }
 
     property bool noScroll: false
     function resetScroll() { if (m3) m3.reset() }
-    onCurChanged: { act = 0; if (!noScroll) m3.follow() }
+    onCurChanged: { act = 0; if (!noScroll && m3) m3.follow() }
     onResultsChanged: act = 0
 
     // ---------- the right-click menu ----------
@@ -528,8 +571,8 @@ PanelWindow {
         visible: ln.qs && ln.open
         width: 300
         height: qsC.implicitHeight + 28
-        x: Math.max(8, ln.box.x + ln.box.width - width - 14)
-        y: Math.max(4, Math.min(ln.height - height - 8, ln.box.y + 78))
+        x: ln.box ? Math.max(8, ln.box.x + ln.box.width - width - 14) : 8
+        y: ln.box ? Math.max(4, Math.min(ln.height - height - 8, ln.box.y + 78)) : 4
         radius: Look.sq ? 0 : (28)
         color: ln.col(ln.th.bg, Math.min(1, ln.alpha + 0.12))
         border.width: 1; border.color: ln.col(ln.th.bd)

@@ -6,7 +6,7 @@ import QtQuick
 Singleton {
     id: editor
     property var schema: []
-    property var data: ({})
+    property var draft: ({})
     property var outputs: []
     property string version: ""
     property bool dirty: false
@@ -41,7 +41,7 @@ Singleton {
                         editor.outputs = reply.outputs
                         editor.version = reply.version
                     }
-                    editor.data = reply.data
+                    editor.draft = reply.data
                     editor.dirty = !!reply.dirty
                     editor.backup = reply.backup
                     editor.countdown = reply.preview ? 20 : 0

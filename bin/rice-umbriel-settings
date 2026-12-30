@@ -17,8 +17,9 @@ except ImportError:
     sys.exit(1)
 
 directory = Path(os.getenv("XDG_CONFIG_HOME", Path.home() / ".config")) / "umbriel"
-config = directory / "config.toml"
-backup = directory / "config.toml.previous"
+config = Path(os.environ["RICE_UMBRIEL_CONFIG"]) if os.environ.get("RICE_UMBRIEL_CONFIG") else directory / "config.toml"
+directory = config.parent
+backup = config.with_name(config.name + ".previous")
 
 
 def query(*args):

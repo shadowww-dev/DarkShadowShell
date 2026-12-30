@@ -54,7 +54,7 @@ Item {
         list.positionViewAtBeginning()
     }
     function lookup(path) {
-        return path.reduce((value, k) => value == null ? undefined : value[k], Umbriel.data)
+        return path.reduce((value, k) => value == null ? undefined : value[k], Umbriel.draft)
     }
     readonly property var current: lookup(route)
     readonly property var spec: Umbriel.schema.find(x => x.path === prefix) || {}
@@ -222,7 +222,7 @@ Item {
             Connections {
                 target: Umbriel
                 function onBusyChanged() { if (Umbriel.busy) list.previousY = list.contentY }
-                function onDataChanged() {
+                function onDraftChanged() {
                     Qt.callLater(function() {
                         list.contentY = Math.max(0, Math.min(list.previousY, list.contentHeight - list.height))
                     })

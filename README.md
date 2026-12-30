@@ -111,23 +111,29 @@ On niri everything works the same: the bar, the island, workspaces, widgets, doc
 
 On MangoWM too: the shell writes `~/.config/mango/config.conf` (`rice-mango`), asks your MangoWM whether it takes every line and leaves out what an older one does not know. Your own settings go in `~/.config/mango/user.conf` and always win, a key you use there is given up by the shell. MangoWM 0.18 or newer. `SUPER + K` gives a workspace the next layout, `SUPER + H` minimizes a window, `SUPER + O` shows MangoWM's own overview.
 
-### Umbriel preview
+### DarkShadow on Umbriel
 
-Umbriel 1.1 can run the desktop shell using its workspace and window event stream. Install the shell files and helper scripts, then add `rice-umbriel` to the existing `[general]` autostart array in Umbriel's TOML config. Use the full path to `~/.local/bin/rice-umbriel` if that directory is missing from the session's PATH.
+On Arch or CachyOS, install from this fork with one command. The installer installs the required packages and uses a compatible Umbriel build if one is available. Otherwise it builds the pinned upstream revision into your home directory.
 
-Use `spawn rice-launch` for the application launcher and `overview-toggle` for Umbriel's workspace overview. For the settings editor, install Python 3 and `tomlkit` (Arch: `python-tomlkit`). Open **Desktop → Umbriel** or run `rice-settings 4`. The editor reads the installed compositor’s schema and edits the main config. It lists include paths but does not edit included files. Press Enter or the checkmark to stage a field, then apply the draft. Umbriel validates it before saving. Keep display changes within 20 seconds to confirm them. Startup commands run at the next login. The installer still targets Hyprland, niri, and MangoWM.
+```bash
+git clone https://github.com/wthxtzy/DarkShadowShell.git darkshadow-rice && (cd darkshadow-rice && ./install.sh --wm=umbriel --yes)
+```
 
-To open DarkShadow’s screenshot tool on Super+Shift+S, add `"Mod+Shift+S" = { action = "spawn rice-hotcorner shot region", repeat = false }` to Umbriel’s existing `[keybinds]`.
+From an existing checkout, run `./install.sh --wm=umbriel --yes`.
 
-#### Liquid glass for Umbriel 1.1
+From a TTY, start the session with `~/.local/bin/start-darkshadow-umbriel`. Use `--check` on that launcher to validate the installed profile. The profile lives in `~/.config/umbriel/darkshadow.toml`, alongside any existing Umbriel configuration. The installer keeps existing personal settings and prints the path to its rollback script.
 
-Copy `config/umbriel/liquid-glass` into `~/.config/umbriel/` and add `liquid-glass/effect.toml` to the existing `[include].files`. The lens follows the transparency of each window, and the profile adds a translucent window rule for DarkShadow Files. Set `background_opacity 0.38` for newly opened Kitty windows. The DarkShadow panel rules use native layer blur on Umbriel 1.1.
+- **Super+Space** opens unified app, file, and action search.
+- **Super+U** opens Settings. **Desktop → Umbriel** edits the active DarkShadow profile with validation and display rollback.
+- **Super+Shift+S** opens region screenshots.
+- **Right click** the desktop to open the glass context menu.
 
-#### Liquid glass for panels and overlays
+The glass profile covers Spotlight, the bar and its three islands, the dock, the control center, and the desktop menu. **Super+Enter** starts Kitty with the profile's glass opacity. The normal Kitty configuration is yours to keep.
 
-On a build that supports `layer_rule[].backdrop_effect`, load Umbriel's bundled `backdrop/liquid-glass/effect.toml`, then load `config/umbriel/liquid-glass/layers.toml` after the main config. The layer profile enables rounded blur regions in Quickshell for the bar, dock, launcher, and control center. Use Quickshell 0.3 or later and leave `appearance.blur.client_requests` enabled so the lenses follow the cards as they animate.
+Use `--dry-run` to see the plan. On an already provisioned machine, use `--no-packages --umbriel-prefix=/path/to/umbriel` to use an existing compatible build. The packaged Umbriel v1.1.0 does not support the layer backdrop rules used by this profile.
 
-## Install
+
+## Install for Hyprland, niri or MangoWM
 **One command** (Arch and its family, Fedora, Ubuntu, Debian, openSUSE, Gentoo):
 ```bash
 curl -fsSL https://raw.githubusercontent.com/shadowww-dev/DarkShadowShell/main/install/get.sh | bash

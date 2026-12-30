@@ -22,6 +22,6 @@ bezel = 24
 highlight = 0.5
 
 [[layer_rule]]
-match.namespace = "^rice-(bar|cc|deskmenu)$"
+match.namespace = "^rice-(bar|cc|deskmenu|launcher)$"
 blur = true
 backdrop_effect = "rice-panel-glass"

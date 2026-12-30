@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+wallpaper="$HOME/.local/share/rice/umbriel-wallpaper.jpg"
+history="${XDG_CACHE_HOME:-$HOME/.cache}/hyprquickpaper-current"
+if [[ -r "$history" ]]; then
+    IFS= read -r current < "$history" || true
+    if [[ -f "${current:-}" ]]; then wallpaper="$current"; fi
+fi
+if ! awww query >/dev/null 2>&1; then
+    awww-daemon &
+fi
+for ((attempt=0; attempt<50; attempt++)); do
+    if awww query >/dev/null 2>&1; then
+        exec awww img "$wallpaper" --transition-type none
+    fi
+    sleep 0.1
+done
+echo "Wallpaper daemon did not become ready" >&2
+exit 1
