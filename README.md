@@ -121,6 +121,10 @@ Use `spawn rice-launch` for the application launcher and `overview-toggle` for U
 
 Copy `config/umbriel/liquid-glass` into `~/.config/umbriel/` and add `liquid-glass/effect.toml` to the existing `[include].files`. The lens follows the transparency of each window, and the profile adds a translucent window rule for DarkShadow Files. Set `background_opacity 0.38` for newly opened Kitty windows. The DarkShadow panel rules use native layer blur on Umbriel 1.1.
 
+#### Liquid glass for panels and overlays
+
+On a build that supports `layer_rule[].backdrop_effect`, load Umbriel's bundled `backdrop/liquid-glass/effect.toml`, then load `config/umbriel/liquid-glass/layers.toml` after the main config. The layer profile enables rounded blur regions in Quickshell for the bar, dock, launcher, and control center. Use Quickshell 0.3 or later and leave `appearance.blur.client_requests` enabled so the lenses follow the cards as they animate.
+
 ## Install
 **One command** (Arch and its family, Fedora, Ubuntu, Debian, openSUSE, Gentoo):
 ```bash

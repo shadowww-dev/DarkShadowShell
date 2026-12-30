@@ -161,7 +161,7 @@ PanelWindow {
     // V9.1.3: (the timer is still "done" from the last time: the window went away and came back at the start of every close)
     Connections { target: cc; function onOpenChanged() { if (cc.open) closeT.done = false } }
     // niri: blur behind it (Hyprland blurs this layer with its own rule)
-    NiriBlur { win: cc; items: [panel] }
+    NiriBlur { umbrielGlass: true; win: cc; items: [panel] }
     color: "transparent"
     anchors { top: true; right: true; bottom: true }
     // the panel, and room beside it for the tiles to add. Always the same size: a window that grows while you see it is squeezed

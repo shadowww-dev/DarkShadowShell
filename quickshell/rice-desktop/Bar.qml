@@ -234,7 +234,7 @@ PanelWindow {
         // (a bar that hides stays while you are on its card)
         HoverHandler { enabled: bar.hideOn; onHoveredChanged: bar.near(hovered) }
         // niri: the blur behind the cards, in their own shape
-        NiriBlur { win: cw; radius: 24; items: [barPop.look, trayMenu, isl.joint] }
+        NiriBlur { umbrielGlass: true; win: cw; radius: 24; items: [barPop.look, trayMenu, isl.joint] }
     }
     function near(yes) { if (yes) { leaveT.stop(); peek = true } else leaveT.restart() }
     // V6.80: with the frame the bar takes the whole edge, ignoring the room the frame keeps at the sides (its
@@ -269,6 +269,7 @@ PanelWindow {
     Item { id: hitStrip; width: parent.width; height: 3; y: bar.atBottom ? parent.height - 3 : 0 }
     // niri: blur behind whatever the bar is made of in this style (Hyprland: a layer rule)
     NiriBlur {
+        umbrielGlass: true
         win: bar
         radius: 23
         items: {

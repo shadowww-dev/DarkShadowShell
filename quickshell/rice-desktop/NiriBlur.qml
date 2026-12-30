@@ -21,7 +21,10 @@ Item {
     property real radius: 0
     property var radii: []
     property bool on: true
-    readonly property bool want: Wm.niri && on && !Look.flat && win !== null && !!items && items.length > 0
+    property bool umbrielGlass: false
+    readonly property bool suppliesRegion: Wm.niri ||
+        (umbrielGlass && Wm.umbriel && Quickshell.env("RICE_UMBRIEL_LAYER_GLASS") === "1")
+    readonly property bool want: suppliesRegion && on && !Look.flat && win !== null && !!items && items.length > 0
     x: 0; y: 0; width: 0; height: 0
     enabled: false
 
@@ -77,7 +80,7 @@ Item {
     // Every frame this window draws: did something move? (nothing is drawn while nothing changes, so this costs nothing then)
     readonly property var qwin: nb.Window.window
     Connections {
-        target: Wm.niri && nb.real ? nb.qwin : null
+        target: nb.suppliesRegion && nb.real ? nb.qwin : null
         ignoreUnknownSignals: true
         function onAfterAnimating() { if (nb.look()) nb.chase(12) }
     }
@@ -94,7 +97,7 @@ Item {
 
     property bool cannot: false
     function make() {
-        if (real || cannot || !Wm.niri || win === null) return
+        if (real || cannot || !suppliesRegion || win === null) return
         const c = Qt.createComponent("NiriBlurReal.qml")
         if (c.status !== Component.Ready) { cannot = true; return }       // this Quickshell cannot blur
         const o = c.createObject(nb, { win: win })

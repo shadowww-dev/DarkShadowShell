@@ -448,7 +448,7 @@ PanelWindow {
     // V9.1.3: (the timer is still "done" from the last time: the window went away and came back at the start of every close)
     Connections { target: ln; function onOpenChanged() { if (ln.open) closeT.done = false } }
     // niri: blur behind the card (Hyprland blurs this layer with its own rule)
-    NiriBlur { win: ln; items: [ln.box, ctxM] }
+    NiriBlur { umbrielGlass: true; win: ln; items: [ln.box, ctxM] }
     readonly property Item box: m3.card
     color: "transparent"
     // V9.1.2: one piece with the bar (Flow, Floating, Notch; Settings > Launcher > Grows out of the bar): it starts right at the bar's edge
