@@ -125,12 +125,21 @@ PanelWindow {
     }
     Process {
         id: winsProc
-        command: Wm.mango ? ["bash", "-c", "printf '{\"m\":%s,\"c\":%s}' \"$(mmsg get all-monitors)\" \"$(mmsg get all-clients)\""]
+        command: Wm.umbriel ? ["umbriel", "windows", "--json"]
+                          : Wm.mango ? ["bash", "-c", "printf '{\"m\":%s,\"c\":%s}' \"$(mmsg get all-monitors)\" \"$(mmsg get all-clients)\""]
                           : ["bash", "-c", "printf '{\"m\":%s,\"c\":%s}' \"$(hyprctl -j monitors)\" \"$(hyprctl -j clients)\""]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
                     const j = JSON.parse(text)
+                    if (Wm.umbriel) {
+                        const visible = j.filter(c => c.visible && c.output === sn.outName && c.w > 4 && c.h > 4)
+                        visible.sort((a, b) => (b.floating - a.floating) || (b.focused - a.focused))
+                        sn.wins = visible.map(c => ({ x: c.x - sn.ox, y: c.y - sn.oy, w: c.w, h: c.h,
+                                                       title: c.title || c.app_id || "", app: c.app_id || "" }))
+                        if (sn.mode === "window" && sn.mx >= 0) sn.hoverAt(sn.mx, sn.my)
+                        return
+                    }
                     if (Wm.mango) {
                         const s = j.m.monitors.find(x => x.name === sn.outName) || j.m.monitors.find(x => x.active)
                         const w = j.c.clients.filter(c => c.is_visible && !c.is_minimized && c.monitor === s.name && c.width > 4)

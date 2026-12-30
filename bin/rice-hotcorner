@@ -602,9 +602,15 @@ def shot(mode):
 
 
 def focused_output():
-    """(name, scale, x, y) of the screen you are on (Hyprland or niri), or (None, 1, 0, 0). x, y: where it starts
+    """(name, scale, x, y) of the screen you are on, or (None, 1, 0, 0). x, y: where it starts
     in the whole desktop (logical pixels), for recording a part of it"""
     try:
+        if os.environ.get("UMBRIEL_SOCKET"):
+            code, out = q([HOME + "/.local/bin/rice-wm", "monitors"], timeout=3)
+            monitor = next((m for m in (json.loads(out) if code == 0 else []) if m.get("focused")), None)
+            if monitor:
+                return monitor["name"], monitor["scale"], monitor["x"], monitor["y"]
+            return None, 1, 0, 0
         if os.environ.get("NIRI_SOCKET"):
             code, out = q(["niri", "msg", "-j", "focused-output"], timeout=3)
             j = json.loads(out) if code == 0 else {}
