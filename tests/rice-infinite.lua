@@ -77,6 +77,17 @@ end
 
 check(not timer.enabled, "the pointer timer sleeps while the canvas is off")
 
+RiceInfinite.set(true)
+RiceInfinite.pause_build()
+check(not RiceInfinite.on and not timer.enabled, "building the zoom plugin pauses Infinite Desktop")
+RiceInfinite.set(true)
+check(not RiceInfinite.on, "Infinite Desktop cannot turn on during the build")
+RiceInfinite.finish_build(true)
+check(RiceInfinite.on and timer.enabled, "a successful build resumes Infinite Desktop")
+RiceInfinite.pause_build()
+RiceInfinite.finish_build(false)
+check(not RiceInfinite.on and not timer.enabled, "a failed build leaves Infinite Desktop off")
+
 -- screens = 1: only the workspace it was turned on
 RiceInfinite.cfg.screens = 1
 RiceInfinite.set(true)
@@ -111,20 +122,24 @@ for i = before + 1, #moves do if moves[i].window == "address:0xd" then d = d + 1
 check(d == 0, "screens = 0: a window on a workspace no screen shows stays")
 table.remove(W, 3)
 
--- V7.29: a fullscreen window hides its monitor's real workspace (Hyprland reports the fullscreen one), so the other
--- windows of that screen were dropped and the screen was left out of the canvas. They join it now.
-RiceInfinite.cfg.screens = 0
-M1.active_workspace = { id = 1 }
-M2.active_workspace = { id = 99 }
-local fs = win("0x1f", 11, M2, 0, 0, 1920, 1080)
+-- A fullscreen window on a background workspace must not replace the output's active workspace.
+-- A panned window can also report a different monitor from the one that owns its workspace.
+M2.active_workspace = { id = 11 }
+local fs = win("0x1f", 99, M2, 1920, 0, 1920, 1080)
 fs.fullscreen = 2
-W = { win("0xa", 1, M1, 100, 100), win("0xb", 11, M2, 1970, 100), fs }
+local second = win("0xb", 11, M1, 1800, 100)
+second.workspace.monitor = M2
+local hidden = win("0x2f", 99, M2, 1970, 100)
+hidden.floating = false
+W = { win("0xa", 1, M1, 100, 100), second, fs, hidden }
+local floats = #floatarr
+handlers["workspace.active"]()
+check(#floatarr == floats, "fullscreen on a background workspace does not pull its windows onto the canvas")
 before = #moves
-RiceInfinite.set(true)
 RiceInfinite.pan(100, 0)
 b = 0
 for i = before + 1, #moves do if moves[i].window == "address:0xb" then b = b + 1 end end
-check(b > 0, "a fullscreen window no longer leaves its screen out of the canvas")
+check(b > 0, "the second monitor keeps its own visible workspace during fullscreen")
 RiceInfinite.set(false)
 M2.active_workspace = nil
 RiceInfinite.set(true)
@@ -140,6 +155,13 @@ RiceInfinite.opened(fresh)
 check(math.abs((fresh.at.x + fresh.size.x / 2) - 2460) < 2
       and math.abs((fresh.at.y + fresh.size.y / 2) - 960) < 2,
     "a new window opens at the center of its portrait monitor even when the pointer is on the other screen")
+check(fresh.size.x == 700 and fresh.size.y == 500, "opening a window on the canvas preserves its size")
+local settings = win("0x190", 11, M2, 2000, 300, 1120, 800)
+settings.title = "Rice Settings"
+local previous_moves = #moves
+RiceInfinite.opened(settings)
+check(#moves == previous_moves and not RiceInfinite.world[settings.address],
+    "Settings retains its compositor-managed geometry on open")
 local background = win("0x1d", 12, M2, 2000, 300)
 local previous_focus = #focuses
 RiceInfinite.opened(background)
@@ -492,6 +514,8 @@ local function msgfile()
     return t
 end
 check(msgfile():find("Infinite Desktop on", 1, true) ~= nil, "turning it on writes a short island message")
+check(not binds["SUPER + CTRL + mouse_down"] and not binds["SUPER + CTRL + mouse_up"],
+    "the canvas does not bind the wheel to a preview or resize")
 RiceInfinite.set(false)
 check(msgfile():find("Infinite Desktop off", 1, true) ~= nil, "turning it off writes a short island message")
 

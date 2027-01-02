@@ -8,6 +8,7 @@ Item {
     property int px: 256                     // how large it is read
     property color fallbackBackground: "#202022"
     readonly property alias emptyTile: placeholder
+    readonly property bool ready: img.status === Image.Ready
     property string fallback: ""
 
     Image {

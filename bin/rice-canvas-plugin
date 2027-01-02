@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Build and load the bundled canvas plugin for the active Hyprland session."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+
+
+def command(*args):
+    return subprocess.check_output(args, text=True, timeout=120).strip()
+
+
+def notify(title, body, replace=None):
+    args = ["notify-send", "--print-id", "--app-name=Infinite Desktop", "--icon=system-run"]
+    if title == "Building canvas zoom":
+        args.extend(("--expire-time", "130000"))
+    if replace and replace.isdecimal():
+        args.extend(("--replace-id", replace))
+    try:
+        return command(*args, title, body)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def canvas_eval(code):
+    result = command("hyprctl", "eval", code)
+    if result != "ok":
+        raise ValueError(result)
+
+
+def build_path(src, cache, version):
+    digest = hashlib.sha256(version.encode())
+    for name in ("canvas.hpp", "canvas.cpp", "main.cpp"):
+        digest.update((src / name).read_bytes())
+    return cache / ("canvas-" + digest.hexdigest() + ".so")
+
+
+def build(src, library, release):
+    flags = shlex.split(command("pkg-config", "--cflags", "hyprland", "pixman-1", "libdrm"))
+    if release >= (0, 57, 0):
+        flags.append("-DCANVAS_RENDER_CONTEXT")
+    with tempfile.TemporaryDirectory(dir=library.parent) as temp:
+        output = Path(temp) / "canvas.so"
+        command("c++", "-shared", "-fPIC", "-std=c++2c", "-O2", *flags,
+                str(src / "canvas.cpp"), str(src / "main.cpp"), "-o", str(output))
+        output.replace(library)
+
+
+def load(library):
+    result = command("hyprctl", "plugin", "load", str(library))
+    if result != "ok":
+        raise ValueError(result)
+
+
+def sync(status=None, prepare=False):
+    if status is None:
+        status = {}
+    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    if not signature:
+        return
+    home = Path.home()
+    cache = home / ".cache/rice/hypr-canvas"
+    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    state = home / ".config/rice/infinite.state"
+    src = home / ".local/share/rice/hypr-canvas"
+    session = hashlib.sha256(signature.encode()).hexdigest()
+    marker = cache / ("session-" + session)
+    rejected = cache / ("failed-" + session)
+
+    def wanted():
+        try:
+            values = dict(line.split("=", 1) for line in state.read_text().splitlines() if "=" in line)
+        except FileNotFoundError:
+            return False
+        return values.get("on") == "1" and values.get("sig") == signature
+
+    with (cache / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        previous = None
+        if marker.exists():
+            previous = Path(marker.read_text().strip())
+            if previous.parent != cache or not re.fullmatch(r"canvas-[0-9a-f]{64}\.so", previous.name):
+                raise ValueError("invalid cached plugin path")
+
+        enabled = wanted()
+        library = None
+        if enabled or prepare:
+            if platform.machine() != "x86_64":
+                raise ValueError("the canvas plugin currently requires x86-64")
+            version = command("hyprctl", "-j", "version")
+            info = json.loads(version)
+            running = info.get("version", "unknown")
+            parts = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", running)
+            release = tuple(map(int, parts.groups())) if parts else ()
+            if not (0, 56, 2) <= release <= (0, 57, 2):
+                raise ValueError(f"canvas zoom supports Hyprland 0.56.2 through 0.57.2; running {running}")
+            library = build_path(src, cache, version)
+            if library.is_file() and library == previous and enabled:
+                return
+            if prepare:
+                rejected.unlink(missing_ok=True)
+            elif rejected.is_file() and rejected.read_text().strip() == library.name:
+                return
+
+        needs_build = library is not None and not library.is_file()
+        if needs_build:
+            headers = command("pkg-config", "--modversion", "hyprland")
+            if headers != running:
+                raise ValueError(f"Hyprland headers are {headers}, but the session is {running}. Restart Hyprland after a system update.")
+            if enabled and not wanted():
+                return
+
+        paused = False
+        ready = False
+        try:
+            if needs_build and enabled:
+                canvas_eval("RiceInfinite.pause_build()")
+                paused = True
+
+            if previous:
+                result = command("hyprctl", "plugin", "unload", str(previous))
+                if result not in ("ok", "plugin not loaded"):
+                    raise ValueError(result)
+                marker.unlink()
+                if result == "plugin not loaded":
+                    previous = None
+            if not library:
+                return
+
+            if needs_build:
+                if not prepare:
+                    status["notice"] = notify("Building canvas zoom", "Infinite Desktop is paused while the plugin compiles.")
+                print(f"Building {library.name}", flush=True)
+                build(src, library, release)
+            if not enabled:
+                print(f"Canvas zoom build is ready: {library.name}", flush=True)
+                return
+            try:
+                load(library)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                rejected.write_text(library.name + "\n")
+                if not paused and previous and previous != library and previous.is_file():
+                    load(previous)
+                    marker.write_text(str(previous) + "\n")
+                raise
+            marker.write_text(str(library) + "\n")
+            ready = True
+        finally:
+            if paused:
+                canvas_eval("RiceInfinite.finish_build(" + ("true" if ready else "false") + ")")
+        if paused and ready and not wanted():
+            if command("hyprctl", "plugin", "unload", str(library)) in ("ok", "plugin not loaded"):
+                marker.unlink()
+            return
+        if not prepare:
+            notify("Canvas zoom is ready", "Use Super + Ctrl + scroll to zoom in or out.", status.get("notice"))
+
+        # Keep builds still loaded by another running Hyprland session.
+        sessions = json.loads(command("hyprctl", "-j", "instances"))
+        active = {cache / ("session-" + hashlib.sha256(s["instance"].encode()).hexdigest()) for s in sessions}
+        active.add(marker)
+        for old_marker in cache.glob("session-*"):
+            if old_marker not in active:
+                old_marker.unlink()
+        loaded = {Path(p.read_text().strip()) for p in active if p.is_file()}
+        for old in cache.glob("canvas-*.so"):
+            if old not in loaded and re.fullmatch(r"canvas-[0-9a-f]{64}\.so", old.name):
+                old.unlink()
+
+
+if __name__ == "__main__":
+    status = {}
+    prepare = sys.argv[1:] == ["--prepare"]
+    try:
+        sync(status, prepare=prepare)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        reason = str(exc) if isinstance(exc, ValueError) else "Check for compiler and Hyprland development headers."
+        if not prepare:
+            notify("Canvas zoom unavailable", f"{reason}\nLog: ~/.cache/rice/canvas-plugin.log", status.get("notice"))
+        sys.exit(f"rice-canvas-plugin: {exc}")

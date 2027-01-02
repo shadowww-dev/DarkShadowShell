@@ -1,7 +1,7 @@
 -- Infinite Desktop is based on the idea of Sarods2D: https://github.com/sarodscommits/hyprland-infinitie-desktop-v2 (MIT)
 -- DarkShadow's Shell: Infinite Desktop (Settings > Desktop > Infinite Desktop, or SUPER + F)
 -- The windows of a workspace float on an endless canvas. While it is on:
---   CTRL + mouse wheel          zoom out / in around the pointer (the windows get smaller and come together)
+--   SUPER + CTRL + wheel        camera zoom (with the Hyprland plugin)
 --   SUPER + SHIFT + wheel        pan sideways
 --   SUPER + ALT + arrows         pan the canvas
 --   hold SUPER + ALT             pan with the pointer
@@ -55,8 +55,8 @@ end
 local bind_keys, unbind_keys
 
 -- your keys (Settings > Desktop > Infinite Desktop > Keys): on / off, the keys you hold (with the mouse or the
--- arrows), the ones for going to the next window, and the one for zooming with the wheel
-RI.keys = { key_toggle = "SUPER + F", mod_hold = "SUPER + ALT", mod_go = "SUPER + CTRL", mod_zoom = "CTRL" }
+-- arrows), and the ones for going to the next window
+RI.keys = { key_toggle = "SUPER + F", mod_hold = "SUPER + ALT", mod_go = "SUPER + CTRL" }
 
 function RI.load_cfg()
     local f = io.open(CONF, "r")
@@ -110,30 +110,10 @@ local function each_window(fn)
     if ok and type(list) == "table" then for _, w in ipairs(list) do fn(w) end end
 end
 
--- every screen: only the workspace each screen shows (V5.02: the windows of every other workspace were taken too).
--- Hyprland 0.56+ hands a monitor as an object (userdata), not a Lua table, so read it only through its fields: a
--- `type(m) == "table"` test is false for a real monitor and made this take every workspace (only the tests, whose
--- monitors are tables, saw it filter).
--- V7.29: a fullscreen window hides its monitor's real workspace from Hyprland (`active_workspace` reports the
--- fullscreen one), so every other window of that monitor was dropped from the canvas: turning Infinite Desktop on
--- with a stream fullscreen left that screen out. A fullscreen window's own workspace is the monitor's real
--- workspace, so it is used for that monitor.
-local function fullscreen_ws(list)
-    local out = {}
-    for _, w in pairs(list) do
-        local m = w.monitor
-        if m and m.name and w.workspace and (tonumber(w.fullscreen) or 0) ~= 0 then
-            out[m.name] = w.workspace.id
-        end
-    end
-    return out
-end
-
-local function shown(w, wsid, fs)
-    local m = w.monitor
+-- A panned window can cross an output edge; visibility belongs to its workspace's monitor.
+local function shown(w, wsid)
+    local m = w.workspace.monitor or w.monitor
     if not m then return true end
-    local f = fs and fs[m.name]
-    if f ~= nil then return tonumber(f) == tonumber(wsid) end
     local aw = m.active_workspace or m.activeWorkspace
     if not aw then return true end
     local id = aw.id
@@ -146,10 +126,9 @@ local function wins()
     local ok, list = pcall(hl.get_windows)
     if not ok or type(list) ~= "table" then return out end
     local all = shared()
-    local fs = all and fullscreen_ws(list) or nil
     for _, w in pairs(list) do
         local wsid = w.workspace and w.workspace.id
-        if wsid ~= nil and ((all and shown(w, wsid, fs)) or (not all and wsid == RI.ws)) and w.mapped ~= false and not w.hidden and (tonumber(w.fullscreen) or 0) == 0
+        if wsid ~= nil and ((all and shown(w, wsid)) or (not all and wsid == RI.ws)) and w.mapped ~= false and not w.hidden and (tonumber(w.fullscreen) or 0) == 0
             and not w.pinned and not overlay(w) and w.at and w.size then
             out[#out + 1] = w
         end
@@ -302,11 +281,6 @@ function RI.zoom_to(nz, cx, cy)
     save()
 end
 
--- dir > 0: closer (bigger), dir < 0: farther away (smaller)
-function RI.zoom(dir)
-    local f = 1 + RI.cfg.step
-    RI.zoom_to(dir > 0 and RI.z * f or RI.z / f)
-end
 
 -- live: many small moves in a row (SUPER + ALT + mouse); the place is written down once at the end
 function RI.pan(dx, dy, live)
@@ -550,22 +524,23 @@ function RI.reveal(address)
     end
 end
 
--- a window that opened on the canvas: float it, give it its own room next to the last one, glide there
+-- Center newly opened windows without resizing them.
 function RI.opened(w)
     if not RI.on then return end
     local wsid = w and w.workspace and w.workspace.id
     local all = shared()
     if wsid == nil or not ((all and shown(w, wsid)) or (not all and wsid == RI.ws)) then return end
-    if w.pinned or w.hidden or (tonumber(w.fullscreen) or 0) ~= 0 or overlay(w) then return end
-    if not w.floating then
-        -- it would have been tiled: it tiles again when Infinite Desktop is turned off
+    if w.pinned or w.hidden or (tonumber(w.fullscreen) or 0) ~= 0 or overlay(w) or not w.at or not w.size then return end
+    -- Settings and installer prompts already have compositor rules for their initial geometry.
+    if w.title == "Rice Settings" or tostring(w.class):lower() == "zenity" then return end
+    local s = canvas(w)
+    local was_tiled = not w.floating
+    if was_tiled then
         RI.tiled[w.address] = true
         run(hl.dsp.window.float({ action = "set", window = sel(w) }))
     end
     -- a bubble of its app keeps its own place and does not drag the canvas along
-    if w.at and w.size and popup(w) then
-        RI.world[w.address] = { x = (w.at.x - RI.ox) / RI.z, y = (w.at.y - RI.oy) / RI.z,
-                                w = w.size.x / RI.z, h = w.size.y / RI.z }
+    if popup(w) then
         -- V7.31: a hover card keeps its place *and* does not take the focus: focusing it made Library's flyout
         -- flicker and stole the click from the main window
         save()
@@ -577,11 +552,10 @@ function RI.opened(w)
     for _, o in ipairs(wins()) do
         if o.address ~= w.address then canvas(o) end
     end
-    local mx, my, W, H = middle(w.monitor)
-    local nw, nh = (W * 0.6) / RI.z, (H * 0.7) / RI.z
-    local x, y = (mx - RI.ox) / RI.z - nw / 2, (my - RI.oy) / RI.z - nh / 2
-    RI.world[w.address] = { x = x, y = y, w = nw, h = nh }
-    place(w, RI.world[w.address], true)
+    local mx, my = middle(w.monitor)
+    s.x, s.y = (mx - RI.ox) / RI.z - s.w / 2, (my - RI.oy) / RI.z - s.h / 2
+    -- Hyprland can give a tiled window a new size when floating it.
+    place(w, s, was_tiled)
     focus(w)
     if RI.last ~= w.address then RI.prev = RI.last end
     RI.last = w.address
@@ -653,14 +627,12 @@ local function k(mod, key) return mod .. " + " .. key end
 bind_keys = function()
     local p = function() return RI.cfg.pan end
     local K = RI.keys
-    local hold, go, zoom = K.mod_hold, K.mod_go, K.mod_zoom
-    KEYS = { k(zoom, "mouse_down"), k(zoom, "mouse_up"), "SUPER + SHIFT + mouse_down", "SUPER + SHIFT + mouse_up",
+    local hold, go = K.mod_hold, K.mod_go
+    KEYS = { "SUPER + SHIFT + mouse_down", "SUPER + SHIFT + mouse_up",
         k(hold, "left"), k(hold, "right"), k(hold, "up"), k(hold, "down"), k(hold, "0"),
         k(go, "left"), k(go, "right"), k(go, "up"), k(go, "down") }
     pcall(hl.unbind, "SUPER + mouse_down")
     pcall(hl.unbind, "SUPER + mouse_up")
-    pcall(hl.bind, k(zoom, "mouse_down"), function() RI.zoom(-1) end)
-    pcall(hl.bind, k(zoom, "mouse_up"), function() RI.zoom(1) end)
     pcall(hl.bind, "SUPER + mouse_down", function() RI.pan(0, -p()) end)
     pcall(hl.bind, "SUPER + mouse_up", function() RI.pan(0, p()) end)
     pcall(hl.bind, "SUPER + SHIFT + mouse_down", function() RI.pan(-p(), 0) end)
@@ -821,9 +793,23 @@ end
 
 pcall(read_layouts)
 
-function RI.set(on)
+local function sync_zoom()
+    local plugin = HOME .. "/.local/bin/rice-canvas-plugin"
+    local file = io.open(plugin, "r")
+    if not file then return end
+    file:close()
+    if os.getenv("HYPRLAND_INSTANCE_SIGNATURE") and hl.dsp.exec_cmd then
+        run(hl.dsp.exec_cmd(string.format('mkdir -p "$HOME/.cache/rice" && %q >>"$HOME/.cache/rice/canvas-plugin.log" 2>&1', plugin)))
+    end
+end
+
+function RI.set(on, quiet)
     on = on and true or false
-    if on == RI.on or not TIMER then return end
+    if not TIMER or RI.building then return end
+    if on == RI.on then
+        if on then pcall(sync_zoom) end
+        return
+    end
     if on then
         RI.ws = active_ws()
         if RI.ws == nil then return end
@@ -849,7 +835,7 @@ function RI.set(on)
         local a = hl.get_active_window()
         RI.last = a and a.address or nil
         bind_keys()
-        notify("Infinite Desktop on")
+        if not quiet then notify("Infinite Desktop on") end
     else
         reset_poll()
         TIMER:set_enabled(false)
@@ -900,9 +886,22 @@ function RI.set(on)
         end
         RI.on = false
         unbind_keys()
-        notify("Infinite Desktop off")
+        if not quiet then notify("Infinite Desktop off") end
     end
     save()
+    if not quiet then pcall(sync_zoom) end
+end
+
+function RI.pause_build()
+    assert(RI.on and not RI.building, "Infinite Desktop is not available for a build")
+    RI.set(false, true)
+    RI.building = true
+end
+
+function RI.finish_build(ready)
+    local paused = RI.building
+    RI.building = false
+    if paused and ready then RI.set(true, true) end
 end
 
 function RI.toggle()

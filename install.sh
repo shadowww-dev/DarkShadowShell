@@ -1265,6 +1265,7 @@ step_apps() {
   task "The accent color of your wallpaper" accent_home
   n="$(find "$ROOT/bin" -maxdepth 1 -type f | wc -l)"
   task "Helper scripts ($n)  ->  ~/.local/bin" copy_bins
+  task "Infinite Desktop plugin sources" copy_tree "$ROOT/plugins/hypr-canvas" "$HOME/.local/share/rice/hypr-canvas" || return 1
   [ -d "$ROOT/sounds" ] && task "Notification sounds  ->  ~/.local/share/rice/sounds" copy_tree "$ROOT/sounds" "$HOME/.local/share/rice/sounds"
   [ -f "$ROOT/assets/icon.png" ] && task "App icon  ->  ~/.local/share/rice/icon.png" put "$ROOT/assets/icon.png" "$HOME/.local/share/rice/icon.png"
   # the pinned hashes for downloads, for the scripts that fetch things after the install (rice-cursor)
@@ -1683,6 +1684,10 @@ step_finish() {
   offer_depth
   if [ "$IN_HYPR" = 1 ] && [ "$DRY_RUN" != 1 ]; then
     task "Reloading Hyprland" t hyprctl reload
+    if [ "$MODE" = update ] && [ "${WANT[3]}" = 1 ] && [ -x "$BIN/rice-canvas-plugin" ]; then
+      task "Preparing Infinite Desktop zoom" "$BIN/rice-canvas-plugin" --prepare ||
+        warn "Canvas zoom could not be prepared. See $LOG for the compiler or compositor error."
+    fi
     task "Restarting the bar and the desktop widgets" restart_shell
   elif [ "$IN_NIRI$IN_MANGO$IN_SWAY$IN_DRIFT" != 0000 ] && [ "$DRY_RUN" != 1 ]; then
     # they load their new config by themselves
@@ -1876,6 +1881,9 @@ elif [ "$FAMILY" = void ]; then
   if [ "${WANT[0]}" = 1 ]; then void_ready || exit 1; fi
 fi
 wm_packages
+if [ "$FAMILY" = arch ] && has_hypr && [ "$(uname -m)" = x86_64 ]; then
+  ARCH_PKGS+=(gcc pkgconf)
+fi
 # the terminal and the browser picked in install/tui.py
 if [ -n "${RICE_ADD_PKGS:-}" ]; then
   read -r -a add_pkgs <<<"$RICE_ADD_PKGS"

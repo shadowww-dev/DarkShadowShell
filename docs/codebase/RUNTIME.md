@@ -54,3 +54,6 @@ The optional spectrum widgets track the default output independently of MPRIS. T
 | Distribution | [install/lib/distro.sh](../../install/lib/distro.sh), [install/gentoo.sh](../../install/gentoo.sh), and [install/native.sh](../../install/native.sh) handle distro packages. [flake.nix](../../flake.nix) exports a NixOS dependency and service module. Per-user files still go through `install.sh`. |
 
 Live compositor, PAM/SDDM, distro provisioning, and outbound service behavior were traced in source and remain unverified in a running Linux session.
+
+Infinite Desktop uses Lua for panning and a locally built [Hyprland plugin](../../plugins/hypr-canvas/README.md)
+for visual zoom on supported compositor builds. The plugin handles the wheel inside Hyprland and leaves application geometry intact.
