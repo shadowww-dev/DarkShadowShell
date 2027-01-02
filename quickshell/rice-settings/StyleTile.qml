@@ -25,18 +25,19 @@ Item {
         id: pic
         width: parent.width; height: Math.round(width * 9 / 16)
         // cut round (round.frag, as the pictures are)
-        readonly property real r: M3.sq ? 0 : tile.on ? 30 : m.containsMouse ? 24 : 18
+        readonly property real r: M3.sq ? 0 : M3.rk * (tile.on ? 30 : m.containsMouse ? 24 : 18)
         property real rr: r
         Behavior on rr { NumberAnimation { duration: M3.d(420); easing.type: M3.springy; easing.overshoot: 1.6 * Prefs.bounce } }
         layer.enabled: true; layer.smooth: true
         layer.effect: ShaderEffect { fragmentShader: Qt.resolvedUrl("round.frag.qsb"); property real r: pic.rr; property size size: Qt.size(width, height); property point sc: Qt.point(1, 1) }
         Loader {
-            anchors.fill: parent; active: tile.scene
+            // (one after the other, between two pictures: nine of them at once held the page up)
+            asynchronous: true; anchors.fill: parent; active: tile.scene
             sourceComponent: Component { LockScene { page: tile.page; style: tile.look.k; mode: "mini"; t: tile.t0; live: tile.lively && Prefs.shown && Prefs.moves; wall: tile.page.small; pics: tile.page.few } }
         }
-        Loader { anchors.fill: parent; active: tile.look.old === "lock"; sourceComponent: Component { LockMini { page: tile.page; style: tile.look.k } } }
-        Loader { anchors.fill: parent; active: tile.look.old === "login"; sourceComponent: Component { LoginMini { page: tile.page; style: tile.look.k } } }
-        Loader { anchors.fill: parent; active: tile.look.old === "boot"; sourceComponent: Component { BootMini { style: tile.look.k; st: tile.page.st; stamp: tile.page.stamp; live: tile.lively && Prefs.shown && Prefs.moves } } }
+        Loader { asynchronous: true; anchors.fill: parent; active: tile.look.old === "lock"; sourceComponent: Component { LockMini { page: tile.page; style: tile.look.k } } }
+        Loader { asynchronous: true; anchors.fill: parent; active: tile.look.old === "login"; sourceComponent: Component { LoginMini { page: tile.page; style: tile.look.k } } }
+        Loader { asynchronous: true; anchors.fill: parent; active: tile.look.old === "boot"; sourceComponent: Component { BootMini { style: tile.look.k; st: tile.page.st; stamp: tile.page.stamp; live: tile.lively && Prefs.shown && Prefs.moves } } }
         // nothing: the screen just stays
         Rectangle { visible: tile.look.k === "off"; anchors.fill: parent; color: M3.surfaceHigh
             Icon { anchors.centerIn: parent; name: "block"; glyph: "\uf05e"; size: 40; color: M3.inkDim } }

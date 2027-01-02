@@ -48,8 +48,13 @@ FocusScope {
     readonly property bool focusOk: keys.activeFocus
 
     // ---------- in and out ----------
+    // V10.01: it begins when what it shows is there. Until then the screen stays as it was (firstShot): no black, and nothing comes in late
     property real t: 0
-    Component.onCompleted: { t = 1; keys.forceActiveFocus() }
+    property bool slow: false
+    readonly property bool up: !!root && root.ready && (slow || depth || bgImg.source.toString() === "" || bgImg.status === Image.Ready || bgImg.status === Image.Error)
+    onUpChanged: if (up) t = 1
+    Timer { running: true; interval: 1200; onTriggered: lv.slow = true }
+    Component.onCompleted: keys.forceActiveFocus()
     Behavior on t { NumberAnimation { duration: 900; easing.type: Easing.Linear } }
     function ease(p) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 4) }
     function stg(i) { return ease((t - i * 0.06) / 0.62) }
@@ -77,7 +82,8 @@ FocusScope {
     // ---------- what the chips show ----------
     property string weather: ""
     property string notifs: ""
-    property string greet: ""
+    property string hello: ""
+    readonly property string greet: { const s = hello, i = s.indexOf(", "); return i > 0 ? Tr.t(s.slice(0, i)) + ", " + s.charAt(i + 2).toUpperCase() + s.slice(i + 3) : s }
     property var napps: []
     Process { running: lv.v("weather", false) === true || lv.depth; command: ["bash", "-c", "\"$HOME/.local/bin/rice-lock\" weather"]
         stdout: StdioCollector { onStreamFinished: lv.weather = text.trim() } }
@@ -89,7 +95,7 @@ FocusScope {
         command: ["bash", "-c", "\"$HOME/.local/bin/rice-lock\" notif-apps"]
         stdout: StdioCollector { onStreamFinished: { try { lv.napps = JSON.parse(text) } catch (e) { lv.napps = [] } } } }
     Process { running: lv.v("greeting", true) !== false; command: ["bash", "-c", "\"$HOME/.local/bin/rice-lock\" greet"]
-        stdout: StdioCollector { onStreamFinished: { const s = text.trim(), i = s.indexOf(", "); lv.greet = i > 0 ? Tr.t(s.slice(0, i)) + ", " + s.charAt(i + 2).toUpperCase() + s.slice(i + 3) : s } } }
+        stdout: StdioCollector { onStreamFinished: lv.hello = text.trim() } }
     readonly property var batt: UPower.displayDevice
     readonly property bool hasBatt: batt && batt.isPresent && batt.isLaptopBattery
     readonly property real battPct: batt ? batt.percentage : 0
@@ -120,18 +126,18 @@ FocusScope {
     function shotOf(base, names) {
         if (!base || !names || names.length === 0) return base || ""
         const n = lv.scr ? String(lv.scr.name) : names[0]
-        return names.indexOf(n) >= 0 ? String(base).replace(/\.png$/, "-" + n.replace(/[^\w.-]/g, "_") + ".png") : ""
+        return names.indexOf(n) >= 0 ? String(base).replace(/\.(png|ppm)$/, "-" + n.replace(/[^\w.-]/g, "_") + String(base).slice(-4)) : ""
     }
     readonly property string shot: shotOf(v("shot", ""), v("shots", []))
     readonly property string firstShot: {
         let l = []
         try { l = JSON.parse(Quickshell.env("RICE_LOCK_SHOTS") || "[]") } catch (e) { }
-        return isPreview ? "" : shotOf(Quickshell.env("RICE_LOCK_SHOT") || "", l)
+        return shotOf(Quickshell.env("RICE_LOCK_SHOT") || "", l)
     }
     readonly property string bgPath: bgKind === "screenshot" && shot !== "" ? shot : v("wall", "")
     Rectangle { anchors.fill: parent; color: "#0b0c0e" }
-    // Depth: the screen as it was, from the very first frame (else the lock blinked black until its settings were read)
-    Image { anchors.fill: parent; cache: false; fillMode: Image.PreserveAspectCrop; visible: !dl.item || !dl.item.started
+    // the screen as it was, from the very first frame (else the lock blinked black until its settings were read)
+    Image { anchors.fill: parent; cache: false; fillMode: Image.PreserveAspectCrop; visible: lv.depth ? !dl.item || !dl.item.started : lv.t < 1
         source: lv.firstShot === "" ? "" : "file://" + lv.firstShot }
     Image {
         id: bgImg
@@ -155,10 +161,10 @@ FocusScope {
         scale: (lv.cards ? 1.14 - 0.14 * lv.ease(lv.t) : 1.06 - 0.06 * lv.ease(lv.t)) + 0.05 * lv.gone + (lv.dynamic ? 0.08 : 0)
     }
     // a solid color background in your theme (Background: Color)
-    Rectangle { anchors.fill: parent; visible: lv.bgKind === "color" && !lv.depth
+    Rectangle { anchors.fill: parent; visible: lv.bgKind === "color" && !lv.depth; opacity: lv.ease(lv.t * 1.4)
         gradient: Gradient { GradientStop { position: 0; color: Qt.darker(pal.container, 1.6) } GradientStop { position: 1; color: "#0b0c0e" } } }
     // darker, so the text stays readable (Dim)
-    Rectangle { anchors.fill: parent; visible: !lv.depth; color: "black"; opacity: lv.dynamic ? 0.12 : Math.max(0, Math.min(0.85, 1 - lv.v("dim", 0.5))) * 0.9 * (1 - lv.gone) }
+    Rectangle { anchors.fill: parent; visible: !lv.depth; color: "black"; opacity: lv.dynamic ? 0.12 : Math.max(0, Math.min(0.85, 1 - lv.v("dim", 0.5))) * 0.9 * (1 - lv.gone) * lv.ease(lv.t * 1.4) }
 
     // Christmas: it snows on it (Fest.qml)
     Loader { z: lv.depth ? 6 : 0; anchors.fill: parent; active: Fest.lock && Fest.snow !== ""; sourceComponent: Snowfall { opacity: lv.ease(lv.t) * (1 - lv.gone); strong: 0.85 } }
@@ -272,7 +278,7 @@ FocusScope {
     // music. It stays together and centred on every screen size (the clock gets smaller on small screens).
     readonly property real k: Math.max(0.62, Math.min(1.12, lv.height / 1000))
     // V10: your widgets, in the styles without the Depth face too
-    LockLayer { z: 4; anchors.fill: parent; visible: !lv.depth && opacity > 0.01; cfg: lv.depth ? ({}) : lv.cfg; wall: lv.v("wall", ""); mine: true; t: lv.t; opacity: 1 - lv.gone }
+    LockLayer { id: ly; z: 4; anchors.fill: parent; visible: !lv.depth && opacity > 0.01; cfg: lv.depth ? ({}) : lv.cfg; wall: lv.v("wall", ""); mine: true; t: lv.t; opacity: 1 - lv.gone }
     Item {
         id: content
         anchors.fill: parent; z: 5
@@ -432,12 +438,12 @@ FocusScope {
                 Rectangle {
                     id: field
                     width: parent.width; height: 56
-                    radius: LockCtx.sq ? 0 : (passArea.style === "pill" ? height / 2 : (passArea.style === "box" ? 18 : 0))
+                    radius: LockCtx.sq ? 0 : LockCtx.rk * (passArea.style === "pill" ? height / 2 : (passArea.style === "box" ? 18 : 0))
                     color: passArea.style === "line" ? "transparent" : (passArea.wrong ? Qt.rgba(1, 0.42, 0.42, 0.18) : pal.surface)
                     Behavior on color { ColorAnimation { duration: 200 } }
                     border.width: passArea.style === "line" ? 0 : (keys.activeFocus || passArea.checking || passArea.wrong ? 2 : 0)
                     border.color: passArea.wrong ? "#ff8a80" : pal.primary
-                    Rectangle { visible: passArea.style === "line"; anchors.bottom: parent.bottom; width: parent.width; height: 2; radius: LockCtx.sq ? 0 : (1)
+                    Rectangle { visible: passArea.style === "line"; anchors.bottom: parent.bottom; width: parent.width; height: 2; radius: LockCtx.sq ? 0 : LockCtx.rk * (1)
                         color: passArea.wrong ? "#ff8a80" : (keys.activeFocus ? pal.primary : Qt.rgba(1, 1, 1, 0.4)) }
                     // a lock in your shape
                     Item { id: lk; x: passArea.style === "line" ? 0 : 8; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 40
@@ -489,7 +495,7 @@ FocusScope {
                         anchors.right: parent.right; anchors.rightMargin: passArea.style === "line" ? 0 : 8; anchors.verticalCenter: parent.verticalCenter
                         width: 40; height: 40
                         visible: !!root && root.pass !== "" && !passArea.checking
-                        Rectangle { anchors.fill: parent; radius: LockCtx.sq ? 0 : (20); color: pal.primary; opacity: gom.containsMouse ? 1 : 0.85 }
+                        Rectangle { anchors.fill: parent; radius: LockCtx.sq ? 0 : LockCtx.rk * (20); color: pal.primary; opacity: gom.containsMouse ? 1 : 0.85 }
                         MIcon { anchors.centerIn: parent; size: 20; name: "arrow_forward"; glyph: ""; color: pal.inkPrimary }
                         MouseArea { id: gom; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (root) root.submit() }
                     }
@@ -519,7 +525,7 @@ FocusScope {
             Rectangle {
                 id: media
                 visible: lv.v("media", true) !== false && pl.has && lv.first
-                width: Math.min(parent.width, 420); height: 104; radius: LockCtx.sq ? 0 : (28)
+                width: Math.min(parent.width, 420); height: 104; radius: LockCtx.sq ? 0 : LockCtx.rk * (28)
                 anchors.horizontalCenter: lv.atLeft ? undefined : parent.horizontalCenter
                 color: pal.surface
                 opacity: lv.stg(5)
@@ -553,7 +559,7 @@ FocusScope {
             visible: !lv.isPreview && lv.first && !lv.anyKey && (lv.clicked || lv.waited) && lv.v("has_hyprlock", false) === true
             anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 32
             anchors.bottomMargin: lv.depth ? lv.height - height - 32 : 32      // Depth: the music is down there
-            height: 52; radius: LockCtx.sq ? 0 : (26)
+            height: 52; radius: LockCtx.sq ? 0 : LockCtx.rk * (26)
             width: fbRow.implicitWidth + 36
             color: fbm.containsMouse ? pal.cardHi : pal.surface
             Behavior on color { ColorAnimation { duration: 160 } }
@@ -568,7 +574,7 @@ FocusScope {
         Rectangle {
             visible: !!lv.root && lv.root.testMode === true && lv.first
             anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 24
-            height: 36; radius: LockCtx.sq ? 0 : (18); width: tst.implicitWidth + 32
+            height: 36; radius: LockCtx.sq ? 0 : LockCtx.rk * (18); width: tst.implicitWidth + 32
             color: pal.primary
             Text { id: tst; anchors.centerIn: parent; color: pal.inkPrimary; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.DemiBold
                 text: lv.root ? Tr.t("Test: it unlocks itself in ") + lv.root.testLeft + " s" : "" }
@@ -597,7 +603,7 @@ FocusScope {
     LockCards { anchors.fill: parent; visible: lv.cards; lv: lv; pal: lv.npal }
     Loader { anchors.fill: parent; active: lv.glance; sourceComponent: Component { LockGlance { } }
         onLoaded: { item.pal = lv.npal; item.lv = lv } }
-    Loader { anchors.fill: parent; active: lv.dynamic; sourceComponent: Component { LockDynamic { } }
+    Loader { anchors.fill: parent; active: lv.dynamic; sourceComponent: Component { LockDynamic { taken: ly.taken } }
         onLoaded: { item.pal = lv.npal; item.lv = lv } }
     Loader { id: dl; anchors.fill: parent; active: lv.depth && !!lv.root && lv.root.ready; sourceComponent: Component { LockDepth { } }
         onLoaded: { item.pal = lv.npal; item.lv = lv; lv.keysFocus() } }
@@ -622,7 +628,7 @@ FocusScope {
         property bool glyph: false
         property real ring: -1
         property color ringColor: pal.primary
-        height: 40; radius: LockCtx.sq ? 0 : (20)
+        height: 40; radius: LockCtx.sq ? 0 : LockCtx.rk * (20)
         width: row.implicitWidth + 28
         color: pal.surface
         Row {
@@ -640,7 +646,7 @@ FocusScope {
         property string icon: ""
         signal hit()
         width: 36; height: 36
-        Rectangle { anchors.fill: parent; radius: LockCtx.sq ? 0 : (18); color: pal.fg; opacity: rbm.containsMouse ? 0.12 : 0 }
+        Rectangle { anchors.fill: parent; radius: LockCtx.sq ? 0 : LockCtx.rk * (18); color: pal.fg; opacity: rbm.containsMouse ? 0.12 : 0 }
         MIcon { anchors.centerIn: parent; size: 18; name: rb.icon; glyph: ""; color: pal.fg }
         MouseArea { id: rbm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: rb.hit() }
     }
@@ -655,7 +661,7 @@ FocusScope {
         width: armed ? lab.implicitWidth + 64 : 52; height: 52
         Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
         Rectangle {
-            anchors.fill: parent; radius: LockCtx.sq ? 0 : (pwm.pressed ? 16 : 26)
+            anchors.fill: parent; radius: LockCtx.sq ? 0 : LockCtx.rk * (pwm.pressed ? 16 : 26)
             Behavior on radius { NumberAnimation { duration: 180 } }
             color: pw.red ? Qt.rgba(1, 0.42, 0.42, pw.armed ? 0.9 : (pwm.containsMouse ? 0.32 : 0.2)) : (pw.armed ? pal.primary : (pwm.containsMouse ? pal.cardHi : pal.surface))
             Behavior on color { ColorAnimation { duration: 160 } }

@@ -20,7 +20,10 @@ Item {
     property real t: 0
     readonly property bool started: t > 0.03
     visible: started || !Quickshell.env("RICE_LOCK_SHOT")
-    NumberAnimation on t { from: 0; to: 1; duration: 1700; running: face.ready || late.over }
+    NumberAnimation on t { from: 0; to: 1; duration: 1700; running: (d.scene !== "" ? d.softOk || soon.over : face.ready) || late.over }
+    // (a scene begins when the soft wallpaper behind it is there; those that show none do not wait long)
+    property bool softOk: false
+    Timer { id: soon; property bool over: false; interval: 420; running: true; onTriggered: over = true }
     Timer { id: late; property bool over: false; interval: 1200; running: true; onTriggered: over = true }
 
     // ---------- the password view ----------
@@ -76,7 +79,7 @@ Item {
         head: Tr.t("Since you left"); quiet: Tr.t("Nothing new. All quiet."); note: d.away
         soft: Component { Item {
             property string src: ""
-            Image { id: sim; anchors.fill: parent; visible: false; source: parent.src; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false; sourceSize.width: 480 }
+            Image { id: sim; onStatusChanged: if (status === Image.Ready || status === Image.Error) d.softOk = true; anchors.fill: parent; visible: false; source: parent.src; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false; sourceSize.width: 480 }
             MultiEffect { anchors.fill: parent; source: sim; visible: sim.status === Image.Ready; autoPaddingEnabled: false; blurEnabled: true; blur: 1; blurMax: 64; blurMultiplier: 1.1; saturation: 0.1 }
         } }
     }
@@ -229,7 +232,7 @@ Item {
                     property real open: d.phase === "done" ? 0 : lg.part(0.25, 1)
                     Behavior on open { enabled: d.phase === "done"; NumberAnimation { duration: 260; easing.type: Easing.InCubic } }
                     width: height + (parent.width - height) * open
-                    radius: d.sq ? 0 : height / 2
+                    radius: d.sq ? 0 : LockCtx.rk * height / 2
                     opacity: lg.part(0.15, 0.6)
                     clip: true
                     color: d.phase === "wrong" ? Qt.rgba(1, 0.42, 0.42, 0.26) : (d.pal ? Qt.rgba(d.pal.surface.r, d.pal.surface.g, d.pal.surface.b, 0.52) : "#222")
@@ -265,7 +268,7 @@ Item {
                     Rectangle {
                         id: go
                         anchors.right: parent.right; anchors.rightMargin: Math.round(7 * d.k); anchors.verticalCenter: parent.verticalCenter
-                        width: Math.round(50 * d.k); height: width; radius: d.sq ? 0 : (d.pass !== "" || d.phase === "done" ? width / 2 : Math.round(17 * d.k))
+                        width: Math.round(50 * d.k); height: width; radius: d.sq ? 0 : LockCtx.rk * (d.pass !== "" || d.phase === "done" ? width / 2 : Math.round(17 * d.k))
                         Behavior on radius { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
                         color: d.phase === "wrong" ? "#ff8a80" : (d.pass !== "" || d.phase === "done" ? (d.pal ? d.pal.primary : "white") : (d.pal ? d.pal.card : "#333"))
                         Behavior on color { ColorAnimation { duration: 200 } }

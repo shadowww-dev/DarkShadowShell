@@ -42,7 +42,28 @@ PanelWindow {
     property bool leaving: false
     property real pv: ready && outputsReady && !leaving && mode !== "dock" ? 1 : 0
     Behavior on pv { NumberAnimation { duration: Look.ms(560); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
-    onPvChanged: if (leaving && pv < 0.002) root.finishEditing()
+    // V10.01: in and out without a cut. In: the screen as it was lies over the picture (`was`) and fades while it gets smaller, windows
+    // and all. Out (and on the way to the dock's tab): the picture fills the screen again, the widgets go back into their own windows
+    // behind it, and it fades. Nothing of the editor ever stands over your windows
+    onPvChanged: if (pv < 0.002 && ready && !out && (leaving || mode === "dock")) hand()
+    property bool out: false
+    property real veil: 1
+    NumberAnimation { id: veilA; target: ed; property: "veil"; onFinished: if (ed.out) ed.away() }
+    function fade(to, ms) { veilA.stop(); veilA.from = veil; veilA.to = to; veilA.duration = Look.ms(ms); veilA.start() }
+    function hand() {
+        out = true; handT.restart()
+        if (host.width < 1 || !desk.visible || !host.grabToImage(function(r) { ed.gaveUp(r.url) }, Qt.size(Math.ceil(host.width * previewMask.dpr), Math.ceil(host.height * previewMask.dpr)))) gaveUp("")
+    }
+    Timer { id: handT; interval: 260; onTriggered: ed.gaveUp("") }
+    property bool gave: false
+    function gaveUp(url) { if (!out || gave) return; gave = true; handT.stop(); keep.source = url; Look.editHost = null; goneT.restart() }
+    Timer { id: goneT; interval: 70; onTriggered: ed.fade(0, 200) }
+    function away() { if (leaving) { root.finishEditing(); return } out = false; gave = false; keep.source = "" }
+    onModeChanged: {
+        if (mode === "dock") { shelf = false; return }
+        if (out) { handT.stop(); goneT.stop(); out = false; gave = false; keep.source = ""; fade(1, 120) }
+        else if (ready && pv < 0.01) { veil = 0; fade(1, 220) }
+    }
     // Reserve the lower corner for the widget picker on portrait displays.
     readonly property bool tall: desktopH > desktopW
     readonly property bool widePicker: tall && mode === "desktop"
@@ -93,7 +114,6 @@ PanelWindow {
     // V10: the widget gallery (WidgetShelf.qml): the picture makes room for it. sh: 0 without .. 1 with it
     property bool shelf: false
     readonly property bool canShelf: !tall && mode !== "dock"
-    onModeChanged: if (mode === "dock") shelf = false
     onCanShelfChanged: if (!canShelf) shelf = false; else if (home) shelf = true
     onSelChanged: if (sel === "" && home && shelf) shelfV.focusIn()
     onShelfChanged: { if (shelf) { if (!home) sel = ""; if (mode === "lock") part = "widgets"; shelfV.focusIn() } else keys.forceActiveFocus() }
@@ -113,12 +133,12 @@ PanelWindow {
     readonly property real k: 1 - (1 - k1) * pv
     readonly property real ox: pv * (tall ? (pw - desktopW * k1) / 2 : (28 + (previewW - desktopW * k1) / 2) * (1 - sh) + (pw - desktopW * k1) / 2 * sh)
     readonly property real oy: pv * (tall ? 84 : 84 + (ph - 184 - desktopH * k1) / 2 * (1 - sh))
-    readonly property bool solid: pv > 0.001
+    readonly property bool solid: pv > 0.001 || out || (ready && mode !== "dock")
     // V9.7.2: the small soft copy of the wallpaper for the widgets' glass is read only while the editor's stage is
     // there and something can show it (not while the dock is edited, nor while the wallpaper is a video)
     readonly property bool glassOn: solid && Look.blur && !Look.flat && mode !== "dock"
-    function leave() { if (leaving) return; ld.flush(); if (pv < 0.002) { root.finishEditing(); return } sel = ""; leaving = true; leaveT.start() }
-    Timer { id: leaveT; interval: 900; onTriggered: ed.root.finishEditing() }
+    function leave() { if (leaving) return; ld.flush(); if (pv < 0.002) { Look.editHost = null; root.finishEditing(); return } sel = ""; leaving = true; leaveT.start() }
+    Timer { id: leaveT; interval: 1500; onTriggered: ed.root.finishEditing() }
     // Cancel: the first look again, and the lock screen as it was
     property string first: ""
     property string lockFirst: ""
@@ -138,11 +158,11 @@ PanelWindow {
     readonly property int barPart: barShown ? barRef.barH + barRef.gap * 2 + (barRef.flow ? barRef.flowR : 0) : 0
     Process {
         id: shotP
-        running: ed.barShown
+        running: true
         command: ["bash", "-c", "grim -l 1 -t ppm -o \"$1\" \"$2.tmp\" && mv \"$2.tmp\" \"$2\"", "_", ed.screen ? ed.screen.name : "", ed.barPic]
-        onExited: { barImg.source = ""; barImg.source = "file://" + ed.barPic; readyT.restart() }
+        onExited: function(c) { if (c !== 0) { readyT.restart(); return } barImg.source = ""; barImg.source = "file://" + ed.barPic; was.source = ""; was.source = "file://" + ed.barPic; readyT.restart() }
     }
-    Timer { id: readyT; interval: 60; running: !ed.barShown; onTriggered: if (wallImg.status === Image.Loading) restart(); else ed.ready = true }
+    Timer { id: readyT; interval: 30; onTriggered: if (was.status === Image.Loading || (was.status !== Image.Ready && wallImg.status === Image.Loading)) restart(); else ed.ready = true }
     Timer { interval: 1500; running: true; onTriggered: ed.ready = true }
 
     // ---------- the lock screen ----------
@@ -230,13 +250,13 @@ PanelWindow {
 
     // the widgets themselves: one window with everything in it, so a frame of dragging is one surface to draw.
     // They move in once this window is on the screen (else they would be gone for a moment)
-    Rectangle { anchors.fill: parent; visible: ed.solid; color: Qt.darker(pal.surface, 1.25)
+    Rectangle { anchors.fill: parent; visible: ed.solid; opacity: ed.veil; color: Qt.darker(pal.surface, 1.25)
         // a soft light in your color behind the picture
         Blob { x: -width * 0.3; y: parent.height - height * 0.6; width: parent.height * 1.1; height: width; kind: Look.shape; color: pal.container; opacity: 0.25 * ed.pv; visible: !Look.sq } }
     Item {
         id: stage
         x: ed.ox; y: ed.oy; width: ed.desktopW; height: ed.desktopH; clip: true
-        transformOrigin: Item.TopLeft; scale: ed.k
+        transformOrigin: Item.TopLeft; scale: ed.k; opacity: ed.veil
         layer.enabled: ed.solid && !Look.sq && GraphicsInfo.api !== GraphicsInfo.Software
         layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * ed.k1 * previewMask.dpr)),
                                    Math.max(1, Math.ceil(height * ed.k1 * previewMask.dpr)))
@@ -250,7 +270,8 @@ PanelWindow {
             id: wallImg
             anchors.fill: parent; visible: ed.solid
             source: ed.desktopWallpaper !== "" && !/\.(mp4|webm|mkv|mov|avi|m4v)$/i.test(ed.desktopWallpaper) ? "file://" + ed.desktopWallpaper : ""
-            sourceSize: stage.layer.textureSize; fillMode: Image.PreserveAspectCrop; asynchronous: true; mipmap: true
+            // (read once, as big as the screen: a size that follows the picture as it grows means reading it again in every frame, and nothing to see until then)
+            sourceSize: Qt.size(Math.ceil(stage.width * previewMask.dpr), Math.ceil(stage.height * previewMask.dpr)); fillMode: Image.PreserveAspectCrop; asynchronous: true; mipmap: true
         }
         Image { id: softImg; visible: false; width: 480; height: Math.round(480 * stage.height / Math.max(1, stage.width)); source: ed.glassOn ? wallImg.source : ""; sourceSize.width: 480; fillMode: Image.PreserveAspectCrop; asynchronous: true }
         MultiEffect { id: softWall; visible: false; width: softImg.width; height: softImg.height; source: softImg; autoPaddingEnabled: false; blurEnabled: true; blurMax: 32; blur: 0.8; saturation: 0.2; layer.enabled: true }
@@ -265,6 +286,7 @@ PanelWindow {
             Item { visible: ed.solid && ed.barPart > 0; clip: true; width: parent.width; height: ed.barPart; y: ed.barRef && ed.barRef.atBottom ? parent.height - height : 0
                 Image { id: barImg; cache: false; asynchronous: true; mipmap: true; width: stage.width; height: stage.height; y: ed.barRef && ed.barRef.atBottom ? parent.height - stage.height : 0 } }
             Item { id: host; anchors.fill: parent; enabled: false }
+            Image { id: keep; anchors.fill: parent; cache: false }
         }
         Loader {
             id: lockL
@@ -302,10 +324,15 @@ PanelWindow {
         // the lock screen's own widgets
         Loader { anchors.fill: parent; active: lockL.active && ld.ready; opacity: lockL.opacity
             sourceComponent: LockWidgets { conf: ld.cfg.widgets; base: [ld.sw, ld.sh]; book: ld; soft: lockL.item ? lockL.item.frost : null; t: ed.lockT; enabled: false; live: opacity > 0.01 } }
+        // the screen as it was when this opened
+        Image { id: was; anchors.fill: parent; cache: false; asynchronous: true; mipmap: true; visible: status === Image.Ready && opacity > 0.01
+            opacity: ed.ready && wallImg.status !== Image.Loading ? 0 : 1
+            Behavior on opacity { NumberAnimation { duration: Look.ms(340); easing.type: Easing.InOutQuad } }
+            onOpacityChanged: if (opacity === 0) source = "" }
         Item { id: lockMarks; anchors.fill: parent; visible: ed.mode === "lock" && ed.lockT > 0.9 }
         Item {
             id: frames
-            anchors.fill: parent; visible: ed.mode === "desktop" || (ed.mode === "lock" && ed.lockT > 0.75)
+            anchors.fill: parent; opacity: ed.pv; visible: ed.solid && !ed.out && (ed.mode === "desktop" || (ed.mode === "lock" && ed.lockT > 0.75))
             // ---------- one frame per widget on the desktop ----------
             Repeater {
                 model: ed.book && ed.mode !== "dock" ? ed.book.allWidgets : []
@@ -332,7 +359,7 @@ PanelWindow {
                         width: !fr.w || fr.trn === 0 ? fr.width : fr.w.cw * fr.w.sc; height: !fr.w || fr.trn === 0 ? fr.height : fr.w.ch * fr.w.sc
                         WavyFrame {
                             anchors.fill: parent; anchors.margins: -6 / ed.k
-                            visible: fr.visible; r: Look.sq ? 0 : 20; z1: 1 / ed.k; phase: fr.picked ? ed.wave : ed.waveSlow
+                            visible: fr.visible; r: Look.sq ? 0 : Look.rk * 20; z1: 1 / ed.k; phase: fr.picked ? ed.wave : ed.waveSlow
                             amp: fr.strong ? 2.6 : 1.5; thick: fr.picked ? 3 : 1.8; wlen: fr.picked ? 26 : 22
                             color: Qt.alpha(pal.primary, fr.picked ? 1 : body.containsMouse ? 0.85 : 0.5)
                             Behavior on color { ColorAnimation { duration: 160 } }
@@ -350,7 +377,7 @@ PanelWindow {
                                 readonly property bool grip: fr.pull && !corner
                                 width: corner ? 16 : grip ? 58 : (h === "t" || h === "b" ? 26 : 8)
                                 height: corner ? 16 : grip ? 16 : (h === "t" || h === "b" ? 8 : 26)
-                                radius: Look.sq ? 0 : (corner ? 8 : height / 2)
+                                radius: Look.sq ? 0 : Look.rk * (corner ? 8 : height / 2)
                                 color: pal.primary
                                 Rectangle { visible: parent.grip; anchors.centerIn: parent; width: 22; height: 3; radius: 1.5; color: pal.inkPrimary }
                                 border.width: 2
@@ -434,7 +461,7 @@ PanelWindow {
                         visible: !fr.picked
                         x: 8; y: 8
                         transformOrigin: Item.TopLeft; scale: 1 / ed.k
-                        width: tagT.implicitWidth + 14; height: 20; radius: Look.sq ? 0 : (10)
+                        width: tagT.implicitWidth + 14; height: 20; radius: Look.sq ? 0 : Look.rk * (10)
                         color: Qt.rgba(0.05, 0.05, 0.06, 0.75)
                         T { id: tagT; anchors.centerIn: parent; text: Tr.t(modelData.name); font.pixelSize: 10; color: "#d0d0d4" }
                     }
@@ -498,7 +525,7 @@ PanelWindow {
         readonly property real far: w ? (w.ch * w.sc / 2 + reach) * (tb.knobDown ? -1 : 1) : 0
         readonly property real rad: w ? (w.trn || 0) * Math.PI / 180 : 0
         visible: !!w && tb.turns && ed.book.enabledOf(ed.sel)
-        width: 26; height: 26; radius: Look.sq ? 0 : 13
+        width: 26; height: 26; radius: Look.sq ? 0 : Look.rk * 13
         x: w ? w.px + w.dispW / 2 + Math.sin(rad) * far - 13 : 0; y: w ? w.py + w.dispH / 2 - Math.cos(rad) * far - 13 : 0
         scale: (km.containsMouse || km.pressed ? 1.18 : 1) / ed.k
         Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
@@ -522,7 +549,7 @@ PanelWindow {
             onDoubleClicked: { tb.turn(0); ed.book.wset(ed.sel, "turn", 0); ed.book.saveGeom(ed.sel) }
         }
         // how far, while you turn it
-        Rectangle { visible: km.pressed; x: 36; anchors.verticalCenter: parent.verticalCenter; width: kd.implicitWidth + 22; height: 30; radius: Look.sq ? 0 : 15; color: pal.primary
+        Rectangle { visible: km.pressed; x: 36; anchors.verticalCenter: parent.verticalCenter; width: kd.implicitWidth + 22; height: 30; radius: Look.sq ? 0 : Look.rk * 15; color: pal.primary
             Text { id: kd; anchors.centerIn: parent; text: (knob.w ? knob.w.trn || 0 : 0) + "°"; color: pal.inkPrimary; font.family: Fonts.numbers; font.pixelSize: 13; font.weight: Font.Bold } }
     }
     property real lockT: 0
@@ -548,7 +575,10 @@ PanelWindow {
         color: "transparent"; border.color: pal.line
         opacity: ed.pv
     }
-    Timer { interval: 16; repeat: true; running: Look.editHost !== host && ed.visible; triggeredOnStart: false
+    // (only while the picture is there: on the dock's tab they stay on the desktop, under your windows)
+    readonly property bool hosts: visible && ready && solid && !out
+    onHostsChanged: if (hosts && backingWindowVisible) Look.editHost = host
+    Timer { interval: 16; repeat: true; running: ed.hosts && Look.editHost !== host
         onTriggered: if (ed.backingWindowVisible) Look.editHost = host }
     Component.onDestruction: { if (Look.editHost === host) Look.editHost = null; Look.editSoft = null }
 
@@ -780,7 +810,7 @@ PanelWindow {
         property bool hot: false
         visible: of !== null && of.visible
         x: of ? of.x - 12 : 0; y: of ? of.y - 12 : 0; width: of ? of.width + 24 : 0; height: of ? of.height + 24 : 0
-        Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : 26; color: "transparent"; border.width: (mk.on ? 2 : 1) / ed.k; border.color: mk.on ? pal.primary : Qt.rgba(1, 1, 1, mk.hot ? 0.6 : 0.22); Behavior on border.color { ColorAnimation { duration: 140 } } }
+        Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : Look.rk * 26; color: "transparent"; border.width: (mk.on ? 2 : 1) / ed.k; border.color: mk.on ? pal.primary : Qt.rgba(1, 1, 1, mk.hot ? 0.6 : 0.22); Behavior on border.color { ColorAnimation { duration: 140 } } }
     }
     Mark {
         id: mkC
@@ -810,7 +840,7 @@ PanelWindow {
                 id: hd
                 required property string modelData
                 visible: mkC.on
-                width: modelData === "b" ? 34 : 16; height: modelData === "b" ? 10 : 16; radius: Look.sq ? 0 : height / 2; color: "#F6F5F4"; border.width: 2; border.color: "#101012"
+                width: modelData === "b" ? 34 : 16; height: modelData === "b" ? 10 : 16; radius: Look.sq ? 0 : Look.rk * height / 2; color: "#F6F5F4"; border.width: 2; border.color: "#101012"
                 x: (modelData === "b" ? mkC.width / 2 : mkC.width) - width / 2; y: mkC.height - height / 2
                 scale: (hdm.containsMouse || hdm.pressed ? 1.25 : 1) / ed.k
                 MouseArea {
@@ -872,7 +902,7 @@ PanelWindow {
                 readonly property bool can: modelData[0] === "undo" ? ed.canUndo : modelData[0] === "redo" ? ed.canRedo : true
                 readonly property bool make: modelData[0] === "make"
                 visible: make ? ed.mode !== "dock" : modelData[0] === "shelf" ? ed.canShelf : modelData[2] !== "" || ed.mode !== "dock"
-                width: modelData[2] === "" ? 46 : hr.implicitWidth + 40; height: 46; radius: Look.sq ? 0 : (hbm.pressed ? 14 : 23)
+                width: modelData[2] === "" ? 46 : hr.implicitWidth + 40; height: 46; radius: Look.sq ? 0 : Look.rk * (hbm.pressed ? 14 : 23)
                 color: main ? pal.primary : make ? (hbm.containsMouse ? Qt.lighter(pal.container, 1.12) : pal.container) : (hbm.containsMouse && can ? pal.cardHi : pal.card); opacity: can ? 1 : 0.4
                 Behavior on radius { NumberAnimation { duration: 200; easing.type: Easing.OutBack } } Behavior on color { ColorAnimation { duration: 160 } }
                 Row { id: hr; anchors.centerIn: parent; spacing: 7
@@ -891,10 +921,10 @@ PanelWindow {
         y: ed.mode === "dock" ? 22 + ed.topRoom : (ed.ph - 74 + (1 - ed.ui) * 40) * (1 - ed.sh) + (18 - (1 - ed.ui) * 40) * ed.sh; opacity: ed.ui; visible: opacity > 0.01
         Behavior on x { enabled: ed.ui > 0.98 && (ed.sh === 0 || ed.sh === 1); NumberAnimation { duration: Look.ms(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.spatial } }
         Behavior on y { enabled: ed.ui > 0.98 && (ed.sh === 0 || ed.sh === 1); NumberAnimation { duration: Look.ms(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.spatial } }
-        width: swr.width + 12; height: 54; radius: Look.sq ? 0 : 27; color: pal.card
+        width: swr.width + 12; height: 54; radius: Look.sq ? 0 : Look.rk * 27; color: pal.card
         readonly property var modes: [["desktop", "desktop_windows", Tr.t("Desktop")], ["lock", "lock", Tr.t("Lock screen")], ["dock", "dock_to_bottom", Tr.t("Dock and icons")]]
         property Item cur: null
-        Rectangle { visible: sw.cur !== null; x: 6 + (sw.cur ? sw.cur.x : 0); y: 6; width: sw.cur ? sw.cur.width : 0; height: 42; radius: Look.sq ? 0 : 21; color: pal.primary
+        Rectangle { visible: sw.cur !== null; x: 6 + (sw.cur ? sw.cur.x : 0); y: 6; width: sw.cur ? sw.cur.width : 0; height: 42; radius: Look.sq ? 0 : Look.rk * 21; color: pal.primary
             Behavior on x { NumberAnimation { duration: Look.ms(380); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.spatial } } Behavior on width { NumberAnimation { duration: Look.ms(380); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.spatial } } }
         Row { id: swr; x: 6; y: 6
             Repeater { model: sw.modes
@@ -913,7 +943,7 @@ PanelWindow {
         readonly property bool want: (ed.shelf || ed.sh > 0.001) && (ed.pv > 0.7 || (kept && ed.pv > 0.01))
         property bool kept: false
         property real come: 0
-        NumberAnimation { id: comeA; target: shelfV; property: "come"; from: 0; to: 1; duration: Look.ms(560); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph }
+        NumberAnimation { id: comeA; onFinished: if (ed.shelf && ed.home && ed.sel === "" && ed.making === "" && !ed.leaving) shelfV.focusIn(); target: shelfV; property: "come"; from: 0; to: 1; duration: Look.ms(560); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph }
         onWantChanged: if (want) { kept = true; if (source == "") setSource("WidgetShelf.qml", { ed: ed, pal: ed.epal }) } else { kept = false; source = "" }
         onLoaded: { item.t = Qt.binding(function() { return ed.sh * ed.ui * shelfV.come }); comeA.restart(); item.focusIn() }
         function focusIn() { if (item) item.focusIn() }
@@ -941,11 +971,11 @@ PanelWindow {
         property real p: ed.ready && !ed.leaving && !ed.shelf && ed.mode === "lock" ? 1 : 0
         Behavior on p { NumberAnimation { duration: Look.ms(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
         visible: p > 0.01; opacity: p
-        x: ed.sideX + 60 * (1 - p); y: ed.sideY; width: ed.sideW; height: 52; radius: Look.sq ? 0 : 26; color: pal.surface; border.width: 1; border.color: pal.line
+        x: ed.sideX + 60 * (1 - p); y: ed.sideY; width: ed.sideW; height: 52; radius: Look.sq ? 0 : Look.rk * 26; color: pal.surface; border.width: 1; border.color: pal.line
         readonly property int at: { for (let i = 0; i < all.length; i++) if (all[i][0] === ed.part) return i; return 0 }
         readonly property real small: 46
         readonly property real big: width - 12 - small * (all.length - 1)
-        Rectangle { x: 6 + lt.at * lt.small; y: 6; width: lt.big; height: 40; radius: Look.sq ? 0 : 20; color: pal.primary
+        Rectangle { x: 6 + lt.at * lt.small; y: 6; width: lt.big; height: 40; radius: Look.sq ? 0 : Look.rk * 20; color: pal.primary
             Behavior on x { NumberAnimation { duration: Look.ms(320); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.spatial } } }
         Row { x: 6; y: 6
             Repeater { model: lt.all
@@ -971,7 +1001,7 @@ PanelWindow {
         property real p: shown ? 1 : 0
         Behavior on p { NumberAnimation { duration: Look.ms(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
         visible: p > 0.01; opacity: p
-        x: ed.panelX + 60 * (1 - p); y: ed.sideY + ed.tabsH; width: ed.panelW; height: Math.min(ed.panelH - ed.tabsH, insF.contentHeight + 36); radius: Look.sq ? 0 : 30; color: pal.surface; border.width: 1; border.color: pal.line
+        x: ed.panelX + 60 * (1 - p); y: ed.sideY + ed.tabsH; width: ed.panelW; height: Math.min(ed.panelH - ed.tabsH, insF.contentHeight + 36); radius: Look.sq ? 0 : Look.rk * 30; color: pal.surface; border.width: 1; border.color: pal.line
         Behavior on height { NumberAnimation { duration: Look.ms(320); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
         Frame { visible: Look.sq && Look.frameIn > 0 }
         MouseArea { anchors.fill: parent }
@@ -1003,7 +1033,7 @@ PanelWindow {
         property string text: ""
         height: 30
         width: ct.implicitWidth + 18
-        radius: Look.sq ? 0 : (15)
+        radius: Look.sq ? 0 : Look.rk * (15)
         color: pal.surface
         border.width: 1
         border.color: Qt.rgba(1, 1, 1, 0.08)
@@ -1019,7 +1049,7 @@ PanelWindow {
         signal clicked()
         width: big ? 40 : 30
         height: width
-        radius: Look.sq ? 0 : (height / 2)
+        radius: Look.sq ? 0 : Look.rk * (height / 2)
         color: danger ? (im.containsMouse ? "#e0505a" : "#b8434b")
                       : (active ? pal.fg : (im.containsMouse ? pal.cardHi : pal.surface))
         border.width: 1
@@ -1032,7 +1062,7 @@ PanelWindow {
             visible: im.containsMouse && ei.tip.length > 0
             anchors.horizontalCenter: parent.horizontalCenter
             y: -height - 6
-            width: tt.implicitWidth + 14; height: 22; radius: Look.sq ? 0 : (7)
+            width: tt.implicitWidth + 14; height: 22; radius: Look.sq ? 0 : Look.rk * (7)
             color: pal.fg
             z: 30
             T { id: tt; anchors.centerIn: parent; text: ei.tip; font.pixelSize: 10; font.bold: true; color: "#0d0d0d" }
@@ -1052,7 +1082,7 @@ PanelWindow {
         onValueChanged: if (!sm.pressed) shown = value
         height: 32
         width: 186
-        radius: Look.sq ? 0 : (16)
+        radius: Look.sq ? 0 : Look.rk * (16)
         color: pal.surface
         border.width: 1
         border.color: Qt.rgba(1, 1, 1, 0.08)
@@ -1061,9 +1091,9 @@ PanelWindow {
         Rectangle {
             id: track
             x: 70; anchors.verticalCenter: parent.verticalCenter
-            width: es.width - 82; height: 8; radius: Look.sq ? 0 : (4)
+            width: es.width - 82; height: 8; radius: Look.sq ? 0 : Look.rk * (4)
             color: Qt.rgba(1, 1, 1, 0.1)
-            Rectangle { width: Math.max(8, parent.width * (es.shown - es.from) / (1 - es.from)); height: parent.height; radius: Look.sq ? 0 : (4); color: pal.primary }
+            Rectangle { width: Math.max(8, parent.width * (es.shown - es.from) / (1 - es.from)); height: parent.height; radius: Look.sq ? 0 : Look.rk * (4); color: pal.primary }
             MouseArea {
                 id: sm
                 anchors.fill: parent
@@ -1079,7 +1109,7 @@ PanelWindow {
             visible: (sm.containsMouse || sm.pressed) && es.tip.length > 0
             anchors.horizontalCenter: parent.horizontalCenter
             y: parent.height + 6
-            width: stt.implicitWidth + 14; height: 22; radius: Look.sq ? 0 : (7)
+            width: stt.implicitWidth + 14; height: 22; radius: Look.sq ? 0 : Look.rk * (7)
             color: pal.fg
             T { id: stt; anchors.centerIn: parent; text: es.tip; font.pixelSize: 10; font.bold: true; color: "#0d0d0d" }
         }
@@ -1094,7 +1124,7 @@ PanelWindow {
         function labelOf(v) { for (let i = 0; i < options.length; i++) if (options[i][0] === v) return options[i][1]; return options.length ? options[0][1] : "" }
         height: 32
         width: 140
-        radius: Look.sq ? 0 : (16)
+        radius: Look.sq ? 0 : Look.rk * (16)
         color: dmo.containsMouse || open ? pal.cardHi : pal.surface
         border.width: 1
         border.color: Qt.rgba(1, 1, 1, 0.08)
@@ -1108,7 +1138,7 @@ PanelWindow {
             width: parent.width
             height: Math.min(optCol.implicitHeight + 8, 9 * 30 + 8)
             clip: true
-            radius: Look.sq ? 0 : (10)
+            radius: Look.sq ? 0 : Look.rk * (10)
             color: pal.surface
             border.width: 1
             border.color: Qt.rgba(1, 1, 1, 0.1)
@@ -1121,7 +1151,7 @@ PanelWindow {
                 Repeater {
                     model: dd.options
                     delegate: Rectangle {
-                        width: optCol.width; height: 30; radius: Look.sq ? 0 : (7)
+                        width: optCol.width; height: 30; radius: Look.sq ? 0 : Look.rk * (7)
                         color: om.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
                         T { x: 10; anchors.verticalCenter: parent.verticalCenter; text: Tr.t(modelData[1]); font.pixelSize: 12; font.bold: modelData[0] === dd.current }
                         T { visible: modelData[0] === dd.current; kind: "icon"; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: ""; font.pixelSize: 10 }
