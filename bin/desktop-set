@@ -17,19 +17,47 @@ SOURCE_LINE = "source = ~/.config/hypr/rice-lock.conf"
 
 WIDGETS = ["media", "resources", "visualizer", "battery", "focus", "date", "sky", "player", "storage", "trio",
            "forecast", "music", "datepill", "week", "month", "count", "photo", "world", "net", "words",
-           "solar", "cradle", "term", "term2", "term3"]
+           "solar", "cradle", "term", "term2", "term3",
+           # V10 (quickshell/rice-desktop/Looks.js; tests/looks.py compares the two)
+           "hello", "day", "year", "timer", "sun", "moon", "meteo", "dials", "switches", "apps", "art", "pet",
+           "own", "own2", "own3", "own4"]          # widgets of your own (OwnMaker.qml)
 # widgets that are gone since REIMAGINED, and the one that does their job now ("migrate" swaps one that was on)
 MERGED = {"weather": "sky", "wpills": "sky", "nowring": "player", "playpill": "player", "lyrics": "player"}
 FAMILY = {"sky": ("sky", "forecast"), "player": ("media", "music", "player")}
 # what the widget editor stores per widget (Settings > Desktop > Edit widgets, or SUPER+ALT+W)
-GEOM = ("output", "x", "y", "scale", "w", "h", "opacity", "bg", "style", "flip", "color", "font", "focus", "bars", "shape", "gap", "gain", "edge", "words",
-        "stack", "tall", "lift", "tint", "depth", "cities", "day", "title", "photo", "every", "cmd", "px")
+GEOM = ("output", "x", "y", "scale", "w", "h", "opacity", "bg", "style", "flip", "color", "font", "focus", "bars", "shape", "gap", "gain", "edge", "clear", "words",
+        "stack", "tall", "lift", "tint", "depth", "cities", "day", "title", "photo", "every", "cmd", "px", "frame", "make", "mirror", "turn")
 # the visualizer's bars (Edit mode > Visualizer)
-VIZ = {"bars": ["16", "32", "48", "64"], "shape": ["square", "rounded", "pill"], "gap": ["thin", "normal", "wide"], "gain": ["1", "1.4", "2", "2.8"],
-       "edge": ["bottom", "top", "left", "right"]}
-STYLES = {"visualizer": ["rounded", "bars", "pills", "blocks", "peaks", "echo", "liquid"], "clock": ["expressive", "stacked", "shape", "analog", "pen", "bubble", "glass", "fine", "rail", "beads", "digital", "line", "cookie", "pixel"],
-          "date": ["flower", "cookie", "clover", "sun", "square", "circle"], "words": ["left", "middle"],
-          "count": ["auto", "flower", "cookie", "clover", "sun", "square", "circle"], "photo": ["auto", "whole", "flower", "cookie", "clover", "sun", "square", "circle"]}
+VIZ = {"bars": ["16", "32", "48", "64", "96", "128"], "shape": ["square", "rounded", "pill"], "gap": ["thin", "normal", "wide"], "gain": ["1", "1.4", "2", "2.8"],
+       "edge": ["bottom", "top", "left", "right"], "clear": ["on", "off"]}
+STYLES = {"visualizer": ["rounded", "bars", "pills", "blocks", "peaks", "echo", "liquid", "hills", "stems", "steps"],
+          "clock": ["expressive", "stacked", "shape", "analog", "pen", "bubble", "glass", "fine", "rail", "beads", "digital", "line", "cookie", "pixel", "flip", "pair", "rings", "orbit", "ruler", "matrix", "binary", "card", "bloom", "quad", "pills", "watch", "duo", "tide", "arch", "dial"],
+          "date": ["flower", "cookie", "clover", "sun", "square", "circle", "leaf", "line", "arc", "heart", "softburst", "gem", "puffy", "arch", "verysunny", "pixelcircle"],
+          "words": ["left", "middle", "line", "stack", "card"],
+          "count": ["auto", "flower", "cookie", "clover", "sun", "square", "circle", "number", "bar", "heart", "softburst", "gem", "puffy", "arch", "verysunny", "pixelcircle"],
+          "photo": ["auto", "whole", "flower", "cookie", "clover", "sun", "square", "circle", "polaroid", "heart", "softburst", "gem", "puffy", "arch", "verysunny", "pixelcircle"],
+          "week": ["card", "dots", "bars", "wide"],
+          "month": ["card", "plain", "dots", "ring"],
+          "world": ["card", "list", "lines"],
+          "focus": ["card", "ring", "bar"],
+          "media": ["card", "vinyl", "cassette", "cover", "ring", "pill"],
+          "resources": ["bars", "tubes", "dials", "graph", "text"],
+          "storage": ["card", "ring", "blocks"],
+          "battery": ["card", "cell", "ring", "number"],
+          "net": ["card", "tides", "big", "pill"],
+          "sky": ["sky", "pill", "big", "hours", "window"],
+          "hello": ["big", "middle", "pill"],
+          "day": ["glass", "line", "ring"],
+          "year": ["dots", "months", "ring", "bar"],
+          "timer": ["ring", "pill", "big"],
+          "sun": ["arc", "bar", "ring"],
+          "moon": ["disc", "card", "strip"],
+          "meteo": ["tiles", "dials", "list"],
+          "dials": ["bars", "knobs", "tall"],
+          "switches": ["tiles", "round", "column"],
+          "apps": ["grid", "row", "shape"],
+          "art": ["bloom", "mosaic", "bubbles", "life"],
+          "pet": ["cat", "dog", "bunny", "panda", "penguin", "ghost", "fish"]}
 CITIES = ["warsaw", "london", "berlin", "paris", "kyiv", "istanbul", "dubai", "delhi", "singapore", "beijing", "seoul", "tokyo", "sydney",
           "newyork", "chicago", "losangeles", "saopaulo"]
 # visualizer colors; clock fonts (the same ones as the lock screen clock, rice-fonts downloads them)
@@ -37,11 +65,11 @@ COLORS = {"visualizer": ["accent", "gradient", "rainbow", "mono"]}
 FONTS = {"default": "", "bebas": "Bebas Neue", "orbitron": "Orbitron", "outfit": "Outfit",
          "grotesk": "Space Grotesk", "unbounded": "Unbounded", "shoulders": "Big Shoulders Display"}
 THEMES = ["shadow", "google", "outline"]
-DOCK_STYLES = ["floating", "pills", "full"]
+DOCK_STYLES = ["floating", "edge", "pills", "full"]
 # the shapes an app can sit on in the dock ("" = none: the icon alone)
 # V4.92: the modules of the dock (Edit mode > Dock > Modules), like the icons of a phone's status bar
 # V4.94: "apps" is where your apps are in that row, "pin" the keep-it-out pin, "launcher" the all-apps button
-DOCK_MODS = ["apps", "pin", "launcher", "music", "clock", "battery", "volume", "network", "bluetooth", "weather", "sysmon", "search", "notifications", "power", "control"]
+DOCK_MODS = ["apps", "pin", "launcher", "music", "clock", "battery", "volume", "network", "bluetooth", "weather", "sysmon", "search", "notifications", "power", "control", "spaces", "quick"]
 DOCK_SHAPES = ["", "squircle", "circle", "cookie", "cookie4", "flower", "clover", "sun", "softburst", "puffy"]
 # V4.89: how app icons look (Edit mode > Icons): auto = what Settings > Dock says (its Tint and wallpaper switches, its shape)
 ICON_LOOKS = ["auto", "original", "tinted", "grey", "themed", "filled", "mono"]
@@ -165,6 +193,54 @@ def load():
     return c
 
 
+# V10: a widget of your own (quickshell/rice-desktop/Own.js says what its pieces are)
+OWN_KINDS = ("text", "time", "date", "emoji", "icon", "shape", "photo", "data", "ring", "bar")
+OWN_BG = ("none", "card", "soft", "accent", "fade", "color", "photo")
+
+
+def clean_make(v):
+    """a design, checked: what is not known is left out"""
+    try:
+        j = json.loads(v) if isinstance(v, str) else v
+    except ValueError:
+        return None
+    if not isinstance(j, dict) or not isinstance(j.get("el"), list):
+        return None
+    num = lambda o, k, d, lo, hi: max(lo, min(hi, float(o[k]))) if isinstance(o.get(k), (int, float)) and not isinstance(o.get(k), bool) else d
+    say = lambda s, n: "".join(ch for ch in str(s) if ch.isprintable() or ch == "\u200d")[:n]
+    out = {"w": int(num(j, "w", 320, 60, 900)), "h": int(num(j, "h", 200, 40, 700)), "bg": j.get("bg") if j.get("bg") in OWN_BG else "soft", "r": int(num(j, "r", 40, 0, 200)), "el": []}
+    # what belongs to its background: colors, a picture, how dark and how solid it is, its edge
+    for k in ("bc", "bc2", "bo"):
+        if re.fullmatch(r"#[0-9a-fA-F]{6}|[a-z]+2?", str(j.get(k) or "")):
+            out[k] = str(j[k])
+    if j.get("bp"):
+        out["bp"] = say(j["bp"], 400)
+    for k, hi in (("bd", 90), ("bl", 20)):
+        if num(j, k, 0, 0, hi):
+            out[k] = int(num(j, k, 0, 0, hi))
+    if num(j, "ba", 1, 0.05, 1) < 1:
+        out["ba"] = round(num(j, "ba", 1, 0.05, 1), 2)
+    for e in j["el"][:40]:
+        if not isinstance(e, dict) or e.get("t") not in OWN_KINDS:
+            continue
+        n = {"t": e["t"], "v": say(e.get("v", ""), 400 if e["t"] == "photo" else 200), "x": int(num(e, "x", 0, -60, 1000)), "y": int(num(e, "y", 0, -60, 800)), "s": int(num(e, "s", 40, 6, 600))}
+        c = str(e.get("c", "fg"))
+        n["c"] = c if re.fullmatch(r"#[0-9a-fA-F]{6}|[a-z]+2?", c) else "fg"
+        if e.get("f"):
+            n["f"] = say(e["f"], 60)
+        if num(e, "r", 0, -180, 180):
+            n["r"] = int(num(e, "r", 0, -180, 180))
+        if num(e, "a", 1, 0.05, 1) < 1:
+            n["a"] = round(num(e, "a", 1, 0.05, 1), 2)
+        if num(e, "k", 1, 0.25, 600) != 1:
+            n["k"] = round(num(e, "k", 1, 0.25, 600), 2)
+        for k in ("b", "m", "n"):
+            if e.get(k) is True:
+                n[k] = True
+        out["el"].append(n)
+    return out
+
+
 def clean_geom(wid, k, v):
     try:
         if k == "output":
@@ -193,7 +269,7 @@ def clean_geom(wid, k, v):
         if k == "lift":            # V9.1.5: the clocks made of letters, how much higher
             return round(max(1, min(3, float(v))), 2) if wid == "clock" else None
         if k == "tint":
-            return v if wid == "clock" and v in ("accent", "full", "white") else None
+            return v if (wid == "clock" and v in ("accent", "full", "white")) or (wid.startswith("term") and v in ("kitty", "shell")) else None
         if k == "words":           # the words in the Player
             return v is True or str(v).lower() in ("1", "true", "on", "yes") if wid == "player" else None
         # V8.20: the cities of the World clock, the day and the name of the Countdown, the picture (or folder) of the Photo
@@ -217,6 +293,15 @@ def clean_geom(wid, k, v):
             return "".join(ch for ch in str(v) if ch.isprintable()).strip()[:300] if wid.startswith("term") else None
         if k == "px":
             return int(max(8, min(28, float(v)))) if wid.startswith("term") else None
+        # V10: what stands around it, and whose colors it has
+        if k == "frame":
+            return str(v) if wid.startswith("term") and str(v) in ("window", "tab", "plain", "retro") else None
+        if k == "make":
+            return clean_make(v) if wid in ("own", "own2", "own3", "own4") else None
+        if k == "mirror":
+            return v is True or str(v).lower() in ("1", "true", "on", "yes")
+        if k == "turn":                                  # degrees; what has a width and a height of its own stands straight
+            return None if wid == "visualizer" or wid.startswith("term") else int(round(max(-180, min(180, float(v)))))
         if k == "focus":
             return int(max(5, min(120, float(v)))) if wid == "focus" else None
         if k in VIZ:
@@ -546,7 +631,7 @@ def main(a):
     elif cmd == "reset-widget":
         t = target(c, a[2] if len(a) > 2 else "")
         for k in GEOM:
-            if k not in ("style", "color", "font", "focus", "bars", "shape", "gap", "gain", "stack", "tint", "depth", "cities", "day", "title", "photo", "every", "cmd", "px"):
+            if k not in ("style", "color", "font", "focus", "bars", "shape", "gap", "gain", "stack", "tint", "depth", "cities", "day", "title", "photo", "every", "cmd", "px", "frame", "make"):
                 t.pop(k, None)
     elif cmd == "edit":
         # edit on|off|toggle [TAB]: TAB (dock, dock-add, icons, widgets, visualizer, lock) opens Edit mode on that tab

@@ -52,15 +52,20 @@ Item {
     function put(v) { go.stop(); off = v }
     function slide(v) { go.stop(); go.to = v; go.duration = pop.glide; go.start() }
 
-    Tabs { visible: lf.tabH > 0; x: lf.pop.pad; y: lf.pop.pad; width: parent.width - 2 * lf.pop.pad; height: lf.tabH; tabs: lf.mine; at: lf.tab
+    readonly property bool steps: clippedReveal && !pop.embeddedInto && kind !== "tray" && kind !== "control"
+    readonly property real kTabs: steps ? pop.comes(0.12, 0.62) : 1
+    readonly property real kPage: steps ? pop.comes(0.24, 0.86) : 1
+    readonly property int up: pop && pop.down ? -1 : 1
+    Tabs { visible: lf.tabH > 0; opacity: lf.kTabs; x: lf.pop.pad; y: lf.pop.pad + (1 - lf.kTabs) * 22 * lf.up; width: parent.width - 2 * lf.pop.pad; height: lf.tabH; tabs: lf.mine; at: lf.tab
         acc: lf.acc; ink: lf.ink; chip: lf.chip; dim: lf.dim; onPicked: function(i) { lf.setTab(i) } }
     Loader {
         id: ld
-        x: lf.pagePad; y: lf.pagePad + lf.headH; width: parent.width - 2 * lf.pagePad
+        opacity: lf.kPage; scale: 0.94 + 0.06 * lf.kPage; transformOrigin: lf.up < 0 ? Item.Top : Item.Bottom
+        x: lf.pagePad; y: lf.pagePad + lf.headH + (1 - lf.kPage) * 34 * lf.up; width: parent.width - 2 * lf.pagePad
         // kept while the card folds away; nothing runs once it is closed
         active: (lf.pop.visible || (lf.open && (lf.clippedReveal || lf.pop.embeddedInto))) && lf.kind !== "" && lf.kind !== "control"
         asynchronous: lf.clippedReveal && lf.kind !== "tray"
-        sourceComponent: ({ music: cMusic, system: cSystem, weather: cWeather, calendar: cCal, sound: cSound, bluetooth: cBt, wifi: cWifi, battery: cBatt, power: cPower, tray: cTray })[lf.kind] || null
+        sourceComponent: ({ music: cMusic, system: cSystem, weather: cWeather, calendar: cCal, sound: cSound, bluetooth: cBt, wifi: cWifi, battery: cBatt, power: cPower, tray: cTray, quick: cQuick })[lf.kind] || null
     }
     Component { id: cMusic; CardMusic { bp: lf } }
     Component { id: cSystem; CardSystem { bp: lf } }
@@ -71,6 +76,7 @@ Item {
     Component { id: cWifi; CardWifi { bp: lf } }
     Component { id: cBatt; CardBattery { bp: lf } }
     Component { id: cPower; CardPower { bp: lf } }
+    Component { id: cQuick; CardQuick { bp: lf } }
     Component {
         id: cTray
         TrayMenu { pal: lf.pal; item: lf.trayItem; enabled: lf.open; onClose: lf.close() }

@@ -98,7 +98,7 @@ PanelWindow {
     function dragging(id) { return dragId !== 0 && (id === undefined || dragId === id) }
     readonly property var mru: wins.slice().sort(function(a, b) {
         // (MangoWM does not say when a window was used last: the shell keeps that itself)
-        if (Wm.mango) { const i = Wm.recent.indexOf(Number(a.id)), j = Wm.recent.indexOf(Number(b.id)); if (i !== j) return (i < 0 ? 999 : i) - (j < 0 ? 999 : j) }
+        if (Wm.mango || Wm.sway || Wm.drift) { const i = Wm.recent.indexOf(Number(a.id)), j = Wm.recent.indexOf(Number(b.id)); if (i !== j) return (i < 0 ? 999 : i) - (j < 0 ? 999 : j) }
         return a.order - b.order })
     readonly property var wsList: {
         if (!d || !alive) return []
@@ -219,6 +219,7 @@ PanelWindow {
         opacity: tv.t
         width: 460; height: 50; radius: Look.sq ? 0 : (25)
         color: pal.surface
+        Fog { under: search; r: search.radius }
         border.width: 1; border.color: pal.line
         Row {
             anchors.verticalCenter: parent.verticalCenter; x: 8; spacing: 10

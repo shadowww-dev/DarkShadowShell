@@ -53,17 +53,18 @@ rescue() {
 }
 # a fresh login never starts in the widget editor
 [ "$1" = start ] && "$HOME/.local/bin/desktop-set" edit off >/dev/null 2>&1
-# V9.8.3: the shell runs on Hyprland, niri and MangoWM only (Wm.qml). On another compositor (e.g. driftwm, river)
+# V9.8.3: the shell runs on Hyprland, niri, MangoWM, sway and DriftWM (Wm.qml). On another compositor (e.g. river, labwc)
 # the shell would draw a second bar over a Session it does not know: it stays off
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.local/bin:$PATH" ;; esac
 if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -z "${NIRI_SOCKET:-}" ] && [ -z "${MANGO_INSTANCE_SIGNATURE:-}" ] \
+   && [ -z "${SWAYSOCK:-}" ] && ! case "${XDG_CURRENT_DESKTOP:-}" in *driftwm*) true ;; *) false ;; esac \
    && [ "${RICE_FORCE_SHELL:-}" != 1 ] && [ "${RICE_INSTALLING:-}" != 1 ]; then exit 0; fi
 case "$1" in
   start|ensure)
     # the request files the shell watches (launcher, menus, dashboard): they exist from the start, so the
     # shell can watch them instead of looking at them several times a second
     mkdir -p "$HOME/.cache/rice"
-    for f in launcher-open clip-open wifi-open bluetooth-open power-open volume-open battery-open; do
+    for f in launcher-open clip-open wifi-open bluetooth-open power-open volume-open battery-open quick-open; do
       [ -e "$HOME/.cache/rice/$f" ] || : >"$HOME/.cache/rice/$f"
     done
     [ -x "$HOME/.local/bin/rice-welcome" ] && "$HOME/.local/bin/rice-welcome" start >/dev/null 2>&1 &
@@ -153,16 +154,27 @@ case "$1" in
     export MALLOC_CONF="${MALLOC_CONF:-dirty_decay_ms:1500,muzzy_decay_ms:0}"
     log="$HOME/.cache/rice/desktop.log"
     mkdir -p "$HOME/.cache/rice"
-    n=0; t0=$(date +%s)
+    n=0; t0=$(date +%s); rs_bad=0
     while :; do
       # the log keeps its last part only
       if [ -f "$log" ] && [ "$(stat -c %s "$log" 2>/dev/null || echo 0)" -gt 1000000 ]; then tail -n 2000 "$log" >"$log.old" && mv -f "$log.old" "$log"; fi
       echo "--- $(date '+%F %T') the shell starts" >>"$log"
-      qs -n -p "$dir" >>"$log" 2>&1
+      # V10: in Rust when you chose that (rice-engine): the same files, without Qt. When it stops by itself it starts again, and
+      # after three times in two minutes Quickshell runs the shell until the next start
+      rs=; [ "$rs_bad" -lt 3 ] && [ "$("$HOME/.local/bin/rice-engine" state 2>/dev/null)" = rust ] && rs=1
+      r0=$(date +%s)
+      if [ -n "$rs" ]; then "$HOME/.local/bin/rice-settings-rs" --app "$dir/shell.qml" >>"$log" 2>&1; else qs -n -p "$dir" >>"$log" 2>&1; fi
       c=$?
       # stopped on purpose (rice-desktop stop / restart, a logout) or ended normally
       case "$c" in 0|130|143) break ;; esac
       now=$(date +%s)
+      if [ -n "$rs" ]; then
+        echo "--- $(date '+%F %T') the shell in Rust stopped (code $c)" >>"$log"
+        running && break
+        [ $((now - r0)) -gt 120 ] && rs_bad=0
+        rs_bad=$((rs_bad + 1)); sleep 0.1; t0=$now; n=0
+        continue
+      fi
       [ $((now - t0)) -gt 120 ] && { n=0; t0=$now; }
       n=$((n + 1))
       echo "--- $(date '+%F %T') the shell stopped (code $c)" >>"$log"

@@ -8,6 +8,7 @@ import QtQuick
 Item {
     id: su
     readonly property bool mango: !Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") && !!Quickshell.env("MANGO_INSTANCE_SIGNATURE")
+    readonly property bool hypr: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
     property bool shown: false
     property int page: 0
     property var presets: []
@@ -236,7 +237,7 @@ Item {
         Column {
             spacing: 12
             Head { text: W.t("Bar") }
-            Repeater { model: [["flow", "Flow"], ["dynamic", "Dynamic island"], ["notch", "Notch"], ["pills", "Pills"]]
+            Repeater { model: [["flow", "Flow"], ["dynamic", "Dynamic island"], ["one", "One island"], ["notch", "Notch"]]
                 Pick {
                     id: bp
                     required property var modelData
@@ -249,7 +250,7 @@ Item {
                         Rectangle { visible: bp.modelData[0] === "flow"; anchors.horizontalCenter: parent.horizontalCenter; y: 12; width: 88; height: 15; bottomLeftRadius: 9; bottomRightRadius: 9; color: bp.ln }
                         Rectangle { visible: bp.modelData[0] === "notch"; anchors.horizontalCenter: parent.horizontalCenter; width: 116; height: 21; bottomLeftRadius: 11; bottomRightRadius: 11; color: bp.ln }
                         Rectangle { visible: bp.modelData[0] === "dynamic"; anchors.centerIn: parent; width: 104; height: 22; radius: 11; color: bp.ln }
-                        Row { visible: bp.modelData[0] === "pills"; anchors.centerIn: parent; spacing: 10; Repeater { model: [56, 104, 56]; Rectangle { required property int modelData; width: modelData; height: 21; radius: 11; color: bp.ln } } }
+                        Rectangle { visible: bp.modelData[0] === "one"; anchors.horizontalCenter: parent.horizontalCenter; width: 216; height: 22; bottomLeftRadius: 11; bottomRightRadius: 11; color: bp.ln }
                     } } }
             Item { width: 1; height: 6 }
             Head { text: W.t("Dock") }
@@ -302,7 +303,7 @@ Item {
                 onClicked: { su.perf = !su.perf; Sfx.play(su.perf ? "switch-on" : "switch-off"); su.run(su.q(su.bin + "rice-hud") + " toggle perf " + (su.perf ? "on" : "off")) } }
             Extra { i: 0xF11C; n: "Keys on screen"; d: "osu!, 4K, 7K or WASD with keys a second. It asks for permission in Settings"; on: su.keys
                 onClicked: { su.keys = !su.keys; Sfx.play(su.keys ? "switch-on" : "switch-off"); su.run(su.q(su.bin + "rice-hud") + " toggle keys " + (su.keys ? "on" : "off")) } }
-            Extra { visible: !Quickshell.env("NIRI_SOCKET") && !su.mango; i: 0xF0B2; n: "Infinite Desktop"; d: "Your windows on an endless canvas. Its page opens at the end"; on: su.canvas
+            Extra { visible: su.hypr; i: 0xF0B2; n: "Infinite Desktop"; d: "Your windows on an endless canvas. Its page opens at the end"; on: su.canvas
                 onClicked: { su.canvas = !su.canvas; Sfx.play(su.canvas ? "switch-on" : "switch-off") } }
         }
     }

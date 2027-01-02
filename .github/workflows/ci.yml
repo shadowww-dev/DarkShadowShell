@@ -11,7 +11,7 @@ jobs:
       - name: ShellCheck
         run: |
           sudo apt-get update && sudo apt-get install -y shellcheck
-          shellcheck -x install.sh sync.sh install/get.sh install/lib/*.sh install/native.sh install/build.sh tests/native.sh
+          shellcheck -x install.sh sync.sh install/get.sh install/lib/*.sh install/native.sh install/build.sh install/void.sh tests/native.sh tests/void.sh tests/distro-install.sh
       - name: Python scripts compile
         run: |
           python3 -m py_compile install/tui.py
@@ -33,6 +33,7 @@ jobs:
       - name: Debian, Ubuntu and openSUSE installer
         run: |
           bash tests/native.sh
+          bash tests/void.sh
       - name: Hot corner helpers
         run: |
           python3 tests/hotcorner.py
@@ -45,8 +46,13 @@ jobs:
           python3 tests/eq.py
           python3 tests/usage.py
           python3 tests/lockwidgets.py
+          python3 tests/lock-ways.py
+          python3 tests/rust-calls.py
+          python3 tests/looks.py
+          python3 tests/luasums.py
           python3 tests/extras.py
           python3 tests/walls.py
+          python3 tests/v10.py
           python3 tests/screens-walls.py
           python3 tests/solar.py
           python3 tests/moments.py
@@ -59,7 +65,11 @@ jobs:
           python3 tests/check.py
           python3 tests/niri.py
           python3 tests/mango.py
+          python3 tests/sway.py
+          python3 tests/drift.py
+          python3 tests/monitors.py
           python3 tests/season.py
+          python3 tests/styles.py
           python3 tests/scenes.py
           python3 tests/hud.py
           python3 tests/termw.py
@@ -93,3 +103,29 @@ jobs:
           # this machine is an Ubuntu: either its packages are planned, or it is said that it is too old
           ./install.sh --yes --dry-run --wm=mango | tee /tmp/dry.txt || true
           grep -qE "too old|Dry run finished" /tmp/dry.txt
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Settings in Rust build and start
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          cd rust/settings
+          cargo test --locked
+          ./build.sh --locked
+          ../bin/rice-settings-rs-x86_64 --version
+          export RICE_SETTINGS_DIR="$PWD/../../quickshell/rice-settings"
+          ../bin/rice-settings-rs-x86_64 --has 0
+          sudo apt-get update && sudo apt-get install -y fontconfig fonts-noto-core
+          # every page once: does it understand everything in the files of Settings
+          ../bin/rice-settings-rs-x86_64 --check 0.4
+          for a in files photos player clips; do RICE_APP=$a ../bin/rice-settings-rs-x86_64 --app ../../quickshell/rice-apps --check 2; done
+          ../bin/rice-settings-rs-x86_64 --app ../../quickshell/rice-welcome --check 12
+          ../bin/rice-settings-rs-x86_64 --app ../../quickshell/rice-desktop/shell.qml --check 3
+          # the lock screen (rice-lock puts the shared files beside it)
+          mkdir -p /tmp/lk/.config/quickshell && cp -a ../../quickshell/. /tmp/lk/.config/quickshell/
+          for f in ../../quickshell/rice-desktop/*.qml ../../quickshell/rice-desktop/*.js ../../quickshell/rice-desktop/*.qsb; do cp -n "$f" /tmp/lk/.config/quickshell/rice-lockscreen/; done
+          HOME=/tmp/lk RICE_LOCK_PREVIEW=1 ../bin/rice-settings-rs-x86_64 --app /tmp/lk/.config/quickshell/rice-lockscreen/shell.qml --check 3
+          ../bin/rice-settings-rs-x86_64 --shot /tmp/home.png 0 1152 799 1 0.5
+          test "$(stat -c %s /tmp/home.png)" -gt 50000

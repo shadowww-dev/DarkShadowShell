@@ -22,7 +22,7 @@ Item {
     readonly property var made: nf && nf.bornAt ? nf.bornAt(n) : new Date()
     readonly property int fs: nf ? nf.fontSize : 13
     readonly property bool fromRight: !nf || nf.posX !== "left"
-    readonly property string img: popup && n && n.image && (!nf || nf.images) ? Icons.src(n.image, "") : ""
+    readonly property string img: popup && !Ease.present && n && n.image && (!nf || nf.images) ? Icons.src(n.image, "") : ""
     implicitHeight: body.implicitHeight + 30
     height: implicitHeight
 
@@ -59,6 +59,8 @@ Item {
         border.width: nc.urgent ? 1.5 : (nc.popup ? 1 : 0)
         border.color: nc.urgent ? Look.bad : nc.pal.line
         clip: true
+        Fog { under: bg; r: bg.radius; on: nc.popup }
+        Skin { r: bg.radius; k: nc.popup ? 1 : 0 }
         // the time it has left, as a thin line along the bottom
         Rectangle {
             visible: nc.popup && !(nc.urgent && (!nc.nf || nc.nf.sticky))
@@ -118,10 +120,10 @@ Item {
             Text { text: "·  " + nc.made.toLocaleTimeString(Qt.locale(), Locale.ShortFormat); color: nc.pal.dim; font.family: Fonts.main; font.pixelSize: nc.fs - 2 }
         }
         Text { width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
-            text: nc.n ? (nc.n.summary || "") : ""; color: nc.pal.fg; font.family: Fonts.main; font.pixelSize: nc.fs + 1; font.weight: Font.DemiBold }
+            text: nc.n ? (Ease.present && nc.popup ? Tr.t("New notification") : nc.n.summary || "") : ""; color: nc.pal.fg; font.family: Fonts.main; font.pixelSize: nc.fs + 1; font.weight: Font.DemiBold }
         Text { width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: nc.popup ? 3 : 6; elide: Text.ElideRight; visible: text !== ""
             textFormat: Text.StyledText
-            text: nc.n ? (nc.n.body || "") : ""; color: nc.pal.dim; font.family: Fonts.main; font.pixelSize: nc.fs - 1
+            text: nc.n && !(Ease.present && nc.popup) ? (nc.n.body || "") : ""; color: nc.pal.dim; font.family: Fonts.main; font.pixelSize: nc.fs - 1
             onLinkActivated: function(l) { Quickshell.execDetached(["xdg-open", l]) } }
         // a picture it sent (a screenshot, a cover ...)
         Item {

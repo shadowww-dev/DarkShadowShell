@@ -10,7 +10,7 @@ Scope {
     id: nfy
     property bool shellMode: false
     property bool dnd: false
-    readonly property var list: srvLoader.item ? srvLoader.item.trackedNotifications.values : []
+    readonly property var list: srvLoader.item && srvLoader.item.trackedNotifications ? srvLoader.item.trackedNotifications.values : []
     readonly property int count: list.length
     // the lock screen shows how many wait and from which apps (rice-lock notif-count / notif-apps.json)
     onCountChanged: appsT.restart()
@@ -136,6 +136,7 @@ Scope {
             return
         }
         if (nfy.dnd && !urgent(n)) return
+        if (Ease.isMuted(n.appName) && !urgent(n)) return      // V10: this app only writes into the control center
         nfy.showed(n)
         if (islandTakes && !urgent(n)) {
             Quickshell.execDetached(["bash", "-c", "SWAYNC_APP_NAME=\"$1\" \"$HOME/.local/bin/rice-sound\" notify", "_", n.appName || ""])
@@ -214,7 +215,7 @@ Scope {
             width: parent.width - 40
             spacing: 10
             // the others slide softly to make room
-            move: Transition { NumberAnimation { properties: "y"; duration: 460; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+            move: Transition { NumberAnimation { properties: "y"; duration: Look.ms(460); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.spatial } }
             Repeater {
                 model: nfy.pops
                 delegate: NotifCard {

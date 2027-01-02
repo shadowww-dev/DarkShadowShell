@@ -27,7 +27,8 @@ FocusScope {
     // V9.8.0: or one of the scenes (Scene.qml), which LockDepth.qml shows the same way
     readonly property string scene: ["atom", "orbit", "horizon", "poster", "stage", "recap"].indexOf(v("style", "depth")) >= 0 ? v("style", "depth") : ""
     readonly property bool depth: v("style", "depth") === "depth" || scene !== ""
-    readonly property bool classic: !cards && !glance && !depth
+    readonly property bool dynamic: v("style", "depth") === "dynamic"       // V10 (LockDynamic.qml)
+    readonly property bool classic: !cards && !glance && !depth && !dynamic
     readonly property string userName: { const n = (Quickshell.env("USER") || ""); return n.charAt(0).toUpperCase() + n.slice(1) }
     // the finger (shell.qml checks it): shown in the preview too when it is on
     readonly property bool fpShown: !!root && (root.fpOn === true || (isPreview && v("fingerprint", false) === true))
@@ -83,8 +84,8 @@ FocusScope {
     Process { id: nProc; running: lv.v("notifications", true) !== false; command: ["bash", "-c", "\"$HOME/.local/bin/rice-lock\" notif-count"]
         stdout: StdioCollector { onStreamFinished: lv.notifs = text.trim() } }
     Timer { interval: 15000; running: lv.v("notifications", true) !== false; repeat: true
-        onTriggered: { if (!nProc.running) nProc.running = true; if ((lv.glance || lv.depth) && !aProc.running) aProc.running = true } }
-    Process { id: aProc; running: (lv.glance || lv.depth) && lv.first && lv.v("notifications", true) !== false
+        onTriggered: { if (!nProc.running) nProc.running = true; if ((lv.glance || lv.depth || lv.dynamic) && !aProc.running) aProc.running = true } }
+    Process { id: aProc; running: (lv.glance || lv.depth || lv.dynamic) && lv.first && lv.v("notifications", true) !== false
         command: ["bash", "-c", "\"$HOME/.local/bin/rice-lock\" notif-apps"]
         stdout: StdioCollector { onStreamFinished: { try { lv.napps = JSON.parse(text) } catch (e) { lv.napps = [] } } } }
     Process { running: lv.v("greeting", true) !== false; command: ["bash", "-c", "\"$HOME/.local/bin/rice-lock\" greet"]
@@ -101,20 +102,37 @@ FocusScope {
     // the lock screen's own player (LockPlayer.qml): it ticks for the first screen, when music is shown
     LockPlayer { id: pl; running: lv.v("media", true) !== false && lv.first }
 
-    // V9.1.2: the way out: everything melts into the plain wallpaper, and the desktop opens out of that very picture (Arrive.qml)
-    Image { anchors.fill: parent; z: 100; visible: opacity > 0.01 && status === Image.Ready; asynchronous: true; cache: false; fillMode: Image.PreserveAspectCrop; sourceSize.width: Math.max(640, lv.width)
+    // V9.1.2: the way out: everything melts into the wallpaper, and the desktop opens out of that very picture (Arrive.qml).
+    // V10: the soft one, as behind the password, and it stays soft until the desktop opens in the middle of it
+    Item { anchors.fill: parent; z: 100; visible: opacity > 0.01 && plain.status === Image.Ready
+        opacity: Math.max(0, Math.min(1, (lv.gone - 0.1) / 0.7))
         property bool soon: false
-        Timer { running: true; interval: 1500; onTriggered: parent.soon = true }
-        source: soon && lv.v("wall", "") !== "" ? "file://" + String(lv.v("wall", "")).split("/").map(encodeURIComponent).join("/") : ""
-        opacity: Math.max(0, Math.min(1, (lv.gone - 0.15) / 0.75)) }
+        Timer { running: true; interval: 1500; onTriggered: soft.soon = true }
+        id: soft
+        Image { id: plain; anchors.fill: parent; visible: false; asynchronous: true; cache: false; fillMode: Image.PreserveAspectCrop; sourceSize.width: 480
+            source: soft.soon && lv.v("wall", "") !== "" ? "file://" + String(lv.v("wall", "")).split("/").map(encodeURIComponent).join("/") : "" }
+        MultiEffect { anchors.fill: parent; source: plain; visible: soft.visible; blurEnabled: true; blur: 1; blurMax: 64; blurMultiplier: 1.2; brightness: -0.12; saturation: 0.1; scale: 1.11 }
+        Rectangle { anchors.fill: parent; color: "black"; opacity: 0.28 } }
 
     // ---------- the background ----------
     readonly property string bgKind: v("background", "screenshot")
-    readonly property string bgPath: bgKind === "screenshot" && v("shot", "") !== "" ? v("shot", "") : v("wall", "")
+    // (what was on this screen: with two of them each has a picture of its own, rice-lock: take_shots)
+    function shotOf(base, names) {
+        if (!base || !names || names.length === 0) return base || ""
+        const n = lv.scr ? String(lv.scr.name) : names[0]
+        return names.indexOf(n) >= 0 ? String(base).replace(/\.png$/, "-" + n.replace(/[^\w.-]/g, "_") + ".png") : ""
+    }
+    readonly property string shot: shotOf(v("shot", ""), v("shots", []))
+    readonly property string firstShot: {
+        let l = []
+        try { l = JSON.parse(Quickshell.env("RICE_LOCK_SHOTS") || "[]") } catch (e) { }
+        return isPreview ? "" : shotOf(Quickshell.env("RICE_LOCK_SHOT") || "", l)
+    }
+    readonly property string bgPath: bgKind === "screenshot" && shot !== "" ? shot : v("wall", "")
     Rectangle { anchors.fill: parent; color: "#0b0c0e" }
     // Depth: the screen as it was, from the very first frame (else the lock blinked black until its settings were read)
     Image { anchors.fill: parent; cache: false; fillMode: Image.PreserveAspectCrop; visible: !dl.item || !dl.item.started
-        source: lv.isPreview || !Quickshell.env("RICE_LOCK_SHOT") ? "" : "file://" + Quickshell.env("RICE_LOCK_SHOT") }
+        source: lv.firstShot === "" ? "" : "file://" + lv.firstShot }
     Image {
         id: bgImg
         anchors.fill: parent
@@ -134,13 +152,13 @@ FocusScope {
         blurMax: 64
         // the wallpaper comes in slowly, a little larger at first
         opacity: lv.ease(lv.t * 1.4)
-        scale: (lv.cards ? 1.14 - 0.14 * lv.ease(lv.t) : 1.06 - 0.06 * lv.ease(lv.t)) + 0.05 * lv.gone
+        scale: (lv.cards ? 1.14 - 0.14 * lv.ease(lv.t) : 1.06 - 0.06 * lv.ease(lv.t)) + 0.05 * lv.gone + (lv.dynamic ? 0.08 : 0)
     }
     // a solid color background in your theme (Background: Color)
     Rectangle { anchors.fill: parent; visible: lv.bgKind === "color" && !lv.depth
         gradient: Gradient { GradientStop { position: 0; color: Qt.darker(pal.container, 1.6) } GradientStop { position: 1; color: "#0b0c0e" } } }
     // darker, so the text stays readable (Dim)
-    Rectangle { anchors.fill: parent; visible: !lv.depth; color: "black"; opacity: Math.max(0, Math.min(0.85, 1 - lv.v("dim", 0.5))) * 0.9 * (1 - lv.gone) }
+    Rectangle { anchors.fill: parent; visible: !lv.depth; color: "black"; opacity: lv.dynamic ? 0.12 : Math.max(0, Math.min(0.85, 1 - lv.v("dim", 0.5))) * 0.9 * (1 - lv.gone) }
 
     // Christmas: it snows on it (Fest.qml)
     Loader { z: lv.depth ? 6 : 0; anchors.fill: parent; active: Fest.lock && Fest.snow !== ""; sourceComponent: Snowfall { opacity: lv.ease(lv.t) * (1 - lv.gone); strong: 0.85 } }
@@ -253,6 +271,8 @@ FocusScope {
     // One column in the middle of the screen: the day, the clock, the greeting, the chips, the password and the
     // music. It stays together and centred on every screen size (the clock gets smaller on small screens).
     readonly property real k: Math.max(0.62, Math.min(1.12, lv.height / 1000))
+    // V10: your widgets, in the styles without the Depth face too
+    LockLayer { z: 4; anchors.fill: parent; visible: !lv.depth && opacity > 0.01; cfg: lv.depth ? ({}) : lv.cfg; wall: lv.v("wall", ""); mine: true; t: lv.t; opacity: 1 - lv.gone }
     Item {
         id: content
         anchors.fill: parent; z: 5
@@ -576,6 +596,8 @@ FocusScope {
 
     LockCards { anchors.fill: parent; visible: lv.cards; lv: lv; pal: lv.npal }
     Loader { anchors.fill: parent; active: lv.glance; sourceComponent: Component { LockGlance { } }
+        onLoaded: { item.pal = lv.npal; item.lv = lv } }
+    Loader { anchors.fill: parent; active: lv.dynamic; sourceComponent: Component { LockDynamic { } }
         onLoaded: { item.pal = lv.npal; item.lv = lv } }
     Loader { id: dl; anchors.fill: parent; active: lv.depth && !!lv.root && lv.root.ready; sourceComponent: Component { LockDepth { } }
         onLoaded: { item.pal = lv.npal; item.lv = lv; lv.keysFocus() } }

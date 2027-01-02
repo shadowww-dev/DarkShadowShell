@@ -1,29 +1,61 @@
 {
- "version": "9.8.8",
+ "version": "10",
  "slides": [
   {
-   "kind": "Fixes",
+   "kind": "New features",
    "art": "scroll",
-   "title": "A video at the start no longer slows it down",
-   "body": "Your own video or GIF as the boot animation is loaded bit by bit now. If you have one in, press Use this one once",
+   "title": "A gallery for your widgets",
+   "body": "12 new widgets and many new looks, all as cards, alive. Drag one onto the desktop. Super + Alt + W",
    "points": [],
-   "page": 66
+   "page": 12
   },
   {
    "kind": "New features",
    "art": "scroll",
-   "title": "Panels grow out of the bar",
-   "body": "The player, the calendar, the tray, the game bar and the control center share one shape with the bar, and one turns into the next. The control center opens under the bell",
+   "title": "A new wallpaper menu",
+   "body": "The gallery, all about a picture beside it, and live wallpapers from the Steam Workshop. Super + W",
    "points": [],
-   "page": 6
+   "page": 51
   },
   {
-   "kind": "Fixes",
+   "kind": "New features",
    "art": "scroll",
-   "title": "Less work for the graphics card",
-   "body": "What nobody sees rests, and the blur is lighter. An update keeps your settings, your files and your language",
+   "title": "A dock that grows out of the edge",
+   "body": "One piece with the screen, like the tools at the side. Edit mode, Dock and icons, Style: Edge",
    "points": [],
-   "page": 13
+   "page": 14
+  },
+  {
+   "kind": "New features",
+   "art": "scroll",
+   "title": "Four new bar styles",
+   "body": "One island, Capsule, Drops and Wings, and a clock made of bubbles. The style Pills is gone",
+   "points": [],
+   "page": 2
+  },
+  {
+   "kind": "New features",
+   "art": "scroll",
+   "title": "Tools at the edge",
+   "body": "Calculator, notes, timer, auto clicker, a sketch you can zoom and put screenshots on, and a board to draw over everything. Super + Shift + A",
+   "points": [],
+   "page": 69
+  },
+  {
+   "kind": "New features",
+   "art": "scroll",
+   "title": "Undo for the settings",
+   "body": "What you changed lately, one click back. And: your phone, startup apps, a magnifier and more under System",
+   "points": [],
+   "page": 73
+  },
+  {
+   "kind": "New features",
+   "art": "scroll",
+   "title": "A first test in Rust",
+   "body": "The whole shell can run in Rust, with its widgets, Settings, the apps and the lock screen: it looks the same and needs much less memory. Home > Switch to Rust",
+   "points": [],
+   "page": 0
   }
  ]
 }

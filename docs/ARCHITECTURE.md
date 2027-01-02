@@ -20,7 +20,6 @@ everything, small programs in `bin/` that do the work and keep the settings, and
 | `bin/rice-boot` | the boot animation: draws the Plymouth theme and puts it in | `/usr/share/plymouth/themes/darkshadow`, notes for the way back in `/var/lib/darkshadow-boot` |
 | `sddm/` | the login screen theme | `/usr/share/sddm/themes/darkshadow-shell` (via `rice-sddm`) |
 | `install/` | the installer's parts: `lib/ui.sh` (the TUI), `lib/distro.sh` (packages per distro), `gentoo.sh`, `lib/fixup.py`, `checksums.txt` | stays in the repo |
-| `community/` | the Explore themes (`index.json`, `themes/`, `previews/`, `add-theme.py`) | read from GitHub |
 | `nix/`, `flake.nix` | the NixOS module | |
 | `tests/` | the checks CI runs | |
 
@@ -72,6 +71,16 @@ key used in `~/.config/mango/user.conf` is left out of the shell's. The shell he
 `mmsg watch` (`Wm.qml`), asks with `mmsg get` and acts with `mmsg dispatch`. MangoWM blurs behind a whole layer, so what
 draws over the full screen is in `CLEAR` in `rice-mango` (a new one has to be added there), and the widgets draw their
 own glass from the wallpaper.
+
+## sway and DriftWM
+
+`rice-sway` and `rice-drift` write the config (`~/.config/sway/config`, `~/.config/driftwm/config.toml`) from the same settings
+and speak with the compositor over its socket. Both tell the same words: `get` and `watch` print
+`{ws, win, over, mon}`, which `Wm.qml`, `rice-taskview`, `rice-snow`, `rice-busy` and the others read, so a tool knows both when
+it knows one (`other()` and `tool()` in them). sway: a line this version does not take (`sway --validate`) is commented out;
+minimizing is the scratchpad with a mark. DriftWM: the workspaces are its bookmarks 1 to 9, a window belongs to the nearest one;
+`user.toml` is laid over the shell's config, because TOML has no include. Blur: SwayFX by layer (like MangoWM), DriftWM by region
+(`NiriBlur.qml`, ext-background-effect), plain sway none (`Wm.plain`: solid panels, the widgets draw their own glass).
 
 ## The desktop shell (rice-desktop)
 

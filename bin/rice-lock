@@ -11,12 +11,15 @@
   rice-lock fingerprint                         JSON: is there a sensor with a finger enrolled (fprintd)
   rice-lock away on|off|try [STYLE]             the moving picture while nobody is here (hypridle); try: see it now
   rice-lock screen off|on                       (used by hypridle)
+  rice-lock idle                                what the session starts: hypridle, or swayidle where there is none
 
 V3.45: the lock screen is the shell's own (Quickshell, ~/.config/quickshell/rice-lockscreen), in Material 3.
 It locks with the Wayland session-lock protocol and checks the password with PAM. If it does not lock within a
-few seconds or quits without unlocking, hyprlock takes over, so you are never locked out.
+few seconds or quits without unlocking, hyprlock takes over, so you are never locked out. V10: with the shell in Rust
+(rice-engine) the lock screen is too; if that one does not lock or ends, Quickshell takes over, and then hyprlock.
 """
 import fcntl
+import glob
 import json
 import math
 import os
@@ -68,19 +71,20 @@ DIGITS = ["line", "bubble", "glass", "fine", "rail", "beads"]
 CLOCK_FONTS = {"default": "", "bebas": "Bebas Neue", "orbitron": "Orbitron", "outfit": "Outfit",
                "grotesk": "Space Grotesk", "unbounded": "Unbounded", "shoulders": "Big Shoulders Display"}
 CHOICES = {"d_look": DIGITS, "d_color": ["accent", "full", "white"], "d_side": ["left", "right"], "away": AWAY,
-           "style": ["depth"] + SCENES + ["cards", "glance", "classic"], "layout": ["center", "left"], "clock": ["big", "stacked", "minimal", "shape"], "clock_font": list(CLOCK_FONTS),
+           "style": ["depth", "dynamic"] + SCENES + ["cards", "glance", "classic"], "layout": ["center", "left"], "clock": ["big", "stacked", "minimal", "shape"], "clock_font": list(CLOCK_FONTS),
            "input": ["pill", "box", "line"], "background": ["screenshot", "wallpaper", "color"]}
 
 
 # V9.1.7: the desktop's widgets on the lock screen, each with a place and a look of its own (LockWidgets.qml)
 LOCK_WIDGETS = ("visualizer", "media", "resources", "battery", "focus", "date", "sky", "player", "storage", "trio", "forecast", "music",
-                "datepill", "week", "month", "count", "photo", "world", "net", "words", "solar", "cradle")
+                "datepill", "week", "month", "count", "photo", "world", "net", "words", "solar", "cradle",
+                "hello", "day", "year", "timer", "sun", "moon", "meteo", "art", "pet", "own", "own2", "own3", "own4")
 W_NUM = {"x": (-4000, 16000), "y": (-4000, 16000), "w": (40, 16000), "h": (20, 16000), "scale": (0.2, 4), "opacity": (0.05, 1), "bg": (0, 1),
-         "focus": (1, 240), "every": (0, 1440)}
-W_BOOL = ("enabled", "flip", "words")
-W_TEXT = ("style", "color", "edge", "bars", "shape", "gap", "gain", "cities", "day", "title", "photo")
+         "focus": (1, 240), "every": (0, 1440), "turn": (-180, 180)}
+W_BOOL = ("enabled", "flip", "words", "mirror")
+W_TEXT = ("style", "color", "edge", "bars", "shape", "gap", "gain", "clear", "cities", "day", "title", "photo")
 # what a widget shows, not how it looks: the same as on the desktop unless it says something else
-W_SAME = ("photo", "every", "cities", "day", "title", "words", "focus")
+W_SAME = ("photo", "every", "cities", "day", "title", "words", "focus", "make")
 
 
 def clean_widgets(w):
@@ -356,9 +360,43 @@ def idle_text(c):
     return "\n\n".join(out) + "\n"
 
 
+def swayidle_args(c):
+    """the same timers for swayidle (V10: Void has no hypridle, nor do some others)"""
+    me, sc = BIN + "/rice-lock", BIN + "/rice-lock screen"
+    a = ["swayidle"]
+    ends = [c[k] for k in ("lock_after", "screen_off_after", "suspend_after") if c[k] > 0]
+    if c["away_after"] > 0 and (not ends or c["away_after"] < min(ends)):
+        a += ["timeout", str(c["away_after"] * 60), me + " away on", "resume", me + " away off"]
+    if c["lock_after"] > 0:
+        a += ["timeout", str(c["lock_after"] * 60), me + " now"]
+    if c["screen_off_after"] > 0:
+        a += ["timeout", str(c["screen_off_after"] * 60), sc + " off", "resume", sc + " on"]
+    if c["suspend_after"] > 0:
+        a += ["timeout", str(c["suspend_after"] * 60), BIN + "/rice-sys suspend"]
+    if c["lock_before_sleep"]:
+        a += ["before-sleep", me + " now"]
+    return a + ["after-resume", sc + " on", "lock", me + " now"]
+
+
+def idle():
+    """rice-lock idle: what the session starts. hypridle, or swayidle where there is none"""
+    if shutil.which("hypridle"):
+        os.execvp("hypridle", ["hypridle"])
+    if shutil.which("swayidle"):
+        os.execvp("swayidle", swayidle_args(load()))
+    sys.exit("neither hypridle nor swayidle is installed: nothing locks the screen by itself")
+
+
 def restart_idle():
     """hypridle reads its config only at start. Restart it once and make sure only one copy runs."""
     if not shutil.which("hypridle"):
+        if shutil.which("swayidle"):
+            q = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:                         # only the one the shell started: a swayidle of your own goes on
+                subprocess.run(["pkill", "-f", "^swayidle .*rice-lock"], **q)
+                subprocess.Popen(swayidle_args(load()), start_new_session=True, **q)
+            except OSError:
+                pass
         return
     q = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     t = dict(q, timeout=10)
@@ -611,24 +649,114 @@ def desktop_back():
         pass
 
 SHOT = HOME + "/.cache/rice/lock-shot.png"
+
+
+def outputs():
+    """the names of the screens that are on"""
+    for cmd in (["hyprctl", "-j", "monitors"], ["niri", "msg", "-j", "outputs"]):
+        if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE" if cmd[0] == "hyprctl" else "NIRI_SOCKET"):
+            continue
+        try:
+            j = json.loads(subprocess.run(cmd, capture_output=True, text=True, timeout=3).stdout)
+            if isinstance(j, dict):         # niri: {name: {..., "logical": null when it is off}}
+                return [n for n, o in j.items() if o.get("logical")]
+            return [m["name"] for m in j if not m.get("disabled")]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
+            break
+    names = []
+    for d in sorted(glob.glob("/sys/class/drm/card*-*")):
+        try:
+            if open(d + "/status").read().strip() == "connected" and open(d + "/enabled").read().strip() == "enabled":
+                names.append(os.path.basename(d).split("-", 1)[1])
+        except OSError:
+            pass
+    return names
+
+
+def shot_of(name):
+    return "%s-%s.png" % (SHOT[:-4], re.sub(r"[^\w.-]", "_", name))
+
+
+def shots():
+    """the screens there is a picture of"""
+    try:
+        return [n for n in json.load(open(SHOT[:-4] + ".json")) if os.path.exists(shot_of(n))]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def take_shots():
+    """what is on every screen now: a picture for each (one of everything lay stretched over both screens for a moment)"""
+    forget_shots()
+    names = outputs()
+    run = []
+    for n in names:
+        try:
+            run.append(subprocess.Popen(["grim", "-l", "1", "-o", n, shot_of(n)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        except OSError:
+            pass
+    end = time.time() + 4
+    for p in run:
+        try:
+            p.wait(max(0.1, end - time.time()))
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+    good = [n for n in names if os.path.exists(shot_of(n)) and os.path.getsize(shot_of(n)) > 0]
+    if good:
+        with open(SHOT[:-4] + ".json", "w") as f:
+            json.dump(good, f)
+    elif len(names) < 2:
+        try:
+            subprocess.run(["grim", "-l", "1", SHOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def forget_shots():
+    for f in glob.glob(SHOT[:-4] + "*"):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+
+
+def have_shot():
+    return os.path.exists(SHOT) or bool(shots())
+
+
 FALLBACK = HOME + "/.cache/rice/lock-fallback"
 # the parts it shares with the desktop shell (copied from rice-desktop when they are newer)
-SHARED = ["Look", "Fonts", "DashFont", "MIcon", "T", "Blob", "ShapeImage", "WavyLine", "WavyArc",
+SHARED = ["Look", "Ease", "Fonts", "DashFont", "MIcon", "T", "Blob", "ShapeImage", "WavyLine", "WavyArc",
           "RoundImage", "NPal", "Trigger", "Shadow", "Ear", "Tr", "Digits", "Depth", "LockFace", "Frost", "Glyphs",
-          "Fest", "Snowfall", "SnowCap",
+          "Fest", "Snowfall", "SnowCap", "Skin",
           # V9.8.0: the scenes
           "Scene", "SceneBack", "SceneAtom", "SceneOrbit", "SceneHorizon", "ScenePoster", "SceneStage", "SceneRecap", "SRoll", "SPic", "SGlyph"]
-SHARED_FILES = ["horizon.frag.qsb"]
+SHARED_FILES = ["horizon.frag.qsb", "Skins.js", "glass.frag.qsb"]
 # ... and, when there are widgets on it, everything they are made of
 SHARED_WIDGETS = ["LockWidgets", "LockWidget", "WidgetBody", "WPal", "LumGrid", "Card", "CavaFeed", "CavaUser", "Frame", "Holi", 
                   "LyricLine", "Lyrics", "LyricsUser", "Player", "Sfx", "SfxBank", "SlowSpin", "SampledMotion", "SmoothWheel", "Sparkline", "Stats", "StatsHold",
                   "WxIcon", "MediaWidget", "ResourcesWidget", "BatteryWidget", "FocusWidget", "SkyWidget", "PlayerWidget", "StorageWidget",
                   "TrioWidget", "ForecastWidget", "MusicCardWidget", "DatePillWidget", "WeekWidget", "MonthWidget", "PhotoPic", "CountWidget", "PhotoWidget", "WorldWidget",
-                  "NetWidget", "WordsWidget", "DateWidget", "VizWidget", "LiquidWave", "SolarWidget", "CradleWidget"]
-SHARED_JS = ["solar.js"]                 # what those import
+                  "NetWidget", "WordsWidget", "DateWidget", "VizWidget", "LiquidWave", "SolarWidget", "CradleWidget",
+                  # V10: the new looks and what they need
+                  "OwnWidget", "OwnPiece", "WidgetLook", "LookBase", "LookBtn", "LooksTime", "LooksMusic", "LooksSys", "LooksInfo", "LooksFun", "LooksPixel", "LooksPets", "TimerSvc", "Bright", "Vol", "AppIcon", "Icons", "BarSvc"]
+SHARED_JS = ["solar.js", "Looks.js", "Own.js"]                 # what those import
 
 
 def sync_shared(widgets=False):
+    # V10: the pictures the styles draw with (Skin.qml), and the parts of the companions
+    for box in ("skins", "pets") if widgets else ("skins",):
+        try:
+            sk = QS + "/rice-desktop/" + box
+            os.makedirs(LOCKQS + "/" + box, exist_ok=True)
+            for n in os.listdir(sk):
+                d = LOCKQS + "/" + box + "/" + n
+                if not os.path.exists(d) or open(d, "rb").read() != open(sk + "/" + n, "rb").read():
+                    shutil.copyfile(sk + "/" + n, d + ".rice-new")
+                    os.replace(d + ".rice-new", d)
+        except OSError:
+            pass
     # V4.51 made the desktop's Player a singleton; an old copy of it here would stop the lock screen from loading. Without
     # widgets nothing they are made of stays here
     if not widgets:
@@ -664,6 +792,8 @@ def our_lock_running():
 def hyprlock():
     if shutil.which("hyprlock") and not running("hyprlock"):
         subprocess.run(["hyprlock"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif not shutil.which("hyprlock") and shutil.which("swaylock") and not running("swaylock"):        # (V10: Void has no hyprlock)
+        subprocess.run(["swaylock", "-c", "101418"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def wall_path():
@@ -688,7 +818,8 @@ def lock_now(preview=False, test=False):
             return
         if running("hyprlock") or our_lock_running():
             return
-    if not qs or not os.path.exists(LOCKQS + "/shell.qml"):
+    ways = lock_ways(qs)
+    if not ways:
         if not preview:
             hyprlock()
         return
@@ -697,65 +828,77 @@ def lock_now(preview=False, test=False):
     # Background: Screenshot: what is on the screen now (taken before the lock covers it)
     # (the Depth style lets it fade into the wallpaper)
     if (c["background"] == "screenshot" or c["style"] == "depth" or c["style"] in SCENES) and shutil.which("grim"):
-        try:
-            subprocess.run(["grim", "-l", "1", SHOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4)
-        except Exception:
-            pass
+        take_shots()
     else:
-        try:
-            os.remove(SHOT)
-        except OSError:
-            pass
+        forget_shots()
     env = dict(os.environ)
     if preview:
         env["RICE_LOCK_PREVIEW"] = "1"
         log = open(HOME + "/.cache/rice/lockscreen-preview.log", "w")
-        subprocess.Popen([qs, "-p", LOCKQS], env=env, stdout=log, stderr=log, start_new_session=True)
+        subprocess.Popen(ways[0], env=env, stdout=log, stderr=log, start_new_session=True)
         return
     if test:
         env["RICE_LOCK_TEST"] = "1"
-    if (c["style"] == "depth" or c["style"] in SCENES) and os.path.exists(SHOT):
+    if (c["style"] == "depth" or c["style"] in SCENES) and have_shot():
         env["RICE_LOCK_SHOT"] = SHOT
-    for f in (ACTIVE, FALLBACK):
+        env["RICE_LOCK_SHOTS"] = json.dumps(shots())
+    try:
+        # the one you chose, then the other one (Rust: Quickshell), then hyprlock: whoever opens the session ends it
+        for n, cmd in enumerate(ways):
+            if lock_with(cmd, env, "w" if n == 0 else "a"):
+                return
+        hyprlock()
+    finally:
+        forget(ACTIVE, FALLBACK)
+        desktop_back()
+
+
+def lock_ways(qs):
+    """the commands that can show the lock screen: in Rust when you switched to it (Settings > Home), then Quickshell"""
+    if not os.path.exists(LOCKQS + "/shell.qml"):
+        return []
+    ways = []
+    try:
+        rust = open(DIR + "/engine").read().strip() == "rust"
+    except OSError:
+        rust = False
+    if rust and os.access(BIN + "/rice-settings-rs", os.X_OK) and os.access(BIN + "/rice-pam", os.X_OK):
+        ways.append([BIN + "/rice-settings-rs", "--app", LOCKQS + "/shell.qml"])
+    if qs:
+        ways.append([qs, "-p", LOCKQS])
+    return ways
+
+
+def forget(*files):
+    for f in files:
         try:
             os.remove(f)
         except OSError:
             pass
-    log = open(HOME + "/.cache/rice/lockscreen.log", "w")
-    p = subprocess.Popen([qs, "-p", LOCKQS], env=env, stdout=log, stderr=log)
+
+
+def lock_with(cmd, env, mode):
+    """lock the screen with this; True when it was opened the right way"""
+    forget(ACTIVE, FALLBACK)
+    with open(HOME + "/.cache/rice/lockscreen.log", mode) as log:
+        try:
+            p = subprocess.Popen(cmd, env=env, stdout=log, stderr=log)
+        except OSError:
+            return False
     # it must lock within 6 seconds (the compositor confirms it and the screen writes lock-active)
     t0 = time.time()
     while time.time() - t0 < 6 and p.poll() is None and not os.path.exists(ACTIVE):
         time.sleep(0.1)
     if not os.path.exists(ACTIVE):
         p.kill()
-        hyprlock()
-        return
+        p.wait()
+        return False
     rc = p.wait()
-    try:
-        after_lock(rc)
-    finally:
-        desktop_back()
-
-
-def after_lock(rc):
-    # "Keyboard not working?" on the lock screen: it quit without unlocking, hyprlock takes the lock over
+    # "Keyboard not working?" on the lock screen: it quit without unlocking, the next one takes the lock over
     if os.path.exists(FALLBACK):
-        for f in (ACTIVE, FALLBACK):
-            try:
-                os.remove(f)
-            except OSError:
-                pass
-        hyprlock()
-        return
-    # it quit, but not by unlocking (a crash): hyprlock takes the lock over (allow_session_lock_restore)
-    if os.path.exists(ACTIVE):
-        try:
-            os.remove(ACTIVE)
-        except OSError:
-            pass
-        if rc != 0:
-            hyprlock()
+        return False
+    # it quit, but not by unlocking (a crash): the next one takes the lock over (allow_session_lock_restore)
+    return not (os.path.exists(ACTIVE) and rc != 0)
 
 
 def away(what, only=""):
@@ -794,7 +937,8 @@ def main(argv):
         out["has_face"] = os.path.exists(HOME + "/.face")
         out["accent"] = "#%02x%02x%02x" % accent()
         out["wall"] = wall_path()
-        out["shot"] = SHOT if (out.get("background") == "screenshot" or out["style"] == "depth" or out["style"] in SCENES) and os.path.exists(SHOT) else ""
+        out["shot"] = SHOT if (out.get("background") == "screenshot" or out["style"] == "depth" or out["style"] in SCENES) and have_shot() else ""
+        out["shots"] = shots() if out["shot"] else []
         # the person cut out of this wallpaper (rice-depth), when there is one
         out["cut"] = ""
         try:
@@ -815,7 +959,7 @@ def main(argv):
                     w[n] = x
         out["wlook"] = {"alpha": dj.get("widgetOpacity", 1), "adapt": dj.get("widgetAdapt", True) is not False, "blur": dj.get("widgetBlur", True) is not False}
         out["pam"] = "hyprlock" if os.path.exists("/etc/pam.d/hyprlock") else "login"
-        out["shell_ok"] = bool(qs_bin()) and os.path.exists(LOCKQS + "/shell.qml")
+        out["shell_ok"] = bool(lock_ways(qs_bin()))
         out["has_hyprlock"] = bool(shutil.which("hyprlock"))
         if out.get("fingerprint"):
             fp = fingerprint()
@@ -849,6 +993,8 @@ def main(argv):
             die("usage: rice-lock away on|off   rice-lock away try [%s]" % "|".join(AWAY))
         away(a, o)
         return
+    if cmd == "idle":
+        return idle()
     if cmd == "screen":
         screen(argv[2] if len(argv) > 2 and argv[2] in ("on", "off") else "on")
         return

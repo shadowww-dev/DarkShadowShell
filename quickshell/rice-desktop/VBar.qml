@@ -38,19 +38,18 @@ PanelWindow {
     property bool atRight: false
     readonly property bool on: bc.enabled !== false && (bc.position === "left" || bc.position === "right")
     // styles, like the top bar: flow (the whole edge), floating (one card beside it), notch (each zone grows out of the edge),
-    // islands (a pill for each zone: top, middle, bottom), pills (a pill for each module), dynamic (islands in your colors)
-    readonly property string want: bc.style === "flat" ? "flow" : (["flow", "floating", "notch", "islands", "pills"].indexOf(bc.style) >= 0 ? bc.style : "dynamic")
+    // islands (a pill for each zone: top, middle, bottom), dynamic (islands in your colors)
+    readonly property string want: ({ flat: "flow", flow: "flow", floating: "floating", capsule: "floating", notch: "notch", one: "notch", drops: "notch", wings: "notch", islands: "islands", pills: "islands" })[bc.style] || "dynamic"
     property string sty: "dynamic"
-    readonly property bool goo: sty !== "islands" && sty !== "pills"
+    readonly property bool goo: sty !== "islands"
     readonly property bool flow: sty === "flow"
     readonly property bool notch: sty === "notch"
     readonly property bool one: flow || sty === "floating"
     readonly property bool flat: flow || notch                    // right at the edge
     readonly property bool zoned: sty === "islands" || sty === "dynamic" || notch
-    readonly property bool pills: sty === "pills"
     readonly property int barW: bc.height ? bc.height + 4 : 42
     readonly property real gap: flat ? 0 : 8
-    readonly property real alpha: Look.flat ? 1 : (bc.opacity !== undefined ? bc.opacity : 0.72)
+    readonly property real alpha: Look.flat ? 1 : Look.firm(bc.opacity !== undefined ? bc.opacity : 0.72)
     NPal { id: gp; theme: "shell"; alpha: Math.min(1, vb.alpha + 0.14) }
     readonly property color fg: goo ? gp.fg : Look.light ? "#16171a" : "#F6F5F4"
     readonly property color dim: goo ? gp.dim : Look.mist(0.66)
@@ -135,8 +134,7 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "rice-bar"
     // niri: blur behind every background of the bar (Hyprland: a layer rule).
-    property var pillBgs: []
-    NiriBlur { win: vb; items: vb.one ? [panel, footT, footB] : (vb.pills ? vb.pillBgs : [zTop, zMid, zBot]) }
+    NiriBlur { win: vb; items: vb.one ? [panel, footT, footB] : [zTop, zMid, zBot] }
 
     // the tray, without the network and Bluetooth applets when the bar shows Wi-Fi and Bluetooth itself (niri and
     // some distros start nm-applet and blueman on their own: a second, odd Wi-Fi icon)
@@ -187,6 +185,7 @@ PanelWindow {
             visible: vb.zoned && z.mods.length > 0
             radius: Look.sq ? 0 : (vb.notch ? 20 : vb.barW / 2)
             color: vb.bg
+            Fog { under: zbg; r: zbg.radius; flatL: vb.notch && !vb.atRight; flatR: vb.notch && vb.atRight; flatT: vb.notch && z.side < 0; flatB: vb.notch && z.side > 0 }
             // a notch: straight at the edge, soft corners above and below it
             topLeftRadius: vb.notch && (!vb.atRight || z.side < 0) ? 0 : radius; bottomLeftRadius: vb.notch && (!vb.atRight || z.side > 0) ? 0 : radius
             topRightRadius: vb.notch && (vb.atRight || z.side < 0) ? 0 : radius; bottomRightRadius: vb.notch && (vb.atRight || z.side > 0) ? 0 : radius
@@ -200,7 +199,7 @@ PanelWindow {
             id: zc
             anchors.horizontalCenter: parent.horizontalCenter
             y: vb.zoned ? 8 : 0
-            spacing: vb.pills ? 8 : 6
+            spacing: 6
             Repeater {
                 model: z.mods
                 delegate: Item {
@@ -208,16 +207,7 @@ PanelWindow {
                     readonly property bool shows: ld.item !== null && vb.modShows(modelData)
                     visible: shows
                     width: vb.barW
-                    height: !shows ? 0 : (vb.pills ? Math.max(vb.barW, ld.item.height + 12) : ld.item.height)
-                    Rectangle {
-                        id: pbg
-                        anchors.fill: parent
-                        visible: vb.pills
-                        radius: Look.sq ? 0 : (vb.barW / 2)
-                        color: vb.bg
-                        Component.onCompleted: vb.pillBgs = vb.pillBgs.concat([pbg])
-                        Component.onDestruction: vb.pillBgs = vb.pillBgs.filter(function(p) { return p !== pbg })
-                    }
+                    height: !shows ? 0 : ld.item.height
                     Loader { id: ld; anchors.centerIn: parent; sourceComponent: vb.compFor(modelData) }
                 }
             }
@@ -240,11 +230,12 @@ PanelWindow {
             visible: vb.one
             radius: Look.sq || vb.flow ? 0 : vb.barW / 2
             color: vb.bg
+            Fog { under: panel; r: panel.radius }
         }
         // the screen looks rounded beside it
         Ear { id: footT; visible: vb.flow && !Look.sq; r: 20; fill: vb.bg; turn: vb.atRight ? 1 : 0; x: vb.atRight ? -r : parent.width; y: 0 }
         Ear { id: footB; visible: vb.flow && !Look.sq; r: 20; fill: vb.bg; turn: vb.atRight ? 2 : 3; x: vb.atRight ? -r : parent.width; y: parent.height - r }
-        Zone { id: zTop; side: -1; mods: vb.lay.top || []; y: vb.zoned || vb.pills ? 0 : 10 }
+        Zone { id: zTop; side: -1; mods: vb.lay.top || []; y: vb.zoned ? 0 : 10 }
         Zone { id: zMid; mods: vb.lay.mid || []; y: (parent.height - height) / 2 }
         // Christmas (Fest.qml): the string goes along its inner side
         Loader {
@@ -263,7 +254,7 @@ PanelWindow {
                 }
             }
         }
-        Zone { id: zBot; side: 1; mods: vb.lay.bottom || []; y: parent.height - height - (vb.zoned || vb.pills ? 0 : 10) }
+        Zone { id: zBot; side: 1; mods: vb.lay.bottom || []; y: parent.height - height - (vb.zoned ? 0 : 10) }
     }
 
     // a module with nothing to show right now takes no room (music without a player, a battery on a desktop)
@@ -285,6 +276,7 @@ PanelWindow {
         case "sysmon": return cSysmon
         case "date": return cDate
         case "music": return cMusic
+        case "quick": return cQuick
         }
         return null                     // the window title has no room standing up
     }
@@ -416,6 +408,17 @@ PanelWindow {
     Component { id: cNet
         Btn { id: nbtn; icon: vb.svc.network ? "wifi" : "wifi_off"; glyph: String.fromCodePoint(vb.svc.network ? 0xF05A9 : 0xF05AA); tint: vb.svc.network ? vb.fg : vb.dim
             onHit: function(m) { vb.run("\"$HOME/.local/bin/rice-wifi\" " + vb.menuAt(nbtn)) } }
+    }
+    Component { id: cQuick
+        Rectangle { id: qbtn; width: vb.barW - 10; height: qc.implicitHeight + 16; radius: Look.sq ? 0 : (qm.pressed ? 9 : width / 2); color: qm.containsMouse ? gp.primary : gp.container
+            Behavior on radius { NumberAnimation { duration: 260; easing.type: Easing.OutBack } } Behavior on color { ColorAnimation { duration: 150 } }
+            readonly property color ink: qm.containsMouse ? gp.inkPrimary : gp.inkContainer
+            Column { id: qc; anchors.centerIn: parent; spacing: 7
+                MIcon { anchors.horizontalCenter: parent.horizontalCenter; size: 18; color: qbtn.ink; name: vb.muted ? "volume_off" : (vb.vol < 0.34 ? "volume_mute" : (vb.vol < 0.67 ? "volume_down" : "volume_up")); glyph: "" }
+                MIcon { anchors.horizontalCenter: parent.horizontalCenter; size: 17; color: qbtn.ink; opacity: vb.svc.network ? 1 : 0.6; name: vb.svc.network ? "wifi" : "wifi_off"; glyph: "" } }
+            MouseArea { id: qm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: function(m) { if (m.button === Qt.LeftButton) { Sfx.play("click"); vb.pop("quick", qbtn) } else if (vb.sink && vb.sink.audio) vb.sink.audio.muted = !vb.sink.audio.muted }
+                onWheel: function(e) { Vol.nudge(vb.sink, Look.notches(e) * 0.04) } } }
     }
     Component { id: cBt
         Btn { id: bbtn; icon: vb.svc.bluetooth ? "bluetooth" : "bluetooth_disabled"; glyph: String.fromCodePoint(vb.svc.bluetooth ? 0xF00AF : 0xF00B2); tint: vb.svc.bluetooth ? vb.fg : vb.dim

@@ -1,4 +1,5 @@
 import QtQuick
+import "Looks.js" as Looks
 
 // V9.1.7: what is in a desktop widget, by its name, for the lock screen (LockWidget.qml). natW, natH: its natural size, the same
 // as on the desktop (shell.qml).
@@ -13,6 +14,7 @@ Item {
     property string color: ""
     property bool flip: false
     readonly property bool free: wid === "visualizer"
+    readonly property bool mine: wid.indexOf("own") === 0          // a widget of your own (OwnMaker.qml)
     readonly property var sizes: ({ media: [400, 120], resources: [160, 380], battery: [280, 110], focus: [260, 300], week: [440, 122], month: [330, 310], count: [210, 210], photo: [260, 260],
         world: [360, 182], net: [330, 150], words: [760, 280], date: [190, 190], sky: [260, 340], player: [320, 420], storage: [330, 76], trio: [330, 104],
         forecast: [360, 240], solar: [320, 372], cradle: [380, 236], music: [420, 250], datepill: [220, 52], visualizer: [600, 160] })
@@ -20,12 +22,16 @@ Item {
     readonly property int natW: ld.item && ld.item.wantW ? Math.max(wid === "datepill" ? 160 : 0, Math.ceil(ld.item.wantW)) : size[0]
     readonly property int natH: ld.item && ld.item.wantH ? Math.ceil(ld.item.wantH) : size[1]
     readonly property string shape: { const s = sty !== "" ? sty : (conf.style || ""); return s === "auto" ? "" : s }
+    // V10: one of the new looks, or a new widget
+    readonly property bool fresh: Looks.has(wid, shape)
+    Component { id: cFresh; WidgetLook { wid: wb.wid; look: wb.shape; pal: wb.pal; bg: wb.bg; running: wb.running; conf: wb.conf } }
     Loader {
         id: ld
         anchors.fill: parent
-        sourceComponent: ({ media: cMedia, resources: cRes, battery: cBat, focus: cFocus, week: cWeek, month: cMonth, count: cCount, photo: cPhoto, world: cWorld, net: cNet, words: cWords, solar: cSolar, cradle: cCradle,
+        sourceComponent: wb.mine ? cOwn : wb.fresh ? cFresh : ({ media: cMedia, resources: cRes, battery: cBat, focus: cFocus, week: cWeek, month: cMonth, count: cCount, photo: cPhoto, world: cWorld, net: cNet, words: cWords, solar: cSolar, cradle: cCradle,
             date: cDate, sky: cSky, player: cPlayer, storage: cStorage, trio: cTrio, forecast: cForecast, music: cMusic, datepill: cPill, visualizer: cViz })[wb.wid] || null
     }
+    Component { id: cOwn; OwnWidget { readonly property int wantW: natW; readonly property int wantH: natH; make: wb.conf.make || null; pal: wb.pal; bg: wb.bg; running: wb.running } }
     Component { id: cMedia; MediaWidget { pal: wb.pal; bg: wb.bg; running: wb.running } }
     Component { id: cRes; ResourcesWidget { pal: wb.pal; bg: wb.bg; running: wb.running } }
     Component { id: cBat; BatteryWidget { pal: wb.pal; bg: wb.bg; running: wb.running } }

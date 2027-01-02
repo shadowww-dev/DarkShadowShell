@@ -113,7 +113,7 @@ DEFAULTS = {
     "apps": [],
     "toggles": ["wifi", "bluetooth", "dnd", "gaming", "settings"],
     "width": 420, "radius": 26, "opacity": 0.9, "animation": "grow", "speed": 1.0,
-    "audio": False, "rec_sound": True, "rec_mic": False, "clipboard": True,
+    "audio": False, "rec_sound": True, "rec_mic": False, "clipboard": True, "snip_edit": True,
     "rec_quality": "high", "rec_res": "native", "rec_fps": "60", "rec_encoder": "cpu",
     "blur": True, "transparency": True, "card_alpha": 0.05, "tint": False, "scale": 1.0,
 }
@@ -122,7 +122,7 @@ FLOATS = {"opacity": (0.3, 1.0), "speed": (0.5, 2.0), "card_alpha": (0.0, 0.2), 
 CHOICES = {"corner": ["bottom-right", "bottom-left", "top-right", "top-left"], "animation": ["grow", "slide", "scale", "fade"],
            "rec_quality": ["best", "high", "balanced", "small"], "rec_res": ["native", "1440", "1080", "720"],
            "rec_fps": ["30", "60"], "rec_encoder": ["cpu", "gpu"]}
-BOOLS = ("enabled", "close_on_leave", "audio", "rec_sound", "rec_mic", "clipboard", "header", "blur", "transparency", "tint")
+BOOLS = ("enabled", "close_on_leave", "audio", "rec_sound", "rec_mic", "clipboard", "snip_edit", "header", "blur", "transparency", "tint")
 
 
 def die(m):
@@ -151,6 +151,10 @@ def bg(cmd):
 
 
 def notify(title, body, icon="dialog-information"):
+    if os.environ.get("RICE_QUIET"):                       # the recording card says it itself (RecCard.qml)
+        if icon == "dialog-warning":
+            sys.exit("%s. %s" % (title.rstrip("."), body))
+        return
     if shutil.which("notify-send"):
         # resident: clicking it in the notification center does not remove it
         bg(["notify-send", "-a", "DarkShadowShell Reimagined", "-h", "boolean:resident:true", "-i", icon, title, body])
@@ -371,6 +375,22 @@ def region():
     return out.strip() if code == 0 and out.strip() else None
 
 
+def one_screen(geo):
+    """this part of the desktop, cut to the screen that has most of it: wf-recorder takes no part of two screens"""
+    try:
+        x, y, w, h = [int(v) for v in re.match(r"^(-?\d+),(-?\d+) (\d+)x(\d+)$", geo.strip()).groups()]
+        code, out = q([os.path.expanduser("~/.local/bin/rice-wm"), "monitors"], timeout=5)
+        best = None
+        for m in json.loads(out):
+            a, b = max(x, int(m["x"])), max(y, int(m["y"]))
+            c, d = min(x + w, int(m["x"]) + int(m["width"])), min(y + h, int(m["y"]) + int(m["height"]))
+            if c - a >= 2 and d - b >= 2 and (best is None or (c - a) * (d - b) > best[2] * best[3]):
+                best = (a, b, c - a, d - b)
+        return "%d,%d %dx%d" % best if best else geo
+    except Exception:
+        return geo
+
+
 def sound_source(mic=False):
     """what wf-recorder should listen to: the sound of the computer (the default output's monitor),
     or the microphone. wf-recorder's plain -a takes the default INPUT, which is the microphone,
@@ -494,6 +514,23 @@ def rec_info():
                       "tools": tools, "gpu": bool(render_node())}))
 
 
+def rec_failed():
+    """no recorder started: the reason, from what they said (record.log)"""
+    try:
+        said = open(CACHE + "/record.log", errors="replace").read()
+    except OSError:
+        said = ""
+    lib = re.search(r"error while loading shared libraries: ([\w.+-]+)", said)
+    if lib:
+        why = "It does not fit your ffmpeg any more (%s is missing). Update the whole system, then reinstall wf-recorder" % lib.group(1)
+    elif re.search(r"screencopy", said, re.I) and "Output #0" not in said:
+        why = "This window manager does not let wf-recorder see the screen"
+    else:
+        last = [x.strip() for x in said.splitlines() if x.strip() and not x.startswith("$") and not x.startswith("(stopped")]
+        why = last[-1][:180] if last else "It stopped at once"
+    notify("Recording did not start", why + "\nEverything it said: ~/.cache/rice/record.log", "dialog-error")
+
+
 def record(mode, geo=None):
     c = load()
     pid = alive(REC_PID, "recorder")
@@ -543,6 +580,7 @@ def record(mode, geo=None):
             geo = geo or region()
             if not geo:
                 return
+            geo = one_screen(geo)
             base += ["-g", geo]
         else:
             # with two screens wf-recorder asks which one, and nobody is there to answer
@@ -563,10 +601,12 @@ def record(mode, geo=None):
             tries.append((base + vid + a, note))
         # the quality settings are not taken (an older wf-recorder, no GPU encoder): wf-recorder's own defaults
         for a, note in auds:
-            tries.append((base + a, "Recording with default quality (wf-recorder did not take the Recorder settings, see ~/.cache/rice/record.log)"))
+            tries.append((base + ["-r", c["rec_fps"]] + a, "Recording with default quality (wf-recorder did not take the Recorder settings, see ~/.cache/rice/record.log)"))
         if want:
-            tries.append((base, "Recording WITHOUT sound: wf-recorder could not record sound (see ~/.cache/rice/record.log)"))
-    elif shutil.which("gpu-screen-recorder"):
+            tries.append((base + vid, "Recording WITHOUT sound: wf-recorder could not record sound (see ~/.cache/rice/record.log)"))
+            tries.append((base + ["-r", c["rec_fps"]], "Recording WITHOUT sound: wf-recorder could not record sound (see ~/.cache/rice/record.log)"))
+    if shutil.which("gpu-screen-recorder") and (not tries or (mode != "region")):
+        # (V10: also when wf-recorder is there but does not start, for example after an update of ffmpeg)
         cmd = ["gpu-screen-recorder", "-w", "screen", "-f", c["rec_fps"], "-o", f]
         if c["rec_sound"] and c["rec_mic"]:
             cmd += ["-a", "default_output|default_input"]
@@ -574,24 +614,34 @@ def record(mode, geo=None):
             cmd += ["-a", "default_output"]
         elif c["rec_mic"]:
             cmd += ["-a", "default_input"]
-    else:
+        tries.append((cmd, "Recording with gpu-screen-recorder: wf-recorder did not start (see ~/.cache/rice/record.log)" if tries else ""))
+    if not tries:
         notify("Screen recorder missing", "Install wf-recorder (and slurp for regions)", "dialog-warning")
         return
-    if not tries:
-        tries = [(cmd, "")]
     # a recorder that stops right away (a sound device it does not take, ...) gets the next, simpler try
     log = open(CACHE + "/record.log", "w")
     p = None
     for i, (cmd, note) in enumerate(tries):
         log.write("$ " + " ".join(cmd) + "\n"); log.flush()
+        try:
+            # what the try before this one began: wf-recorder asks before it writes over a file, and nobody is there to answer
+            os.remove(f)
+        except OSError:
+            pass
         p = subprocess.Popen(cmd, stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
-        if i == len(tries) - 1:
-            break
         try:
             p.wait(timeout=1.5)
             log.write("(stopped at once, code %s)\n" % p.returncode); log.flush()
         except subprocess.TimeoutExpired:
             break
+    else:
+        # none of them runs: say why. Before, it looked as if it was recording and there was no file at the end
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+        rec_failed()
+        return
     if note:
         notify("Screen recording", note, "media-record")
     open(REC_PID, "w").write(str(p.pid))
@@ -628,6 +678,10 @@ def focused_output():
         if os.environ.get("MANGO_INSTANCE_SIGNATURE"):
             code, out = q(["mmsg", "get", "all-monitors"], timeout=3)
             m = next((m for m in (json.loads(out).get("monitors") or [] if code == 0 else []) if m.get("active")), {})
+            return m.get("name"), float(m.get("scale", 1) or 1), int(m.get("x", 0) or 0), int(m.get("y", 0) or 0)
+        if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):              # sway, DriftWM
+            code, out = q([os.path.expanduser("~/.local/bin/rice-wm"), "monitors"], timeout=5)
+            m = next((m for m in (json.loads(out) if code == 0 else []) if m.get("focused")), {})
             return m.get("name"), float(m.get("scale", 1) or 1), int(m.get("x", 0) or 0), int(m.get("y", 0) or 0)
         code, out = q(["hyprctl", "-j", "monitors"], timeout=3)
         for m in json.loads(out) if code == 0 else []:
@@ -801,7 +855,7 @@ def tell_shell(name, path):
 
 
 def shell_up():
-    return subprocess.run(["pgrep", "-f", "^[^ ]*(qs|quickshell)[^ /]* .*quickshell/rice-desktop"], stdout=subprocess.DEVNULL).returncode == 0
+    return subprocess.run(["pgrep", "-f", "^[^ ]*((qs|quickshell)[^ /]*|rice-settings-rs) .*quickshell/rice-desktop"], stdout=subprocess.DEVNULL).returncode == 0
 
 
 PIN_DIR = CACHE + "/pins"

@@ -160,6 +160,10 @@ def shell_binds(term, files):
         ("widgets", "SUPER + ALT + W", run(b + "desktop-set edit toggle"), "Edit the desktop widgets"),
         ("dashboard", "SUPER + ALT + D", run(b + "rice-dashboard day"), "The calendar"),
         ("browser", "SUPER + B", run("xdg-open https://"), "Web browser"),
+        ("tools", "SUPER + SHIFT + A", run(b + "rice-tools open"), "Tools"),
+        ("board", "SUPER + SHIFT + D", run(b + "rice-tools board"), "Draw on the screen"),
+        ("clicker", "SUPER + SHIFT + K", run(b + "rice-clicker toggle"), "Auto clicker"),
+        ("osk", "SUPER + ALT + K", run(b + "rice-ease keyboard"), "Keyboard on the screen"),
         ("keys", "SUPER + slash", run(b + "rice-keymap show"), "Every key of the shell"),
         ("taskview", "SUPER + Tab", run(b + "rice-taskview overview"), "Task view"),
         ("switcher", "ALT + Tab", run(b + "rice-taskview switch"), "Switch windows"),
@@ -307,10 +311,11 @@ def binds(s):
 
 
 # ---------------------------------------------------------------- how it moves
-# the six styles of Settings > Motion, as mango can do them:
+# the styles of Settings > Motion, as mango can do them:
 # (how a window comes, how it goes, ms {open, move, tag, close}, curves {open, move, tag, close}, how big it starts, how clear)
 SOFT = "0.16,1,0.3,1"
 MOTION = {
+    "material": ("zoom", "zoom", (450, 450, 460, 200), ("0.38,1.21,0.22,1", "0.38,1.21,0.22,1", "0.39,1.29,0.35,0.98", "0.3,0,0.8,0.15"), 0.8, 0.0),
     "stream": ("slide", "slide", (400, 420, 420, 200), (SOFT, SOFT, SOFT, "0.4,0,0.9,0.5"), 0.86, 0.0),
     "drop": ("zoom", "zoom", (460, 480, 460, 230), ("0.3,1.3,0.4,1", "0.3,1.2,0.4,1", "0.22,1,0.3,1", "0.4,0,0.9,0.5"), 0.6, 0.0),
     "bloom": ("zoom", "fade", (420, 440, 420, 230), ("0.22,0.9,0.2,1",) * 3 + ("0.4,0,0.9,0.5",), 0.88, 0.0),
@@ -324,8 +329,8 @@ def animations(s, gaming, fx):
     a = s.get("anim") or {}
     if a.get("enabled") is False or (gaming and not fx["keep_anim"]):
         return ["animations=0", "layer_animations=0"]
-    st = a.get("style") or "stream"
-    op, cl, ms, cv, start, clear = MOTION.get(rn.OLD_STYLES.get(st, st), MOTION["stream"])
+    st = a.get("style") or "material"
+    op, cl, ms, cv, start, clear = MOTION.get(rn.OLD_STYLES.get(st, st), MOTION["material"])
     k = 100.0 / clampf(a.get("speed", 100), 50, 200, 100)
     t = [int(round(x * k)) for x in ms]
     return ["animations=1",
@@ -556,7 +561,7 @@ def environment():
 def startup(s):
     b = BIN + "/"
     # (mango tells systemd and D-Bus about the session by itself)
-    L = [b + "rice-sys session", b + "rice-walls awww", b + "rice-notifyd", "hypridle",
+    L = [b + "rice-sys session", b + "rice-walls awww", b + "rice-notifyd", b + "rice-lock idle",
          b + "rice-desktop start", b + "rice-cursor restore", b + "rice-sys polkit"]
     for c in s.get("autostart") or []:
         c = str(c).replace("\n", " ").strip()
@@ -674,7 +679,7 @@ def keep_theirs():
 def apply(force=False):
     ensure_user()
     # a keyboard layout written by hand goes into the settings first, so this config keeps it instead of falling back to US
-    if not (jload(RICE + "/hypr.json", {}).get("kbd") or {}).get("layouts"):
+    if not os.environ.get("RICE_HYPR_SET") and not (jload(RICE + "/hypr.json", {}).get("kbd") or {}).get("layouts"):
         try:
             subprocess.run([BIN + "/hypr-set", "kbd-remember"], timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception:

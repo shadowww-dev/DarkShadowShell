@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://darkshadowshell.shadowww-dev.workers.dev"><img src="assets/banner-dark.svg" alt="DarkShadowShell Reimagined: a calm, moving desktop for Hyprland, niri and MangoWM, made with Quickshell" width="100%"></a>
+  <a href="https://darkshadowshell.shadowww-dev.workers.dev"><img src="assets/banner-dark.svg" alt="DarkShadowShell Reimagined: a calm, moving desktop for Hyprland, niri, MangoWM, sway and DriftWM, made with Quickshell" width="100%"></a>
 </p>
 
 <h3 align="center">🌐 <a href="https://darkshadowshell.shadowww-dev.workers.dev">Official DarkShadowShell website</a></h3>
@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <b>A whole desktop for Hyprland, niri and MangoWM: bar, widgets, dock, launcher, lock screen, login screen and a Settings app for all of it.</b><br>
+  <b>A whole desktop for Hyprland, niri, MangoWM, sway and DriftWM: bar, widgets, dock, launcher, lock screen, login screen and a Settings app for all of it.</b><br>
   Sliders and switches instead of config files. The colors follow your wallpaper.
 </p>
 
@@ -59,7 +59,7 @@ curl -fsSL https://raw.githubusercontent.com/shadowww-dev/DarkShadowShell/main/i
     <td width="50%"><img src="assets/shots/control-center.webp" alt="The control center"></td>
   </tr>
   <tr>
-    <td><b>A bar that pours out its cards.</b> Click the sound, the Wi-Fi, Bluetooth, the battery, the music or the date: a card grows out of the bar, and gliding to the next one is one movement. Seven bar styles, on any edge.</td>
+    <td><b>A bar that pours out its cards.</b> Click the sound, the Wi-Fi, Bluetooth, the battery, the music or the date: a card grows out of the bar, and gliding to the next one is one movement. Nine bar styles, on any edge.</td>
     <td><b>A control center</b> with tiles you drag and stretch, the player with its wavy line and your notifications.</td>
   </tr>
   <tr>
@@ -68,7 +68,7 @@ curl -fsSL https://raw.githubusercontent.com/shadowww-dev/DarkShadowShell/main/i
   </tr>
   <tr>
     <td><b>A lock screen with depth.</b> A big drawn clock stands behind what is in front in your wallpaper. The login screen (SDDM) looks the same.</td>
-    <td><b>Sixteen widgets and Edit mode.</b> Drag, stretch, undo: the week, a world clock, a countdown, your photos, the words of the song, a visualizer and more.</td>
+    <td><b>Thirty widgets and Edit mode.</b> A gallery of them, drag, stretch, undo: the week, a world clock, a countdown, your photos, the words of the song, a visualizer and more.</td>
   </tr>
   <tr>
     <td><img src="assets/shots/glass.webp" alt="Settings: Glass and blur"></td>
@@ -102,19 +102,24 @@ The bar, the welcome window and Settings show **your distro's logo** automatical
 | **Ubuntu 26.04 and newer** | `./install.sh`: apt; what your release does not have (Quickshell, niri) comes from the Dux Labs PPA, and the wallpaper daemon and MangoWM are built. Hyprland from Ubuntu 26.10 on: the one in 26.04 is too old |
 | **Debian 13 and newer** | `./install.sh`: apt and the Dux Labs repository, with **niri** (Debian 13 has no Hyprland, and MangoWM needs newer libraries) |
 | **openSUSE Tumbleweed** | `./install.sh`: zypper; Quickshell from the Dux Labs repository |
+| **Void** | `./install.sh`: xbps, services with runit. All from Void's own repositories; Hyprland from a community repository, only when you choose it |
 | **NixOS** | the module in `nix/`, then `./install.sh` |
 | **Bazzite, Silverblue, Kinoite** | the installer prints the `rpm-ostree` steps |
-| **Void, Alpine, Chimera ...** | no packages from the installer: it tells what is missing, then [docs/MANUAL.md](docs/MANUAL.md) |
+| **Alpine, Chimera ...** | no packages from the installer: it tells what is missing, then [docs/MANUAL.md](docs/MANUAL.md) |
 | **Manjaro** | may not work: its packages are held back and Hyprland can be older than 0.55 |
 
-Ubuntu, Debian and openSUSE are new in V9.7.1. The installer was tried on Ubuntu 26.10, and on 26.04 without the PPA; on Debian and openSUSE you are among the first. Something does not install? Open an issue with the installer's log.
+Void is new in V10. Something does not install? Open an issue with the installer's log.
 
-### Hyprland, niri or MangoWM
-The shell runs on **Hyprland**, on **niri** (the scrollable-tiling window manager) and on **MangoWM** (small and quick, with a layout of its own for every workspace). Hyprland is set up by default; `./install.sh --wm=niri` or `--wm=mango` sets up another one, `--wm=hyprland+mango` two of them and `--wm=all` all three (then you pick one on the login screen). Later: Settings > System > **Other desktops**.
+### Hyprland, niri, MangoWM, sway or DriftWM
+The shell runs on **Hyprland**, on **niri** (the scrollable-tiling window manager) on **MangoWM** (small and quick, with a layout of its own for every workspace), on **sway** (the calm classic) and on **DriftWM** (one endless canvas). Hyprland is set up by default; `./install.sh --wm=niri`, `mango`, `sway` or `drift` sets up another one, `--wm=hyprland+mango` two of them and `--wm=all` all five (then you pick one on the login screen). Later: Settings > System > **Other desktops**.
 
 On niri everything works the same: the bar, the island, workspaces, widgets, dock, launcher, lock screen, Settings and its sliders (gaps, borders, corners, shadows, blur, animation styles, keyboard, monitors, your keybinds and autostart). The shell writes `~/.config/niri/config.kdl` for you (`rice-niri`) and checks it with `niri validate`, so it fits your niri version; your own niri settings go in `~/.config/niri/user.kdl` and always win. Blur needs niri 26.04 or newer. niri extras: `SUPER + O` (or four fingers up) shows the overview, `SUPER + Shift + /` lists every key, and windows sit in columns (`SUPER + R` changes the width, `SUPER + F` maximizes, `SUPER + [` / `]` takes a window in or out of a column).
 
 On MangoWM too: the shell writes `~/.config/mango/config.conf` (`rice-mango`), asks your MangoWM whether it takes every line and leaves out what an older one does not know. Your own settings go in `~/.config/mango/user.conf` and always win, a key you use there is given up by the shell. MangoWM 0.18 or newer. `SUPER + K` gives a workspace the next layout, `SUPER + H` minimizes a window, `SUPER + O` shows MangoWM's own overview.
+
+On sway the shell writes `~/.config/sway/config` (`rice-sway`); your own settings go in `~/.config/sway/user.conf`, which is read last. Plain sway has no blur, no round corners and no animations, so the panels are solid there; with **SwayFX** you get blur, corners and shadows, and the shell notices it by itself. sway 1.10 or newer.
+
+On DriftWM there are no workspaces: nine places lie in a row on the canvas, `SUPER + 1` to `9` fly to them, `SUPER + Shift + 1` to `9` move a window there and `SUPER + Ctrl + 1` to `9` save where you are as a place. `SUPER + O` shows every window, `SUPER + wheel` zooms, `SUPER + drag` moves the canvas. The shell writes `~/.config/driftwm/config.toml` (`rice-drift`); your own settings go in `~/.config/driftwm/user.toml` and win (then run `rice-drift apply`).
 
 ## Install
 **One command** (Arch and its family, Fedora, Ubuntu, Debian, openSUSE, Gentoo):
@@ -163,12 +168,12 @@ git clone https://github.com/shadowww-dev/DarkShadowShell shadows-shell && cd sh
 sudo nixos-rebuild switch && ./install.sh
 ```
 
-The installer (full screen, with arrows, Enter or the mouse; `--classic` for the plain one) asks which window managers you want (Hyprland, niri, MangoWM), installs the packages, copies the configs and sets everything up. Every file it replaces is saved in `~/.config/darkshadows-shell-backup-<time>/`.
+The installer (full screen, with arrows, Enter or the mouse; `--classic` for the plain one) asks which window managers you want (Hyprland, niri, MangoWM, sway, DriftWM), installs the packages, copies the configs and sets everything up. Every file it replaces is saved in `~/.config/darkshadows-shell-backup-<time>/`.
 - **Arch:** no AUR helper needed. `paru` or `yay` are used when you have one; otherwise yay is set up only if your Arch lacks something the shell needs. The Bibata cursor comes from GitHub when there is no AUR helper.
 - **Fedora:** COPR repositories give the newest Hyprland, Quickshell and awww; Atomic Fedora (Bazzite, Silverblue) gets the `rpm-ostree` commands instead.
 - **Gentoo:** `install/gentoo.sh` turns on the GURU and hyproverlay repositories (Hyprland moved out of the main tree in 2026), writes the keywords and USE flags the shell needs into `/etc/portage/package.accept_keywords/darkshadow-shell` and `/etc/portage/package.use/darkshadow-shell`, lets Portage work out the rest (`--autounmask`, only the `package.*` files are changed) and emerges everything, using your binhost when you have one. It turns the services on with OpenRC or systemd. The first run compiles for an hour or more (Qt 6, Hyprland); an update emerges only what is missing.
 - **Ubuntu, Debian, openSUSE:** first the installer looks whether your release is new enough and says so before anything is changed. The repository of [Dux Labs](https://launchpad.net/~duxlabs/+archive/ubuntu/dux-repo) is added only when yours has no Quickshell or niri. The wallpaper daemon and MangoWM are built from pinned sources (about five minutes), MangoWM in a folder of its own, `/opt/rice-mango`. How to take all of it off again: [docs/INSTALL.md](docs/INSTALL.md).
-- **NixOS:** the module turns on Hyprland and niri (`programs.niri.enable = false;` leaves niri out); `programs.shadows-shell.mango = true;` adds MangoWM.
+- **NixOS:** the module turns on Hyprland and niri (`programs.niri.enable = false;` leaves niri out); `programs.shadows-shell.mango = true;` adds MangoWM, `.sway = true;` sway.
 
 | Option | What it does |
 | --- | --- |
@@ -202,7 +207,7 @@ Before every update your settings are saved in `~/DarkShadow-backups/before-upda
 
 | Area | What you get |
 | --- | --- |
-| **DarkShadow bar** | the Quickshell bar: style Flow (the default: one calm bar, its cards pour out of it), Dynamic, Floating, Notch (three notches that open for their cards), Islands or Pills; an island that is your clock and grows into the player, volume, workspaces, notifications and recording; auto-hide, a soft shadow, position top, bottom, left or right (a standing bar), size, transparency, workspaces as dots, Pac-Man or letters, clock with seconds. Its modules open cards with tabs: music, weather, system and the calendar |
+| **DarkShadow bar** | the Quickshell bar: style Flow (the default: one calm bar, its cards pour out of it), Dynamic, Floating, Notch (three notches that open for their cards), One island, Capsule, Drops, Wings or Islands; an island that is your clock and grows into the player, volume, workspaces, notifications and recording; auto-hide, a soft shadow, position top, bottom, left or right (a standing bar), size, transparency, workspaces as dots, Pac-Man or letters, clock with seconds. Its modules open cards with tabs: music, weather, system and the calendar |
 | **Autohide** | bar slides in when the pointer touches the screen edge |
 | **Distro logo** | the logo of your distro (NixOS, Arch, CachyOS, Fedora, Nobara, EndeavourOS ...) in the bar, the welcome window and Settings, picked automatically |
 | **Desktop widgets** | frosted glass over your blurred wallpaper (or plain cards), they hide while windows cover them; clock, weather (now or a forecast), music (a card, a big card, or a player with the lyrics), system (CPU, GPU, RAM), battery, storage, the date in a flower, the week with holidays, a countdown, your photos in a shape, a world clock, a terminal (btop, fastfetch, cava, your own command or your shell), the internet speed, the words of the song in big letters, and a see-through audio visualizer (Rounded, Bars like cava in a terminal, Pills, Blocks, Peaks, Echo, in your Theme color, a gradient or rainbow), a focus timer; colors that turn light or dark with your wallpaper; Edit mode with a side panel for widgets, the visualizer, the dock and icons |
@@ -225,14 +230,15 @@ Before every update your settings are saved in `~/DarkShadow-backups/before-upda
 | **Styles** | Settings > Appearance > Themes: 16 styles, among them Catppuccin, Rosé Pine, Tokyo Night, Gruvbox, Nord, Everforest, Kanagawa, Luxe, OLED, Brutal and Sakura. One click sets the colors, shapes, bar, fonts, notifications and lock screen together |
 | **Look of Settings** | Settings > Appearance: how see-through Settings is, how much blur and color, five ready looks; sections fold with an arrow |
 | **System check** | Settings > System: what is all right with the shell and the computer, what is not, and a button that puts it right (`rice-check`) |
-| **Other desktops** | Settings > System: which desktop comes at the next login, and the shell on Hyprland, niri and MangoWM side by side |
+| **Other desktops** | Settings > System: which desktop comes at the next login, and the shell on Hyprland, niri, MangoWM, sway and DriftWM side by side |
 | **Clips** | your recordings cut, resized (wide, tall, square), slower or faster, under 10 MB for a chat, or as a GIF; the last moments of your screen with one key (`SUPER + SHIFT + X`, needs gpu-screen-recorder) |
 | **Clipboard** | `SUPER + V`: texts, links, colors and pictures with a big preview, a search that also finds the words in pictures, and pins |
 | **Screenshots** | A card after each shot (edit, copy, pin, delete), a built-in editor with arrows, boxes, blur, steps and text, screenshots pinned over your windows, and QR codes read to the clipboard |
+| **The shell in Rust** | a test: the whole shell with its widgets and Edit mode, Settings, Files, Photos, Music, Videos, Clips, the welcome and the lock screen: Settings > Home > Switch to Rust (`rice-engine rust 0`, back with `rice-engine quickshell 0`). It runs the same QML files without Qt. The source is in `rust/settings`, `build.sh` there builds the one file it is |
 | **Bar styles** | Settings > Bar & launcher > Bar: the bar styles and 9 workspace styles as live pictures, and how they move |
 | **Equalizer** | the music card of the bar, tab Equalizer: ten bands on a curve you pull like a rope, eight ready ones, your own, and a curve for every output (PipeWire does it; needs WirePlumber 0.5) |
 | **Screen time** | the date card of the bar and Settings > System > Screen time: which apps took your day and your week, with limits that remind you. Off until you turn it on; it stays on this computer |
-| **Monitors** | resolution, refresh rate, scale, rotation, arrangement and turning a screen off, on Hyprland, niri and MangoWM |
+| **Monitors** | resolution, refresh rate, scale, rotation, arrangement and turning a screen off, on all five window managers |
 | **Bar modules** | Settings > Bar & launcher > Bar: drag and drop the modules between left, center and right: launcher, workspaces, window title, music, the island (your clock), tray (right-click an app: its menu and Close app; long menus scroll), volume, Bluetooth, Wi-Fi, battery, notifications, power, a music visualizer; the window title with its app icon on the left or right |
 | **Dock** | bottom, left or right edge, its own app menu with search, pinned favourite apps (also in Settings > Dock), open apps, hover to reveal, media player, tinted icons; windows keep away from it while it stays out |
 | **Window rules** | Settings > Desktop > Window rules: your own rules for any app (workspace, floating, centered, size, on every workspace, fullscreen, see-through), picked from the windows open now; kept in `~/.config/rice/rules.json`, so updates never touch them. An optional **gaming workspace**: games (Steam, Proton, Wine, gamescope, Minecraft) and their launchers open on their own workspace |
@@ -257,7 +263,7 @@ Before every update your settings are saved in `~/DarkShadow-backups/before-upda
 | **Solar system, Newton's cradle** | widgets: the planets where they are today; five balls that click with the seconds, take them and let go |
 | **Christmas** | Settings > Appearance > Christmas (`rice-season on`): lights on the bar, falling snow, snow on the cards, red hats, snow that gathers on windows and widgets until you sweep it off, four wallpapers and color sets, in the launcher, Settings and the lock screen too; your own look comes back after it |
 | **Appearance** | Colors (every color role of your theme), Fonts (typography: text size, heavier headings, rounded letters, the Material 3 type scale), Components (switch icons, corner shape, slider thickness, wavy progress) |
-| **Motion** | six motion styles for windows, workspaces and the shell's cards (Stream, Drop, Bloom, Comet, Jelly, Feather), each with a small desktop that plays it, their speed, spring and easing graphs, durations, a shape you can throw |
+| **Motion** | seven motion styles for windows, workspaces and the shell's cards (Material, Stream, Drop, Bloom, Comet, Jelly, Feather), each with a small desktop that plays it, their speed, spring and easing graphs, durations, a shape you can throw |
 | **Keyboard** | up to four layouts, the one in use, the keys that switch them, search over every layout |
 | **Game hub** | `SUPER + G`: FPS with their last minute, CPU, GPU, RAM and ping with graphs, gaming mode, overlay, screenshot, record, microphone, power mode, Do Not Disturb, the song that plays with its buttons, the volume of every app and your games, over what you play; its transparency and blur in Settings > Gaming |
 | **Welcome intro** | once after installing: night falls over the desktop, a few words, the atom draws itself in, and "Take a look" opens it up again and Settings starts a short tour (it lights up one part at a time). Play it again with `rice-welcome show`, only the tour: `rice-welcome tour` |
@@ -320,7 +326,7 @@ Before every update your settings are saved in `~/DarkShadow-backups/before-upda
 | --- | --- |
 | `bin/` | helper scripts installed to `~/.local/bin` |
 | `quickshell/` | Settings app (`rice-settings`) and widgets/dock (`rice-desktop`) |
-| `config/` | dotfiles installed to `~/.config` (Hyprland, kitty, ...); the niri config is written by `bin/rice-niri`, MangoWM's by `bin/rice-mango` |
+| `config/` | dotfiles installed to `~/.config` (Hyprland, kitty, ...); the niri config is written by `bin/rice-niri`, MangoWM's by `bin/rice-mango`, sway's by `bin/rice-sway`, DriftWM's by `bin/rice-drift` |
 | `config/rice/` | default settings (`~/.config/rice/*.json`), put in only where the file is missing: updates never overwrite or remove them |
 | `install/` | installer UI and distro detection |
 | `lua/` | Hyprland add-ons: keybinds, widgets autostart |

@@ -42,7 +42,7 @@ Item {
             ["Super + D", "Launcher: find and open apps", "launcher"], ["Alt + Space", "Launcher", "launcher2"],
             ["Super + E", "Files"], ["Super + U", "Settings (this window)", "settings"], ["Super + W", "Wallpapers", "wallpaper"],
             ["Super + A", "Quick switches: Wi-Fi, Bluetooth, Do not disturb ...", "quick"], ["Super + N", "Control center and notifications", "cc"],
-            ["Super + G", "Game bar", "gamebar"], ["Super + Shift + G", "Performance overlay and keys on screen", "hud"], ["Super + Shift + T", "Translate everything on the screen", "lens"], ["Super + Shift + .", "Emoji", "emoji"], ["Super + Alt + D", "The calendar", "dashboard"], ["Super + L", "Lock the screen", "lock"],
+            ["Super + G", "Game bar", "gamebar"], ["Super + Shift + G", "Performance overlay and keys on screen", "hud"], ["Super + Shift + T", "Translate everything on the screen", "lens"], ["Super + Shift + A", "Tools: calculator, converter, notes, timer", "tools"], ["Super + Shift + D", "Draw on the screen", "board"], ["Super + Shift + K", "Auto clicker on / off", "clicker"], ["Super + Alt + K", "Keyboard on the screen", "osk"], ["Super + Shift + .", "Emoji", "emoji"], ["Super + Alt + D", "The calendar", "dashboard"], ["Super + L", "Lock the screen", "lock"],
             ["Super + V", "Clipboard: everything you copied", "clipboard"] ] },
         { name: "Windows", sym: "select_window", keys: [
             ["Super + Q", "Close the window", "close"], ["Super + Shift + V", "Float / tile the window", "float"],
@@ -66,7 +66,28 @@ Item {
         { name: "Desktop", sym: "desktop_windows", keys: [
             ["Super + Alt + W", "Edit the desktop widgets", "widgets"], ["Super + /", "Every key on one sheet", "keys"], ["Super + Shift + /", "niri's own list of keys"],
             ["Super + Shift + P", "Screens off"], ["Super + Shift + E", "Log out"] ] }
-    ] : Wmk.mango ? hyprGroups.map(g => g.name !== "Windows" && g.name !== "Workspaces" ? g : g.name === "Windows" ? { name: g.name, sym: g.sym, keys: [
+    ] : Wmk.sway ? hyprGroups.map(g => g.name !== "Windows" && g.name !== "Workspaces" ? g : g.name === "Windows" ? { name: g.name, sym: g.sym, keys: [
+            ["Super + Q", "Close the window", "close"], ["Super + Shift + V", "Float / tile the window", "float"], ["Super + Shift + F", "Fullscreen", "fullscreen"],
+            ["Super + J", "Split the other way"], ["Super + K", "The next layout of this workspace"], ["Super + Minus / Equal", "Narrower / wider (with Shift: lower / higher)"],
+            ["Super + Arrows", "Focus the window next to it"], ["Super + Ctrl + Arrows", "Move the window"], ["Super + H", "Minimize the window", "minimize"],
+            ["Super + Shift + H", "Bring back the last minimized window", "restore"], ["Super + P", "Pin on every workspace"], ["Super + Ctrl + T", "Put these windows into a stack, or out of it"],
+            ["Super + T", "The next window of the stack", "stack_next"], ["Super + Shift + Tab", "The one before in the stack", "stack_prev"],
+            ["Super + Left mouse", "Drag to move the window"], ["Super + Right mouse", "Drag to resize the window"] ] }
+        : { name: g.name, sym: g.sym, keys: [
+            ["Super + 1 … 0", "Go to workspace 1 … 10"], ["Super + Shift + 1 … 0", "Move the window to a workspace"], ["Super + Mouse wheel", "Next / previous workspace"],
+            ["Super + Tab", "Task view: every workspace and its windows", "taskview"], ["Alt + Tab", "Switch windows (hold Alt, Tab on, let go)", "switcher"],
+            ["Super + S", "The hidden scratch workspace"], ["Super + Shift + Arrows", "Focus another screen"], ["Super + Alt + Arrows", "Move the window to another screen"] ] })
+    : Wmk.drift ? hyprGroups.map(g => g.name !== "Windows" && g.name !== "Workspaces" ? g : g.name === "Windows" ? { name: g.name, sym: g.sym, keys: [
+            ["Super + Q", "Close the window", "close"], ["Super + Shift + V", "Fill the free space around the window", "float"], ["Super + Shift + F", "Fullscreen", "fullscreen"],
+            ["Super + Ctrl + F", "Maximize (keep the bar)", "maximize"], ["Super + P", "Pin the window to the screen"], ["Super + Arrows", "Focus the window next to it"], ["Super + Ctrl + Arrows", "Move the window"],
+            ["Super + Minus / Equal", "Narrower / wider (with Shift: lower / higher)"], ["Super + H", "Put the app to sleep, a click starts it again", "minimize"],
+            ["Alt + Left mouse", "Drag to move the window"], ["Alt + Right mouse", "Drag to resize the window"] ] }
+        : { name: "The canvas", sym: g.sym, keys: [
+            ["Super + 1 … 9", "Fly to place 1 … 9"], ["Super + Shift + 1 … 9", "Move the window to a place"], ["Super + Ctrl + 1 … 9", "Save this place under the number"],
+            ["Super + O", "Every window at once, and back"], ["Super + Left mouse", "Drag the canvas"], ["Super + Mouse wheel", "Zoom"], ["Super + 0", "Zoom to 100%"],
+            ["Super + Tab", "Task view: every workspace and its windows", "taskview"], ["Alt + Tab", "Switch windows (hold Alt, Tab on, let go)", "switcher"],
+            ["Super + Shift + Arrows", "Focus another screen"], ["Super + Alt + Arrows", "Move the window to another screen"] ] })
+    : Wmk.mango ? hyprGroups.map(g => g.name !== "Windows" && g.name !== "Workspaces" ? g : g.name === "Windows" ? { name: g.name, sym: g.sym, keys: [
             ["Super + Q", "Close the window", "close"], ["Super + Shift + V", "Float / tile the window", "float"],
             ["Super + F", "Maximize (keep the bar)"], ["Super + Shift + F", "Fullscreen", "fullscreen"],
             ["Super + J", "Split the other way"], ["Super + K", "The next layout of this workspace"],
@@ -89,7 +110,7 @@ Item {
             ["Super + R", "Launcher: find and open apps", "launcher"], ["Alt + Space", "Launcher", "launcher2"],
             ["Super + E", "Files"], ["Super + U", "Settings (this window)", "settings"], ["Super + W", "Wallpapers", "wallpaper"],
             ["Super + A", "Quick switches: Wi-Fi, Bluetooth, Do not disturb ...", "quick"], ["Super + N", "Control center and notifications", "cc"],
-            ["Super + G", "Game bar", "gamebar"], ["Super + Shift + G", "Performance overlay and keys on screen", "hud"], ["Super + Shift + T", "Translate everything on the screen", "lens"], ["Super + .", "Emoji", "emoji"], ["Super + Alt + D", "The calendar", "dashboard"], ["Super + L", "Lock the screen", "lock"],
+            ["Super + G", "Game bar", "gamebar"], ["Super + Shift + G", "Performance overlay and keys on screen", "hud"], ["Super + Shift + T", "Translate everything on the screen", "lens"], ["Super + Shift + A", "Tools: calculator, converter, notes, timer", "tools"], ["Super + Shift + D", "Draw on the screen", "board"], ["Super + Shift + K", "Auto clicker on / off", "clicker"], ["Super + Alt + K", "Keyboard on the screen", "osk"], ["Super + .", "Emoji", "emoji"], ["Super + Alt + D", "The calendar", "dashboard"], ["Super + L", "Lock the screen", "lock"],
             ["Super + V", "Clipboard: everything you copied", "clipboard"] ] },
         { name: "Windows", sym: "select_window", keys: [
             ["Super + Q", "Close the window", "close"], ["Super + Shift + V", "Float / tile the window", "float"],
@@ -116,7 +137,8 @@ Item {
             ["Alt + ]  /  [", "Louder / quieter"], ["Brightness keys", "Screen brighter / darker"],
             ["Play / Next / Previous", "Music"] ] },
         { name: "Desktop", sym: "desktop_windows", keys: [
-            ["Super + Alt + W", "Edit the desktop widgets", "widgets"], ["Super + /", "Every key on one sheet", "keys"], ["Super + M", "Log out"] ] }
+            ["Super + Alt + W", "Edit the desktop widgets", "widgets"], ["Super + Shift + Z", "Magnifier on / off", "zoom"], ["Super + Alt + =", "Magnify more", "zoom_in"], ["Super + Alt + -", "Magnify less", "zoom_out"],
+            ["Super + /", "Every key on one sheet", "keys"], ["Super + M", "Log out"] ] }
     ]
     function match(k) {
         if (q === "") return true

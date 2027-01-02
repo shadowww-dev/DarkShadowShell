@@ -32,7 +32,7 @@ Item {
 
     readonly property bool waveVisible: playing && !ghost && on("island_audio_wave")
         && visible && bar && bar.shownBar && !Look.calm && !Look.locked && !Look.flat
-        && !(ToplevelManager.activeToplevel && ToplevelManager.activeToplevel.fullscreen)
+        && !Wm.fullOn(bar.screen)
     readonly property bool idleBeat: waveVisible && !bar.extra && faceNow === "idle"
     readonly property bool playerBeat: waveVisible && big && cardMode === "media" && card.t >= 0.99
     readonly property bool meterVisible: beatWindow.visible || expandedBeatWindow.visible
@@ -130,7 +130,7 @@ Item {
     readonly property string clickKind: ({ system: "system", weather: "weather", music: "music" })[cfg.island_tab] || "calendar"
 
     property bool ready: false
-    Timer { running: true; interval: 2500; onTriggered: isl.ready = true }
+    Timer { running: true; interval: 2500; onTriggered: { isl.wsSeen = isl.wsId; isl.ready = true } }
     readonly property real vol: bar ? bar.vol : 0
     readonly property bool muted: bar ? bar.muted : false
     onVolChanged: if (ready && !ghost && bar && bar.notificationTarget && Vol.look === "pill" && on("island_volume")) show("volume", 1600)
@@ -144,7 +144,13 @@ Item {
     readonly property bool plugged: bar ? bar.plugged : false
     onPluggedChanged: if (ready && !ghost && bar && bar.hasBatt && on("island_charge")) show("charge", 3200)
     readonly property int wsId: bar ? bar.focusedId : 1
-    onWsIdChanged: if (ready && !ghost && on("island_ws") && flash !== "volume" && flash !== "bright") show("ws", 1100)
+    onWsIdChanged: {
+        if (ready && !ghost && on("island_ws") && flash !== "volume" && flash !== "bright") show("ws", 1350)
+        if (faceNow === "ws") wsSeen = wsId; else wsSeenT.restart()
+    }
+    // V10: the marker moves once the workspaces can be seen: it had arrived before the time made room for them
+    property int wsSeen: 1
+    Timer { id: wsSeenT; interval: 250; onTriggered: isl.wsSeen = isl.wsId }
     Connections {
         target: isl.nf
         ignoreUnknownSignals: true
@@ -217,10 +223,12 @@ Item {
     readonly property real rest: Math.ceil((idleRow.implicitWidth + 30) / 4) * 4
     readonly property bool alone: !bar || bar.islAlone
     readonly property real levelW: alone ? 300 : Math.max(rest, 240)
+    // the word is there unless there are so many workspaces that the island would get very wide
+    readonly property bool wsWordFits: wsStrip.width + wsWord.implicitWidth + 37 <= Math.max(rest, 440)
     readonly property real tw: {
         switch (mode) {
         case "volume": case "mic": case "bright": return levelW
-        case "ws": return Math.max(rest, wsStrip.width + 28)
+        case "ws": return Math.max(rest, wsStrip.width + (wsWordFits ? wsWord.implicitWidth + 7 : 0) + 30)
         case "rec": return Math.max(rest, recRow.implicitWidth + 30)
         case "charge": return 340
         }
@@ -254,7 +262,7 @@ Item {
     readonly property real restW: ghost ? 0 : heldW > 0 ? heldW : tw
     width: Math.round(restW); height: bh
     // a calm change of width: the modules beside it and the notch move with it, so no bounce here
-    Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+    Behavior on width { NumberAnimation { duration: Look.ms(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
 
     // the card: which one it shows (kept while it closes)
     property string cardMode: "media"
@@ -309,6 +317,44 @@ Item {
     onPlayingChanged: if (!playing && !hovering) { pinT.restart(); closeT.restart() }
     readonly property bool playing: Player.playing
 
+    // ---------- the looks of the time ----------
+    readonly property string look: ["bubbles", "stack", "big", "soft"].indexOf(cfg.clock_look) >= 0 ? cfg.clock_look : "line"
+    readonly property var parts: { const t = bar ? bar.now : new Date(), two = function(n) { return (n < 10 ? "0" : "") + n }, l = String(bar ? bar.timeText : "").match(/\d+/g) || ["0", "00"]
+        return { h: l[0], m: l[1] || "00", s: cfg.seconds === true ? two(t.getSeconds()) : "", day: Tr.loc.dayName(t.getDay(), Locale.LongFormat), date: t.getDate() + " " + Tr.loc.monthName(t.getMonth(), Locale.ShortFormat) } }
+    // (Dynamic with the song on the bar: it shows the cover and the button itself)
+    readonly property bool quiet: !!bar && bar.split === true && bar.slots.some(function(s) { return s && s.mod === "music" && s.shown })
+    // V10: the time strong, the day after it, quiet
+    Component { id: ckSoft
+        Row { spacing: 7
+            Text { anchors.verticalCenter: parent.verticalCenter; text: isl.bar ? isl.bar.timeText.replace(/ [AP]M$/, "") : ""; color: isl.pal ? isl.pal.fg : "white"; font.family: Fonts.numbers; font.pixelSize: 15; font.weight: Font.Bold }
+            Text { visible: !!isl.bar && isl.bar.h12; anchors.verticalCenter: parent.verticalCenter; text: isl.bar ? isl.bar.timeText.slice(-2) : ""; color: isl.pal ? isl.pal.dim : "#aaa"; font.family: Fonts.main; font.pixelSize: 11; font.weight: Font.DemiBold }
+            Rectangle { visible: isl.showDate; anchors.verticalCenter: parent.verticalCenter; width: 3; height: 3; radius: 1.5; color: isl.pal ? isl.pal.dim : "#aaa" }
+            Text { visible: isl.showDate; anchors.verticalCenter: parent.verticalCenter; text: isl.parts.day.slice(0, 3) + " " + (isl.bar ? isl.bar.now.getDate() : ""); color: isl.pal ? isl.pal.fg : "white"; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.DemiBold }
+        }
+    }
+    component Two: Column { visible: isl.showDate; anchors.verticalCenter: parent ? parent.verticalCenter : undefined; spacing: -1
+        Text { text: isl.parts.day.charAt(0).toUpperCase() + isl.parts.day.slice(1); color: isl.pal ? isl.pal.fg : "white"; font.family: Fonts.main; font.pixelSize: 11; font.weight: Font.Medium }
+        Text { text: isl.parts.date; color: isl.pal ? isl.pal.dim : "#aaa"; font.family: Fonts.main; font.pixelSize: 10 } }
+    Component { id: ckBubbles
+        Row { spacing: 5
+            Repeater { model: isl.parts.s !== "" ? 3 : 2
+                Rectangle { required property int index; anchors.verticalCenter: parent.verticalCenter; width: Math.ceil(bm.advanceWidth) + 14; height: Math.min(24, isl.bh - 12); radius: Look.sq ? 0 : height / 2
+                    color: index === 0 ? (isl.pal ? isl.pal.primary : "#9ec9bd") : Qt.alpha(isl.pal ? isl.pal.fg : "white", 0.13)
+                    TextMetrics { id: bm; text: "00"; font: bt.font }
+                    Text { id: bt; anchors.centerIn: parent; text: [isl.parts.h, isl.parts.m, isl.parts.s][parent.index]; color: parent.index === 0 ? (isl.pal ? isl.pal.inkPrimary : "black") : (isl.pal ? isl.pal.fg : "white"); font.family: Fonts.numbers; font.pixelSize: 13; font.weight: Font.Bold } } }
+            Item { width: 2; height: 1; visible: isl.showDate }
+            Two { } } }
+    Component { id: ckStack
+        Column { spacing: -2
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: isl.bar ? isl.bar.timeText : ""; color: isl.pal ? isl.pal.fg : "white"; font.family: Fonts.numbers; font.pixelSize: isl.showDate ? 14 : 16; font.weight: Font.Bold }
+            Text { visible: isl.showDate; anchors.horizontalCenter: parent.horizontalCenter; text: isl.parts.day.slice(0, 3) + " " + isl.parts.date; color: isl.pal ? isl.pal.dim : "#aaa"; font.family: Fonts.main; font.pixelSize: 10; font.weight: Font.Medium } } }
+    Component { id: ckBig
+        Row { spacing: 9
+            Row { anchors.verticalCenter: parent.verticalCenter; spacing: 3
+                Text { text: isl.parts.h; color: isl.pal ? isl.pal.primary : "white"; font.family: Fonts.numbers; font.pixelSize: Math.min(25, isl.bh - 12); font.weight: Font.Black }
+                Text { text: isl.parts.m; color: isl.pal ? isl.pal.fg : "white"; font.family: Fonts.numbers; font.pixelSize: Math.min(25, isl.bh - 12); font.weight: Font.Black } }
+            Two { } } }
+
     // ---------- the shape ----------
     // a card hangs on it: they are one piece, so no squeeze and no shadow between the two (a bright line showed there)
     readonly property real held: bar && !ghost ? bar.heldBy(isl) : 0
@@ -336,6 +382,8 @@ Item {
         readonly property bool blurThrough: !isl.flatRest && isl.bar && isl.bar.hostPainted(isl)
         color: isl.flatRest || blurThrough ? "transparent" : isl.fill
         clip: true
+        Fog { under: bg; r: bg.radius; on: !isl.flatRest && !bg.blurThrough; flatB: isl.down && bg.oL < 4; flatT: !isl.down && bg.oL < 4 }
+        Skin { r: bg.radius; k: isl.flatRest || bg.blurThrough ? 0 : 1; edge: bg.oL === bg.radius && bg.oR === bg.radius }
         // the whole island: left click the month, right click the system, the wheel the volume;
         // it works whatever the island shows (the recording's buttons and the volume line sit on top of it)
         MouseArea {
@@ -364,11 +412,16 @@ Item {
                 // on whole pixels, so the time is sharp and sits straight in the middle
                 x: Math.round((parent.width - width) / 2); y: Math.round((parent.height - height) / 2)
                 spacing: 9
-                ShapeImage { visible: Player.playing; width: 22; height: 22; anchors.verticalCenter: parent.verticalCenter
+                ShapeImage { visible: Player.playing && !isl.quiet; width: 22; height: 22; anchors.verticalCenter: parent.verticalCenter
                     kind: Look.shape; source: Player.art; empty: isl.pal ? isl.pal.container : "#333"; fallbackColor: isl.pal ? isl.pal.inkContainer : "#ccc"
                 }
+                // V10: other looks of the time (Settings > Bar > The clock): bubbles, one for each part; two lines; big
+                Loader {
+                    active: isl.look !== "line"; visible: active; anchors.verticalCenter: parent.verticalCenter
+                    sourceComponent: isl.look === "bubbles" ? ckBubbles : isl.look === "stack" ? ckStack : isl.look === "soft" ? ckSoft : ckBig
+                }
                 Rectangle {
-                    visible: isl.showDate
+                    visible: isl.showDate && isl.look === "line"
                     anchors.verticalCenter: parent.verticalCenter
                     width: dateRow.implicitWidth + 18
                     height: isl.bh - 14
@@ -390,7 +443,7 @@ Item {
                             color: isl.pal ? isl.pal.fg : "white"; font.family: Fonts.numbers; font.pixelSize: 13; font.weight: Font.DemiBold }
                     }
                 }
-                Text { visible: !isl.showDate; anchors.verticalCenter: parent.verticalCenter; text: isl.bar ? isl.bar.timeText : ""
+                Text { visible: !isl.showDate && isl.look === "line"; anchors.verticalCenter: parent.verticalCenter; text: isl.bar ? isl.bar.timeText : ""
                     color: isl.pal ? isl.pal.fg : "white"; font.family: Fonts.main; font.pixelSize: 14; font.weight: Font.DemiBold }
                 Row {
                     visible: isl.cfg.island_weather !== false && isl.wTemp !== ""
@@ -405,7 +458,7 @@ Item {
                     id: idleMark
                     bars: 5; barWidth: 3; spacing: 1.75
                     interpolateBands: true
-                    visible: Player.playing
+                    visible: Player.playing && !isl.quiet
                     anchors.verticalCenter: parent.verticalCenter
                     h: 14
                     opacity: beatWindow.visible ? 0 : 1
@@ -623,14 +676,14 @@ Item {
                 id: wsRow
                 anchors.centerIn: parent
                 spacing: 7
-                Text { visible: implicitWidth + wsStrip.width + 34 <= isl.rest; anchors.verticalCenter: parent.verticalCenter; text: Tr.t("Workspace"); color: isl.pal ? isl.pal.dim : "#aaa"; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium; rightPadding: 4 }
+                Text { id: wsWord; visible: isl.wsWordFits; anchors.verticalCenter: parent.verticalCenter; text: Tr.t("Workspace"); color: isl.pal ? isl.pal.dim : "#aaa"; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium; rightPadding: 4 }
                 // V6.80: the bar's own workspaces (WsStrip.qml): every style and the Animation of Settings > Bar
                 // (it showed only dots or numbers for the newer styles, and its own fixed movement)
                 Loader {
                     id: wsStrip
                     anchors.verticalCenter: parent.verticalCenter
                     active: isl.bar !== null && isl.bar !== undefined
-                    sourceComponent: WsStrip { host: isl.bar; h: isl.bh; interactive: false }
+                    sourceComponent: WsStrip { host: isl.bar; h: isl.bh; interactive: false; on: isl.wsSeen }
                 }
             }
         }
@@ -696,6 +749,7 @@ Item {
                 revealRounding: card.joinSpan > 0 ? 1 - P.smooth(card.t) : 0
                 progress: P.clamp(card.t / (card.joinSpan || 0.6))
                 wallL: 0; wallR: 0 }
+            Fog { under: jt; r: Look.sq ? 0 : Math.min(28, height / 2); flatT: isl.down && jt.tl < 6 && jt.tr < 6; flatB: !isl.down && jt.tl < 6 && jt.tr < 6 }
             HoverHandler { id: hovC }
             CardReveal {
               glass: jt

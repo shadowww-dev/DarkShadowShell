@@ -8,6 +8,8 @@
   rice-update back [VERSION|list] [--yes]
                             go back to the version you had before this one (or to VERSION); your settings stay.
                             rice-update brings the newest one again
+  rice-update wm NAME       one more window manager for the shell (niri, hyprland, mango, sway or drift), from the copy of the shell
+                            you have: nothing is fetched from GitHub, and it is no update
   rice-update repair        put the shell's files of your version back (yours are kept next to them, .rice-mine)
   rice-update watch [on|off|state]  background: checks after login and once a day, shows a notification; off: no checks
                             (how often: every_minutes in ~/.config/rice/update.json, 60 - 10080)
@@ -151,6 +153,8 @@ def label(v):
     """how a version is shown. Since V9.1.2 there are three numbers, but the file VERSION (and what is installed) says 9.12 for
     it: every shell before that only reads numbers with one dot, and would never hear of the update. 9.12 -> 9.1.2, 9.20 -> 9.2.0"""
     m = re.match(r"^(\d+)\.(\d)(\d)$", (v or "").strip())
+    if m and int(m.group(1)) > 9 and m.group(2) + m.group(3) == "00":
+        return m.group(1)                                 # V10
     if not m or int(m.group(1)) < 9 or m.group(2) + m.group(3) == "00":
         return (v or "").strip()
     return m.group(1) + "." + m.group(2) + "." + m.group(3)
@@ -413,6 +417,8 @@ BEFORE = DIR + "/version-before"
 def raw(v):
     """a version as the file VERSION says it: 9.1.2 or V9.1.2 -> 9.12, 9.2 -> 9.20"""
     v = clean(v or "")
+    if re.match(r"^[1-9]\d$", v):
+        return v + ".00"
     m = re.match(r"^(\d+)\.(\d)(?:\.(\d))?$", v)
     return m.group(1) + "." + m.group(2) + (m.group(3) or "0") if m and int(m.group(1)) >= 9 else v
 
@@ -538,7 +544,7 @@ def repair():
                 to = HOME + "/.config" + p[len(src):]
                 data = open(p, "rb").read()
                 if b"\0" not in data:
-                    data = data.replace(b"@HOME@", HOME.encode()).replace(b"@USER@", user.encode())
+                    data = data.replace(b"@HO" b"ME@", HOME.encode()).replace(b"@US" b"ER@", user.encode())
                 try:
                     old = open(to, "rb").read()
                 except OSError:
@@ -767,7 +773,35 @@ def watch():
         time.sleep(TICK)
 
 
+def one_more(name):
+    """another window manager next to the one you have. It is the installer of YOUR version that does it, so a copy that is newer
+    than GitHub's (a package you got directly), or one without git, can do it just as well. It used to be an update, and that
+    one said "nothing to update" and went home"""
+    if name not in ("hyprland", "niri", "mango", "sway", "drift"):
+        print("wm: hyprland, niri, mango, sway or drift")
+        return 2
+    r = repo()
+    if not r:
+        print("The folder the shell was installed from is gone. Unpack (or clone) it again and run ./install.sh --update there once,")
+        print("or in it directly:  ./install.sh --add-wm=" + name)
+        return 1
+    env = dict(os.environ)
+    for k in ("RICE_GUI", "NO_COLOR", "GIT_TERMINAL_PROMPT", "GCM_INTERACTIVE"):
+        env.pop(k, None)
+    snapshot()
+    previous = signal.signal(signal.SIGINT, lambda *_: None)
+    try:
+        code = subprocess.call(["./install.sh", "--pulled", "--add-wm=" + name], cwd=r, env=env)
+    finally:
+        signal.signal(signal.SIGINT, previous)
+    return 130 if code == -signal.SIGINT else code
+
+
 def run(args):
+    # (Settings before this version asked for it like that)
+    one = [x.split("=", 1)[1] for x in args if x.startswith("--add-wm=")]
+    if one and len(args) == 1:
+        sys.exit(one_more(one[0]))
     r = repo()
     if not r:
         print("Could not find your copy of the repo. Clone it again:")
@@ -930,6 +964,8 @@ def main(a):
             c["snapshot"] = a[2] == "on"
             save_cfg(c)
         print("on" if c["snapshot"] else "off")
+    elif cmd == "wm" and len(a) == 3:
+        sys.exit(one_more(a[2]))
     elif cmd == "repair":
         sys.exit(repair())
     elif cmd == "center":

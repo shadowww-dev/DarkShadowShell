@@ -73,10 +73,22 @@ Scope {
 
     // ---------- what it shows: [icon, name, what it does], "" = a gap ----------
     property int hot: -1                      // the row under the pointer
-    readonly property var rows: [
+    // V10: the rows you took out (Settings > Apps and startup > Right-click menu; desk-menu.json)
+    property var off: []
+    FileView { path: Quickshell.env("HOME") + "/.config/rice/desk-menu.json"; watchChanges: true; printErrors: false; onFileChanged: reload()
+        onLoaded: { try { const l = JSON.parse(text()); if (Array.isArray(l)) dm.off = l } catch (e) { } } }
+    readonly property var rows: {
+        const l = every.filter(function(r) { return r[0] === "" || off.indexOf(r[0]) < 0 }), o = []
+        for (const r of l) if (r[0] !== "" || (o.length && o[o.length - 1][0] !== "")) o.push(r)
+        while (o.length && o[o.length - 1][0] === "") o.pop()
+        return o.length ? o : [["settings", "Settings", "\"$HOME/.local/bin/rice-settings\" 0"]]
+    }
+    readonly property var every: [
         ["edit", "Edit the desktop"],
         ["wallpaper", "Change the wallpaper", "\"$HOME/.local/bin/rice-dashboard\" wallpaper"],
         ["shuffle", "Next wallpaper", "\"$HOME/.local/bin/rice-walls\" next"],
+        [""],
+        ["ink_pen", "Draw on the screen", "sleep 0.3; \"$HOME/.local/bin/rice-tools\" board"],
         [""],
         ["folder", "Files", "\"$HOME/.local/bin/rice-app\" files"],
         ["terminal", "Terminal", "\"$HOME/.local/bin/rice-term\""],
@@ -162,12 +174,34 @@ Scope {
             }
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             MouseArea {
+                id: deskM
                 anchors.fill: parent
                 acceptedButtons: Qt.RightButton | Qt.LeftButton
+                property real x0: 0
+                property real y0: 0
                 onPressed: function(m) {
-                    if (m.button === Qt.RightButton) dm.show(desktop.modelData, m.x, m.y)
-                    else if (dm.shown) dm.close()
+                    if (m.button === Qt.RightButton) { band.on = false; dm.show(desktop.modelData, m.x, m.y); return }
+                    if (dm.shown) dm.close()
+                    x0 = m.x; y0 = m.y
                 }
+                // (a few pixels first: a click that trembles draws nothing)
+                onPositionChanged: function(m) {
+                    if (!(pressedButtons & Qt.LeftButton)) return
+                    const X = Math.max(0, Math.min(width, m.x)), Y = Math.max(0, Math.min(height, m.y))
+                    if (!band.on && Math.abs(X - x0) + Math.abs(Y - y0) < 6) return
+                    band.x = Math.min(x0, X); band.y = Math.min(y0, Y); band.width = Math.abs(X - x0); band.height = Math.abs(Y - y0); band.on = true
+                }
+                onReleased: band.on = false
+                onCanceled: band.on = false
+            }
+            // V10: hold the left button on the desktop and pull: a clear blue frame follows the mouse, and fades when you let go
+            Rectangle {
+                id: band
+                property bool on: false
+                visible: opacity > 0.01; opacity: on ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: band.on ? 60 : 200; easing.type: Easing.OutCubic } }
+                radius: Look.sq ? 0 : Math.min(7, width / 2, height / 2)
+                color: Qt.rgba(0.2, 0.56, 0.95, 0.27); border.width: 1; border.color: Qt.rgba(0.42, 0.74, 1, 0.95)
             }
         }
     }
@@ -223,6 +257,8 @@ Scope {
             color: pal.surface
             border.width: 1
             border.color: pal.line
+            Fog { under: parent }
+            Skin { r: parent.radius }
             opacity: dm.fade
             transform: Scale {
                 origin.x: Math.max(0, Math.min(card.width, dm.px - win.atX)); origin.y: card.up ? card.height : 0

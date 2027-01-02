@@ -1,5 +1,6 @@
 import Quickshell
 import QtQuick
+import "Looks.js" as Looks
 
 // V9.1.7: Edit mode > Lock screen: the widgets on it. The editor asks this in place of the desktop (shell.qml), so frames, magnets,
 // styles and the panel work the same; what you change goes to rice-lock (lock.json), not to the desktop.
@@ -16,9 +17,9 @@ QtObject {
     readonly property var dockRef: null
     readonly property var iconCfg: ({})
     property string editSec: ""
-    // (no terminal: nothing that runs commands stands on a locked screen)
-    readonly property var allWidgets: desk ? desk.allWidgets.filter(function(w) { return w.id !== "clock" && !w.term }) : []
-    readonly property var catalog: desk ? desk.catalog.filter(function(w) { return w.id !== "clock" && !w.term }) : []
+    // (no terminal, no switches, no apps: nothing that runs or changes something stands on a locked screen)
+    readonly property var allWidgets: desk ? desk.allWidgets.filter(function(w) { return w.id !== "clock" && !w.term && (!w.acts || w.own === true) }) : []
+    readonly property var catalog: desk ? desk.catalog.filter(function(w) { return w.id !== "clock" && !w.term && (!w.acts || w.own === true) }) : []
     readonly property var families: desk ? desk.families : ({})
     function famOf(id) { return desk.famOf(id) }
     function infoOf(id) { return desk.infoOf(id) }
@@ -32,10 +33,9 @@ QtObject {
         const f = famOf(id)
         if (f !== "") {
             const mid = families[id] ? memberOn(id) : id
-            if (mid !== "date") { const m = families[f].filter(function(x) { return x[1] === mid })[0]; return m ? m[0] : families[f][0][0] }
-            id = "date"
+            return desk.famStyle(f, mid, wc(mid).style)
         }
-        return wc(id).style || ({ visualizer: "rounded", date: "flower", words: "left", count: "auto", photo: "auto" })[id] || ""
+        return wc(id).style || ({ visualizer: "rounded", date: "flower", words: "left", count: "auto", photo: "auto" })[id] || desk.firstStyle(id)
     }
     function optOf(id, key, dflt) { return wc(id)[key] ? wc(id)[key] : dflt }
 
@@ -70,7 +70,8 @@ QtObject {
         o[key] = val === "on" ? true : val === "off" ? false : (key === "opacity" || key === "bg" ? Number(val) : val)
         patch(id, o)
     }
-    function setOpt(id, key, v) { const o = {}; o[key] = v; patch(id, o) }
+    // (what a widget of your own is made of belongs to the widget: the desktop has it)
+    function setOpt(id, key, v) { if (key === "make") desk.setOpt(id, key, v); const o = {}; o[key] = v; patch(id, o) }
     function setStyle(id, v) {
         const f = famOf(id)
         if (f === "") { patch(id, { style: v }); return id }
@@ -83,7 +84,7 @@ QtObject {
             c.widgets[to[1]] = Object.assign(c.widgets[to[1]] || {}, { enabled: true }, was ? { x: Math.round(was.px), y: Math.round(was.py) } : {})
             put(c)
         }
-        if (to[1] === "date") patch("date", { style: v })
+        if (desk.many(f, to[1])) patch(to[1], { style: v })
         return to[1]
     }
     // one that is new stands where it does on the desktop, else in the middle
@@ -91,9 +92,10 @@ QtObject {
         if (!raw && families[id]) { if (memberOn(id) === "") addWidget(desk.memberOn(id) || families[id][0][1], true); return }
         const o = { enabled: true }, had = wc(id), d = desk.wc(id), dw = desk.wins[id]
         if (had.x === undefined && desk.on(id)) {
-            for (const k of ["x", "y", "scale", "w", "h", "style", "color", "bg", "opacity", "flip", "edge", "bars", "shape", "gap", "gain"]) if (d[k] !== undefined) o[k] = d[k]
+            for (const k of ["x", "y", "scale", "w", "h", "style", "color", "bg", "opacity", "flip", "edge", "bars", "shape", "gap", "gain", "mirror", "turn"]) if (d[k] !== undefined) o[k] = d[k]
             if (o.x === undefined && dw) { o.x = Math.round(dw.px); o.y = Math.round(dw.py) }
         }
+        for (const k of ["make", "photo", "cities", "day", "title"]) if (d[k] !== undefined && had[k] === undefined) o[k] = d[k]
         patch(id, o)
     }
     function removeWidget(id) {

@@ -25,7 +25,7 @@ PanelWindow {
     // the style: drawer (the old List, Grid, Split, Bar and Classic come here too), spotlight, side
     readonly property string lay: rs.layout === "spotlight" || rs.layout === "side" ? rs.layout : "drawer"
     readonly property string where: rs.position === "top" || rs.position === "bottom" ? rs.position : "center"
-    readonly property real alpha: rs.transparency === false ? 1 : (rs.opacity !== undefined ? rs.opacity : 0.82)
+    readonly property real alpha: rs.transparency === false ? 1 : Look.firm(rs.opacity !== undefined ? rs.opacity : 0.82)
     readonly property bool icons: rs.icons !== false
     readonly property int nlines: rs.lines ? rs.lines : 8
     readonly property string ff: Fonts.main
@@ -62,7 +62,11 @@ PanelWindow {
         onLoaded: { try { const l = JSON.parse(text()); if (Array.isArray(l)) ln.favs = l.filter(x => typeof x === "string") } catch (e) { } }
     }
     property int cur: 0
-    readonly property var apps: DesktopEntries.applications.values.filter(function(e) { return !e.noDisplay })
+    // V10: the ones you took out (a right click > Hide it, or Settings > Apps and startup)
+    property var hiddenApps: []
+    FileView { path: Quickshell.env("HOME") + "/.config/rice/startup.json"; watchChanges: true; printErrors: false; onFileChanged: reload()
+        onLoaded: { try { const l = JSON.parse(text()).hidden; if (Array.isArray(l) && JSON.stringify(l) !== JSON.stringify(ln.hiddenApps)) { ln.hiddenApps = l; if (ln.open) ln.recompute() } } catch (e) { } } }
+    readonly property var apps: DesktopEntries.applications.values.filter(function(e) { return !e.noDisplay && ln.hiddenApps.indexOf((e.id || "").replace(/\.desktop$/, "")) < 0 })
     readonly property var indexedApps: apps.map(e => ({
         row: appRow(e),
         name: (e.name || "").toLowerCase(),
@@ -151,14 +155,14 @@ PanelWindow {
             const fv = favs.indexOf(e.row.id)
             const fb = fv >= 0 ? 100000 - fv : 0
             if (lay !== "spotlight" && cat !== "" && !inCat(e, cat, fv >= 0)) continue
-            if (q === "") list.push({ e: e, s: u * 10 + fb })
-            else { const sc = score(e.name, q, e.terms, e.comment); if (sc >= 0) list.push({ e: e, s: sc + u * 4 + (fv >= 0 ? 150 : 0) }) }
+            if (q === "") list.push({ e: e, i: i, s: u * 10 + fb })
+            else { const sc = score(e.name, q, e.terms, e.comment); if (sc >= 0) list.push({ e: e, i: i, s: sc + u * 4 + (fv >= 0 ? 150 : 0) }) }
         }
         // the drawer and the side sheet before you type: the grid goes A to Z (the most used are the big icons above it)
         const az = lay !== "spotlight" && q === ""
-        if (az) { freqList = list.slice().sort(function(a, b) { return b.s - a.s }).filter(function(x) { return x.s > 0 }).slice(0, 8).map(function(x) {
+        if (az) { freqList = list.slice().sort(function(a, b) { return b.s - a.s || a.i - b.i }).filter(function(x) { return x.s > 0 }).slice(0, 8).map(function(x) {
                       return x.e.row }) }
-        if (!az) list.sort((a, b) => b.s - a.s)
+        if (!az) list.sort((a, b) => b.s - a.s || a.i - b.i)         // (equally good ones by their name: they came in any order)
         const c = q !== "" ? calc(query) : null
         if (c !== null) out.push({ kind: "calc", name: "= " + c, sub: Tr.t("Press Enter to copy the result"), val: c })
         // "10 km in mi", "100 usd pln": units and money (Conv.qml; the rates are fetched only when you type money)
@@ -378,6 +382,7 @@ PanelWindow {
             for (let i = 0; i < l.length && i < 4; i++) o.push({ sym: "bolt", name: String(l[i].name), k: "entry", id: String(l[i].id) })
             o.push({ sym: "star", name: isFav(r.id) ? Tr.t("Remove from favorites") : Tr.t("Add to favorites"), k: "fav" })
             o.push({ sym: "keep", name: onDock(r) ? Tr.t("Unpin from the dock") : Tr.t("Pin to the dock"), k: "pin" })
+            o.push({ sym: "visibility_off", name: Tr.t("Hide it from the launcher"), k: "hide" })
         } else if (r.kind === "file") {
             o.push({ sym: "open_in_new", name: Tr.t("Open"), k: "open" }, { sym: "folder_open", name: Tr.t("Open its folder"), k: "dir" }, { sym: "content_copy", name: Tr.t("Copy its path"), k: "path" })
             if (/\.(png|jpe?g|webp|gif|bmp)$/i.test(r.name)) o.push({ sym: "wallpaper", name: Tr.t("Use as wallpaper"), k: "wall" })
@@ -391,6 +396,7 @@ PanelWindow {
         if (a.k === "open") activate(r)
         else if (a.k === "fav") toggleFav(r)
         else if (a.k === "pin") { togglePin(r); Sfx.play("click") }
+        else if (a.k === "hide") { const id = appId(r); Sfx.play("click"); hiddenApps = hiddenApps.concat([id]); Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/rice-startup", "hide", id]); recompute() }
         else if (a.k === "entry") { hide(); const e = entryOf(r.id), x = e && e.actions ? e.actions.find(function(y) { return String(y.id) === a.id }) : null; if (x) { x.execute(); bump(r.id) } }
         else if (a.k === "dir") { hide(); Quickshell.execDetached(["xdg-open", r.dir && typeof r.dir === "string" ? r.dir : r.path.replace(/\/[^\/]*$/, "")]) }
         else if (a.k === "path") { hide(); Quickshell.execDetached(["bash", "-c", "printf %s \"$1\" | wl-copy", "_", r.path]) }
@@ -415,7 +421,7 @@ PanelWindow {
         ["notifications", "Notifications", "powiadomienia", "rice-settings 10", true], ["lock_clock", "Lock screen", "ekran blokady styl hasło haslo", "rice-settings 11", true], ["hourglass", "When you're away", "bezczynnosc bezczynność idle sleep screensaver wygaszacz", "rice-settings 64", true], ["login", "Login screen", "sddm ekran logowania", "rice-settings 65", true], ["rocket_launch", "Boot animation", "plymouth animacja startu bootowanie splash logo", "rice-settings 66", true], ["widgets", "Widgets", "widzety", "rice-settings 12", true],
         ["dock_to_bottom", "Dock", "dok", "rice-settings 14", true], ["animation", "Motion", "animations animacje ruch", "rice-settings 20", true], ["text_fields", "Fonts", "czcionki", "rice-settings 19", true],
         ["monitor", "Monitors", "display screen resolution ekrany monitory", "rice-settings 28", true], ["keyboard", "Keyboard", "layout klawiatura uklad", "rice-settings 23", true], ["keyboard_command_key", "Keybinds", "shortcuts skroty", "rice-settings 30", true],
-        ["translate", "Languages", "jezyk", "rice-settings 31", true], ["system_update_alt", "Update Center", "aktualizacja aktualizacje upgrade", "rice-settings 35", true], ["timelapse", "Screen time", "usage limit czas przed ekranem limity", "rice-settings 45", true], ["instant_mix", "Equalizer", "eq bass sound korektor bas dzwiek", "rice-settings 1", true], ["info", "About", "o systemie informacje", "rice-settings 17", true]
+        ["translate", "Languages", "jezyk", "rice-settings 31", true], ["system_update_alt", "Update Center", "aktualizacja aktualizacje upgrade", "rice-settings 35", true], ["construction", "Tools", "calculator timer notes whiteboard autoclicker narzedzia kalkulator minutnik tablica", "rice-settings 69", true], ["rocket_launch", "Apps and startup", "default autostart domyslne aplikacje", "rice-settings 70", true], ["smartphone", "Phone", "android kde connect telefon", "rice-settings 71", true], ["accessibility_new", "Ease of use", "accessibility contrast zoom magnifier dostepnosc kontrast lupa", "rice-settings 72", true], ["undo", "Changes", "undo history cofnij zmiany historia", "rice-settings 73", true], ["timelapse", "Screen time", "usage limit czas przed ekranem limity", "rice-settings 45", true], ["instant_mix", "Equalizer", "eq bass sound korektor bas dzwiek", "rice-settings 1", true], ["info", "About", "o systemie informacje", "rice-settings 17", true]
     ]
     function move(d) { if (results.length > 0) cur = Math.max(0, Math.min(results.length - 1, cur + d)) }
 
@@ -487,7 +493,7 @@ PanelWindow {
     // V9.1.2: one piece with the bar (Flow, Floating, Notch; Settings > Launcher > Grows out of the bar): it starts right at the bar's edge
     readonly property bool atBarEdge: !!bar && where === (bar.atBottom ? "bottom" : "top")
     readonly property bool onFlow: !other && atBarEdge && bar.roots && bar.on && !bar.vertical && rs.from_bar !== false
-                                   && lay !== "side" && !(ToplevelManager.activeToplevel && ToplevelManager.activeToplevel.fullscreen)
+                                   && lay !== "side" && !Wm.fullOn(screen)
     // (it does not change its mind while it is on the screen)
     property bool hug: false
     property bool up: false
@@ -502,7 +508,10 @@ PanelWindow {
     onOnFlowChanged: if (!visible) settle()
     onWhereChanged: if (!visible) settle()
     onSidewChanged: if (!visible) settle()
-    Component.onCompleted: settle()
+    // V10: its settings are there from the first moment: what it is asked for below comes a little later, and the first time it
+    // opened in the middle as the Drawer, whatever you had chosen (and the Side sheet was cut off)
+    FileView { id: rsF; path: Quickshell.env("HOME") + "/.config/rice/rofi.json"; blockLoading: true; printErrors: false }
+    Component.onCompleted: { try { const j = JSON.parse(rsF.text()); if (j && !rs.layout) rs = j } catch (e) { } settle() }
     readonly property int padX: 26
     readonly property int padY: 12
     readonly property int padEdge: hug ? 0 : (Fest.launcher && Fest.caps ? 10 : 6)

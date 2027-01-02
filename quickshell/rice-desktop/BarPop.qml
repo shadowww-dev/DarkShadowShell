@@ -9,7 +9,7 @@ import "pour.js" as P
 //   music     the player, the whole lyrics, the volume of every app, the visualizer (CardMusic.qml)
 //   weather   today, the next days, the sun and the moon (CardWeather.qml)
 //   system    now, the last two minutes, what works the most (CardSystem.qml)
-//   calendar  the month, the holidays, the year (CardCalendar.qml)
+//   calendar  today, the month, the holidays, the year (CardCalendar.qml)
 //   sound, bluetooth, wifi, battery, power   what were menus of their own until V8.20 (CardSound.qml ...)
 // hug: the card is one piece with the part of the bar it comes from (V9.1.7: in every style; Joint.qml), else it floats below it.
 // It closes with Esc, a click outside or the same module again.
@@ -55,15 +55,15 @@ Item {
     readonly property var pages: ({
         music: [["graphic_eq", Tr.t("Player")], ["lyrics", Tr.t("Lyrics")], ["tune", Tr.t("Apps")], ["instant_mix", Tr.t("Equalizer")], ["equalizer", Tr.t("Sound")]],
         system: [["speed", Tr.t("Now")], ["monitoring", Tr.t("Graphs")], ["list", Tr.t("Processes")]],
-        calendar: [["calendar_month", Tr.t("Month")], ["celebration", Tr.t("Holidays")], ["calendar_view_month", Tr.t("Year")], ["timelapse", Tr.t("Screen time")]],
+        calendar: [["light_mode", Tr.t("Today")], ["calendar_month", Tr.t("Month")], ["celebration", Tr.t("Holidays")], ["calendar_view_month", Tr.t("Year")], ["timelapse", Tr.t("Screen time")]],
         weather: [["partly_cloudy_day", Tr.t("Today")], ["date_range", Tr.t("Days")], ["wb_twilight", Tr.t("Sun and moon")]],
         sound: [["volume_up", Tr.t("Volume")], ["speaker", Tr.t("Devices")], ["tune", Tr.t("Apps")]],
         bluetooth: [["bluetooth", Tr.t("My devices")], ["bluetooth_searching", Tr.t("Nearby")]],
         wifi: [["wifi", Tr.t("Networks")], ["monitoring", Tr.t("Details")], ["vpn_key", "VPN"], ["wifi_tethering", Tr.t("Hotspot")]],
         battery: [["battery_full", Tr.t("Battery")], ["bolt", Tr.t("Power")], ["mouse", Tr.t("Devices")]],
-        power: []
+        power: [], quick: []
     })
-    function cardW(k) { return k === "tray" ? Math.min(264, areaW - 16) : k === "control" ? Math.min(580, areaW - 16) : k === "music" ? 420 : (k === "system" || k === "bluetooth" || k === "wifi" ? 400 : (k === "sound" ? 390 : 372)) }
+    function cardW(k) { return k === "tray" ? Math.min(264, areaW - 16) : k === "control" ? Math.min(580, areaW - 16) : k === "music" ? 420 : k === "calendar" ? Math.min(600, areaW - 16) : (k === "system" || k === "bluetooth" || k === "wifi" || k === "quick" ? 400 : (k === "sound" ? 390 : 372)) }
 
     // the two that take turns
     property Item leaf: la
@@ -144,14 +144,14 @@ Item {
     property real joinSpan: 0
     readonly property bool rooted: hug && !!ownerBar && ownerBar.roots === true
     function turn(out) {
-        if (joinSpan === 0 && !rooted && t > 0) t = P.turn(t, out, give)
+        if (joinSpan === 0 && t > 0) t = P.turn(t, out, give)
     }
     function animateReveal(out) {
         tAnim.stop()
         if (!out && t === 0) return
         turn(out)
         tAnim.to = out ? 1 : 0
-        tAnim.duration = Math.max(1, out ? Look.ms(480) * (1 - t) : Look.ms(280) * t)
+        tAnim.duration = Math.max(1, out ? Look.ms(rooted ? 540 : 480) * (1 - t) : Look.ms(rooted ? 320 : 280) * t)
         tAnim.start()
     }
     function revealWhenReady() {
@@ -180,11 +180,15 @@ Item {
     readonly property real originW: host && (startsAtHost || !host.mods || host.mods.length <= 1) ? host.hw : fromW
     readonly property real part: joinSpan > 0 && host ? P.islandPart(width, host.hw, originW)
         : Math.min(0.97, Math.max(fromW / width, 0.38 + 0.62 * Look.broad))
-    readonly property real kh: rooted ? P.smooth(t) : joinSpan > 0 ? P.islandHeight(t) : P.high(t, pours, give)
-    readonly property real kw: rooted ? (grows ? part + (1 - part) * kh : 1)
+    readonly property real kh: joinSpan > 0 ? P.islandHeight(t) : P.high(t, pours, give)
+    // (V10: with a bar that is one piece it pours like the others do; its width does not go past the full one, there may be a wall)
+    readonly property real kw: rooted ? Math.min(1, P.wide(Math.min(1, t * 1.5), pours, 0, Math.max(part, 0.5)))
         : joinSpan > 0 ? P.islandWidth(t, part) : P.wide(t, pours, give, part)          // of its full width
     readonly property real fit: P.fit(kw, kh, Look.broad)
     readonly property real k1: Math.max(0, Math.min(1, t))
+    // V10: what stands in the card comes after the card: first the row of tabs, then the page, each a little way out of the bar.
+    // On the way back it is gone before the card is
+    function comes(from, to) { const v = Math.max(0, Math.min(1, pours ? (t - from) / (to - from) : (t - 0.3) / 0.55)); return pours ? 1 - Math.pow(1 - v, 3) : v }
 
     readonly property int pad: 16
     readonly property int tabH: leaf.tabH
@@ -257,6 +261,8 @@ Item {
             radius: Look.sq ? 0 : Math.min(height / 2, width / 2, 28)
             color: pop.hugFill
             border.width: 1; border.color: pop.edge
+            Fog { under: parent }
+            Skin { r: parent.radius }
             Frame { visible: Look.sq && Look.frameIn > 0 }
         }
         Joint { id: jt; anchors.fill: parent;
@@ -266,6 +272,8 @@ Item {
             host: pop.hug ? pop.host : null; roundedJoin: pop.joinSpan > 0
             stitchShoulders: true
             revealRounding: pop.joinSpan > 0 ? 1 - P.smooth(pop.t) : 0; progress: P.clamp(pop.t / (pop.joinSpan || 0.6)) }
+        Fog { under: shape; on: pop.hug; r: Look.sq ? 0 : Math.min(28, height / 2); flatT: pop.down && jt.tl < 6 && jt.tr < 6; flatB: !pop.down && jt.tl < 6 && jt.tr < 6 }
+        Skin { k: pop.hug ? Math.min(1, pop.t * 3) : 0; r: Look.sq ? 0 : Math.min(28, height / 2); edge: false; live: pop.t > 0.99 }
         MouseArea { anchors.fill: parent }        // clicks inside do not fall through to the desktop
         CardReveal {
             id: reveal

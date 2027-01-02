@@ -207,6 +207,10 @@ Item {
     }
     Timer { interval: 60000; running: Prefs.shown; repeat: true; onTriggered: upProc.running = true }
 
+    // it is there for this kind of processor
+    property bool rust: false
+    Process { running: true; command: [page.home + "/.local/bin/rice-engine", "have"]; onExited: function(code) { page.rust = code === 0 } }
+
     PageScroll {
         anchors.fill: parent
         side: 12; spacing: 12; tail: 60
@@ -396,6 +400,16 @@ Item {
                     MouseArea { id: tlM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play(tl.m.on ? "switch-off" : "switch-on"); page.flip(tl.m.k, !tl.m.on) } }
                 }
             }
+        }
+
+        // V10: this window in Rust, as a test (rust/settings, bin/rice-engine): it runs these same files. The window closes and the
+        // other one opens on Home
+        ToggleRow {
+            visible: page.rust
+            label: I18n.t("Switch to Rust")
+            desc: I18n.t("A test: the whole shell runs in Rust instead of Quickshell, with its widgets, Edit mode, Settings, the apps and the lock screen. It looks the same and needs much less memory. The shell starts again once")
+            checked: Quickshell.env("RICE_IN_RUST") === "1"
+            onToggled: function(v) { Quickshell.execDetached([page.home + "/.local/bin/rice-engine", v ? "rust" : "quickshell", "0"]) }
         }
 
         SectionTitle { text: I18n.t("This computer") }

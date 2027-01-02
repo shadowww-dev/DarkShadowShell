@@ -58,6 +58,10 @@ PanelWindow {
     property real bgv: 1
     property string sty: ""
     property bool flp: false
+    property bool mir: false      // V10: mirrored, and turned by so many degrees
+    property real trn: 0
+    readonly property real tsin: Math.abs(Math.sin(trn * Math.PI / 180))
+    readonly property real tcos: Math.abs(Math.cos(trn * Math.PI / 180))
     property bool dragging: false
     property string vcolor: ""    // visualizer color (accent, gradient, rainbow, mono)
     property bool keys: false     // takes the keyboard when you click it (To-do, Notes)
@@ -74,8 +78,8 @@ PanelWindow {
     onLumNowChanged: if (lumNow >= 0) lum = lumNow
     // the card: its own strength (the editor) times the transparency of all widgets (Settings > Widgets)
     readonly property var pal: WPal { bare: ["clock", "words", "visualizer"].indexOf(w.wid) >= 0; wall: w.lum; k: w.bgv * Look.widgetAlpha }
-    readonly property real dispW: free ? fw : cw * sc
-    readonly property real dispH: free ? fh : ch * sc
+    readonly property real dispW: free ? fw : trn === 0 ? cw * sc : Math.round((cw * tcos + ch * tsin) * sc)
+    readonly property real dispH: free ? fh : trn === 0 ? ch * sc : Math.round((ch * tcos + cw * tsin) * sc)
 
     signal moved(string id, int x, int y)
     default property alias content: inner.data
@@ -91,6 +95,8 @@ PanelWindow {
         bgv = wc.bg !== undefined ? wc.bg : 1
         sty = wc.style !== undefined ? wc.style : ""
         flp = wc.flip === true
+        mir = wc.mirror === true
+        trn = free ? 0 : wc.turn || 0
         vcolor = wc.color !== undefined ? wc.color : ""
         fit()
     }
@@ -128,7 +134,8 @@ PanelWindow {
     }
 
     readonly property var outputRects: Desk.outputRects[screen ? screen.name : ""] || Desk.noRects
-    readonly property var exposed: editing || Look.locked || ts <= 0 ? null
+    // (on its way out it is whole: cut by the window that sends it away, there was nothing left to see of the way)
+    readonly property var exposed: editing || Look.locked || ts <= 0 || !Desk.shown ? null
         : Desk.visibleParts(px + tx + dispW * (1 - ts) / 2, py + ty + dispH * (1 - ts) / 2, dispW, dispH, ts, outputRects)
     readonly property bool occluded: exposed !== null && exposed.length === 0
     // Most reveals are a single strip. Use a scene-graph clip for that first pixel;
@@ -220,6 +227,7 @@ PanelWindow {
     Item {
         id: holder
         readonly property bool widgetHolder: true
+        readonly property var win: w
         property var cards: []                    // the Card items inside (they add themselves)
         parent: w.full ? Look.editHost : aperture
         z: w.dragging ? 1 : 0                     // the one you hold is on top of the others
@@ -244,16 +252,26 @@ PanelWindow {
         // V8.40: glass in Edit mode too: the soft wallpaper that lies under the widget, cut out by what the widget draws (as
         // Hyprland does it for the layer: where it is more than a hint)
         // V9.7.1: MangoWM blurs behind the bar and the menus, but nothing that lies on the wallpaper: its widgets take the same
-        // glass, from the wallpaper itself
-        readonly property bool ownGlass: Wm.mango && !w.full && !w.passive && Look.blur && !Look.flat && Look.wallPath !== "" && w.bw > 0 && w.bh > 0 && w.bgv * Look.widgetAlpha > 0.05
+        // glass, from the wallpaper itself. The same on sway and DriftWM. V10: cut out by the cards alone, not by all that is
+        // drawn on them: with that, every blink of the cat and every second of a clock made the whole glass again
+        readonly property bool ownGlass: (Wm.mango || Wm.sway || Wm.drift) && !w.full && !w.passive && Look.blur && !Look.flat && Look.wallPath !== "" && w.bw > 0 && w.bh > 0 && w.bgv * Look.widgetAlpha > 0.05
         Loader {
-            active: holder.ownGlass && w.contentActive
+            active: holder.ownGlass && w.contentActive && holder.cards.length > 0
             z: -2; width: holder.width; height: holder.height
             sourceComponent: Item {
                 readonly property real sk: 480 / Math.max(1, w.bw)
                 Image { id: si; visible: false; width: 480; height: Math.max(1, Math.round(w.bh * 480 / Math.max(1, w.bw))); source: "file://" + Look.wallPath; sourceSize.width: 480; fillMode: Image.PreserveAspectCrop; asynchronous: true }
                 MultiEffect { id: se; visible: false; width: si.width; height: si.height; source: si; autoPaddingEnabled: false; blurEnabled: true; blurMax: 32; blur: 0.8; saturation: 0.2; layer.enabled: true }
-                ShaderEffectSource { id: om; anchors.fill: parent; visible: false; sourceItem: inner; live: true }
+                Item { id: om; anchors.fill: parent; visible: false; layer.enabled: true
+                    Repeater { model: holder.cards
+                        Rectangle {
+                            required property var modelData
+                            // (where the card is: again when anything of it, or of the widget, changes its size)
+                            readonly property var at: { const c = modelData, e = [holder.width, holder.height, w.sc, w.trn, c.x, c.y, c.width, c.height, c.parent ? c.parent.x : 0, c.parent ? c.parent.y : 0]; return c.mapToItem(holder, 0, 0, c.width, c.height) }
+                            x: at.x; y: at.y; width: at.width; height: at.height
+                            radius: modelData.radius * (w.free ? 1 : w.sc)
+                            visible: modelData.visible && modelData.color.a > 0.04
+                        } } }
                 ShaderEffectSource { id: op; anchors.fill: parent; visible: false; sourceItem: se
                     sourceRect: Qt.rect(w.px * parent.sk, w.py * parent.sk, Math.max(1, w.dispW * parent.sk), Math.max(1, w.dispH * parent.sk)) }
                 MultiEffect { anchors.fill: parent; visible: si.status === Image.Ready; source: op; autoPaddingEnabled: false; maskEnabled: true; maskSource: om; maskThresholdMin: 0.2; maskSpreadAtMin: 0.3 }
@@ -263,20 +281,29 @@ PanelWindow {
             active: w.full && Look.editSoft !== null && holder.Window.window !== null && holder.Window.window === Look.editSoft.Window.window && w.bgv * Look.widgetAlpha > 0.05
             z: -2; width: holder.width; height: holder.height
             sourceComponent: Item {
-                ShaderEffectSource { id: gm; anchors.fill: parent; visible: false; sourceItem: inner; live: true }
+                ShaderEffectSource { id: gm; anchors.fill: parent; visible: false; sourceItem: whole; live: true }
                 ShaderEffectSource { id: gp; anchors.fill: parent; visible: false; sourceItem: Look.editSoft
                     sourceRect: Qt.rect(w.px * Look.editSoftK, w.py * Look.editSoftK, Math.max(1, w.dispW * Look.editSoftK), Math.max(1, w.dispH * Look.editSoftK)) }
                 MultiEffect { anchors.fill: parent; source: gp; autoPaddingEnabled: false; maskEnabled: true; maskSource: gm; maskThresholdMin: 0.2; maskSpreadAtMin: 0.3 }
             }
         }
 
+        // (turned or mirrored inside of a plain one: the glass is cut out by what this shows, and a picture of an item leaves out
+        // how the item itself is turned)
+        Item { id: whole; anchors.fill: parent
         Item {
             id: inner
             width: w.free ? holder.width : w.cw
             height: w.free ? holder.height : w.ch
+            x: w.trn === 0 ? 0 : (holder.width - w.cw * w.sc) / 2
+            y: w.trn === 0 ? 0 : (holder.height - w.ch * w.sc) / 2
             scale: w.free ? 1 : w.sc
             transformOrigin: Item.TopLeft
-        }
+            transform: [
+                Scale { origin.x: inner.width * inner.scale / 2; xScale: w.mir ? -1 : 1 },
+                Rotation { origin.x: inner.width * inner.scale / 2; origin.y: inner.height * inner.scale / 2; angle: w.trn }
+            ]
+        } }
 
         // a click on a part of the widget that is not a field ends the typing
         MouseArea { anchors.fill: parent; z: -1; onPressed: function(m) { w.releaseKeys(); m.accepted = false } }

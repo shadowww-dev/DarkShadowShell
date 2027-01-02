@@ -17,16 +17,19 @@ Item {
     readonly property var root: ed ? (mode === "lock" ? ed.lockDesk : ed.root) : null       // (V9.1.7: the lock screen has widgets of its own)
     property bool shown: false
     property string mode: "desktop"         // desktop: the widgets; dock: the dock and the icons
+    property string only: ""                // V10, beside the gallery: just the part of what you picked (visualizer, terminal)
+    onOnlyChanged: if (only !== "") openSec(only)
     property real maxH: 800
     width: 300
     height: Math.min(maxH, col.implicitHeight + 36)
-    Behavior on height { NumberAnimation { duration: 320; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+    Behavior on height { NumberAnimation { duration: Look.ms(320); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
 
     property real t: 0
     NumberAnimation { id: tA; target: ep; property: "t"; easing.type: Easing.Linear }
     onShownChanged: {
         tA.stop(); tA.from = t; tA.to = shown ? 1 : 0; tA.duration = Math.max(1, Math.round((shown ? 680 : 240) * Math.abs(tA.to - t))); tA.start()
-        if (shown && root && root.editSec !== "") openSec(root.editSec)
+        if (shown && only !== "") openSec(only)
+        else if (shown && root && root.editSec !== "") openSec(root.editSec)
         if (!shown) { addOpen = false; addField.text = "" }
     }
     function ease(p) { return 1 - Math.pow(1 - p, 4) }
@@ -35,7 +38,7 @@ Item {
     opacity: Math.min(1, et * 1.5)
     transform: Translate { x: (1 - ep.et) * 60 }
 
-    NPal { id: pal; theme: "shell"; alpha: 0.93 }
+    NPal { id: pal; theme: "shell"; alpha: 0.93; noGlass: true }
 
     // ---------- open one tab (the dock's menu: Edit dock, Add apps, Icons) ----------
     function openSec(k) {
@@ -60,7 +63,7 @@ Item {
             }
         }
     }
-    NumberAnimation { id: scrollA; target: flick; property: "contentY"; duration: 420; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph }
+    NumberAnimation { id: scrollA; target: flick; property: "contentY"; duration: Look.ms(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph }
 
     // ---------- the dock (Dock.qml) and the icons ----------
     readonly property var dk: root ? root.dockRef : null
@@ -160,7 +163,7 @@ Item {
         width: col.width
         height: head.height + (open ? inner.implicitHeight + 14 : 0)
         clip: true
-        Behavior on height { NumberAnimation { duration: 460; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+        Behavior on height { NumberAnimation { duration: Look.ms(460); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
         opacity: ep.stg(sec.order); transform: Translate { x: (1 - ep.stg(sec.order)) * 30 }
         Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (22); color: sec.open ? pal.card : (hm.containsMouse ? pal.card : Look.veil(0.03))
             Behavior on color { ColorAnimation { duration: 200 } } }
@@ -178,7 +181,7 @@ Item {
                 Text { width: parent.width; elide: Text.ElideRight; text: sec.sub; color: pal.dim; font.family: Fonts.main; font.pixelSize: 11 }
             }
             MIcon { anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; size: 20; name: "expand_more"; glyph: ""; color: pal.dim
-                rotation: sec.open ? 180 : 0; Behavior on rotation { NumberAnimation { duration: 420; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } } }
+                rotation: sec.open ? 180 : 0; Behavior on rotation { NumberAnimation { duration: Look.ms(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } } }
             MouseArea { id: hm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: sec.open = !sec.open }
         }
         Column {
@@ -229,7 +232,7 @@ Item {
                 color: on ? pal.primary : (pm.containsMouse ? pal.cardHi : Look.veil(0.05))
                 Behavior on radius { NumberAnimation { duration: 300; easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
                 Behavior on color { ColorAnimation { duration: 160 } }
-                Text { id: pt; anchors.centerIn: parent; text: modelData[1]; color: parent.on ? pal.inkPrimary : pal.fg; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium }
+                Text { id: pt; anchors.centerIn: parent; text: Tr.t(modelData[1]); color: parent.on ? pal.inkPrimary : pal.fg; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium }
                 MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pls.chosen(modelData[0]) }
             }
         }
@@ -310,14 +313,19 @@ Item {
                     clip: true
                     readonly property bool v: tl.e !== "bottom"
                     readonly property bool full: tl.st === "full"
+                    readonly property bool grown: tl.st === "edge"
+                    readonly property bool flush: full || grown
                     readonly property color ink: tl.on ? pal.primary : pal.dim
                     Rectangle {
                         readonly property real len: scr.v ? (scr.full ? scr.height : scr.height * 0.7) : (scr.full ? scr.width : scr.width * 0.62)
                         width: scr.v ? 8 : len
                         height: scr.v ? len : 8
-                        x: scr.v ? (tl.e === "left" ? (scr.full ? 0 : 3) : scr.width - width - (scr.full ? 0 : 3)) : (scr.width - width) / 2
-                        y: scr.v ? (scr.height - height) / 2 : scr.height - height - (scr.full ? 0 : 3)
+                        id: mini
+                        x: scr.v ? (tl.e === "left" ? (scr.flush ? 0 : 3) : scr.width - width - (scr.flush ? 0 : 3)) : (scr.width - width) / 2
+                        y: scr.v ? (scr.height - height) / 2 : scr.height - height - (scr.flush ? 0 : 3)
                         radius: Look.sq ? 0 : (scr.full ? 0 : 4)
+                        topLeftRadius: scr.grown && tl.e === "left" ? 0 : radius; topRightRadius: scr.grown && tl.e === "right" ? 0 : radius
+                        bottomLeftRadius: scr.grown && tl.e !== "right" ? 0 : radius; bottomRightRadius: scr.grown && tl.e !== "left" ? 0 : radius
                         color: tl.st === "pills" ? "transparent" : scr.ink
                         Grid {
                             anchors.centerIn: parent
@@ -330,6 +338,8 @@ Item {
                             }
                         }
                     }
+                    Ear { r: scr.grown ? 5 : 0; fill: scr.ink; turn: tl.e === "left" ? 3 : 2; x: scr.v ? (tl.e === "left" ? 0 : scr.width - r) : mini.x - r; y: scr.v ? mini.y - r : scr.height - r }
+                    Ear { r: scr.grown ? 5 : 0; fill: scr.ink; turn: !scr.v ? 3 : (tl.e === "left" ? 0 : 1); x: scr.v ? (tl.e === "left" ? 0 : scr.width - r) : mini.x + mini.width; y: scr.v ? mini.y + mini.height : scr.height - r }
                 }
                 Text { anchors.horizontalCenter: parent.horizontalCenter; y: 56; text: Tr.t(tl.modelData[1])
                     color: tl.on ? pal.inkContainer : pal.fg; font.family: Fonts.main; font.pixelSize: 12; font.weight: tl.on ? Font.DemiBold : Font.Normal }
@@ -374,6 +384,7 @@ Item {
         radius: Look.sq ? 0 : (28)
         color: pal.surface
         border.width: 1; border.color: pal.line
+        Skin { r: bgr.radius; live: true }
         MouseArea { anchors.fill: parent }     // clicks here do not deselect the widget
     }
     Flickable {
@@ -392,7 +403,7 @@ Item {
             // ---- widgets
             Section {
                 id: secWidgets
-                key: "widgets"; visible: ep.mode !== "dock"
+                key: "widgets"; visible: ep.mode !== "dock" && ep.only === ""
                 order: 1
                 open: true
                 icon: "widgets"; glyph: ""; title: Tr.t("Widgets")
@@ -449,7 +460,7 @@ Item {
             // ---- the visualizer (cava)
             Section {
                 id: viz
-                key: "visualizer"; visible: ep.mode !== "dock"
+                key: "visualizer"; visible: ep.mode !== "dock" && (ep.only === "" || ep.only === "visualizer")
                 order: 2
                 readonly property var w: ep.root && ep.root.wins["visualizer"] ? ep.root.wins["visualizer"] : null
                 readonly property bool flat: !!ep.root && ep.root.styleOf("visualizer") === "bars"      // the other styles have ends of their own
@@ -478,15 +489,19 @@ Item {
                         ep.root.wset("visualizer", "flip", w.flp ? "on" : "off")
                         viz.place(v, t); ep.root.saveGeom("visualizer")
                     } }
+                Switchy { visible: viz.edge === Look.barEdge; label: Tr.t("Start after the bar"); on: ep.root ? ep.root.optOf("visualizer", "clear", "on") !== "off" : true; onFlipped: function(v) { ep.root.setOpt("visualizer", "clear", v ? "on" : "off") } }
+                Slide { label: Tr.t("See-through"); unit: " %"; lo: 0; hi: 90; value: viz.w ? Math.round((1 - viz.w.op) * 100) : 0
+                    onMoved: function(v) { if (viz.w) viz.w.op = 1 - Math.round(v) / 100 }
+                    onDone: function(v) { ep.root.patch("visualizer", { opacity: 1 - Math.round(v) / 100 }); ep.root.wset("visualizer", "opacity", (1 - Math.round(v) / 100).toFixed(2)) } }
                 Label { text: Tr.t("Style") }
-                Pills { options: [["rounded", "Rounded"], ["bars", "Bars"], ["pills", "Pills"], ["blocks", "Blocks"], ["peaks", "Peaks"], ["echo", "Echo"], ["liquid", "Liquid"]]; current: ep.root ? ep.root.styleOf("visualizer") : "rounded"
+                Pills { options: [["rounded", "Rounded"], ["bars", "Bars"], ["pills", "Pills"], ["blocks", "Blocks"], ["peaks", "Peaks"], ["echo", "Echo"], ["liquid", "Liquid"], ["hills", "Hills"], ["stems", "Stems"], ["steps", "Steps"]]; current: ep.root ? ep.root.styleOf("visualizer") : "rounded"
                     onChosen: function(v) { ep.root.setStyle("visualizer", v) } }
                 Label { text: Tr.t("Colors") }
                 Pills { options: [["accent", "Theme"], ["gradient", "Gradient"], ["rainbow", "Rainbow"], ["mono", "Mono"]]
                     current: ep.root ? ep.root.optOf("visualizer", "color", "accent") : "accent"
                     onChosen: function(v) { ep.root.setOpt("visualizer", "color", v) } }
                 Label { text: Tr.t("Bars") }
-                Pills { options: [["16", "16"], ["32", "32"], ["48", "48"], ["64", "64"]]
+                Pills { options: [["16", "16"], ["32", "32"], ["48", "48"], ["64", "64"], ["96", "96"], ["128", "128"]]
                     current: ep.root ? String(ep.root.optOf("visualizer", "bars", 64)) : "64"
                     onChosen: function(v) { ep.root.setOpt("visualizer", "bars", v) } }
                 Label { text: Tr.t("How high they go") }
@@ -525,7 +540,7 @@ Item {
             // ---- the terminals (V9.8.1): what runs in the one you picked
             Section {
                 id: secTerm
-                key: "terminal"; visible: ep.mode === "desktop" && wid !== ""
+                key: "terminal"; visible: ep.mode === "desktop" && wid !== "" && (ep.only === "" || ep.only === "terminal")
                 order: 2
                 icon: "terminal"; glyph: "\uf120"; title: ep.root && ep.root.rawInfo && wid !== "" ? Tr.t(ep.root.rawInfo(wid).name) : ""
                 readonly property var ids: ep.mode === "desktop" && ep.root ? ["term", "term2", "term3"].filter(function(x) { return ep.root.on(x) }) : []
@@ -565,8 +580,12 @@ Item {
                         Text { visible: ownF.text === ""; text: Tr.t("A command of your own"); color: pal.dim; font.family: Fonts.main; font.pixelSize: 12 } }
                     TinyBtn { anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; sym: "add"; glyph: "\uf067"; dimmed: ownF.text.trim() === ""; onPicked: ownF.go() }
                 }
+                Label { text: Tr.t("Window") }
+                Pills { options: [["window", Tr.t("Title bar")], ["tab", Tr.t("Tab")], ["plain", Tr.t("Plain")], ["retro", Tr.t("Old screen")]]; current: secTerm.wid !== "" ? ep.root.optOf(secTerm.wid, "frame", "window") : "window"; onChosen: function(v) { Sfx.play("select"); ep.root.setOpt(secTerm.wid, "frame", v) } }
+                Label { text: Tr.t("Colors") }
+                Pills { options: [["kitty", Tr.t("Of your terminal")], ["shell", Tr.t("Of the shell")]]; current: secTerm.wid !== "" ? ep.root.optOf(secTerm.wid, "tint", "kitty") : "kitty"; onChosen: function(v) { Sfx.play("select"); ep.root.setOpt(secTerm.wid, "tint", v) } }
                 Slide { label: Tr.t("Text size"); unit: " px"; lo: 8; hi: 24; value: secTerm.wid !== "" ? Number(ep.root.optOf(secTerm.wid, "px", 13)) : 13; onDone: function(v) { ep.root.setOpt(secTerm.wid, "px", Math.round(v)) } }
-                Label { width: parent.width; wrapMode: Text.WordWrap; text: Tr.t("Click it on the desktop to type in it. It stands still while windows cover it") }
+                Label { width: parent.width; wrapMode: Text.WordWrap; text: Tr.t("Click it on the desktop to type in it. Mark text with the mouse and it is copied. It stands still while windows cover it") }
             }
 
             // ---- the dock (V4.89; it was a window of its own before)
@@ -583,7 +602,7 @@ Item {
                     current: ep.dk ? ep.dk.edge : "bottom"; edge: current; sty: ep.dk ? ep.dk.style : "floating"
                     onChosen: function(v) { ep.dk.setKey("position", v) } }
                 Label { text: Tr.t("Style") }
-                MiniTiles { kind: "style"; options: [["floating", "Floating"], ["pills", "Pills"], ["full", "Full"]]
+                MiniTiles { kind: "style"; options: [["floating", "Floating"], ["edge", "Edge"], ["pills", "Pills"], ["full", "Full"]]
                     current: ep.dk ? ep.dk.style : "floating"; edge: ep.dk ? ep.dk.edge : "bottom"; sty: current
                     onChosen: function(v) { ep.dk.setKey("style", v) } }
                 Label { text: Tr.t("When it shows") }
@@ -612,7 +631,8 @@ Item {
                         model: [["pin", "Pin", "keep", 0xF0403], ["launcher", "All apps", "apps", 0xF003B], ["music", "Music", "music_note", 0xF075A], ["clock", "Clock", "schedule", 0xF0954], ["battery", "Battery", "battery_full", 0xF0079],
                                 ["volume", "Volume", "volume_up", 0xF057E], ["network", "Wi-Fi", "wifi", 0xF05A9], ["bluetooth", "Bluetooth", "bluetooth", 0xF00AF],
                                 ["weather", "Weather", "partly_cloudy_day", 0xF0595], ["sysmon", "CPU & RAM", "memory", 0xF035B], ["search", "App search", "search", 0xF0349],
-                                ["notifications", "Notifications", "notifications", 0xF009A], ["control", "Control center", "tune", 0xF062E], ["power", "Session", "power_settings_new", 0xF0425]]
+                                ["notifications", "Notifications", "notifications", 0xF009A], ["control", "Control center", "tune", 0xF062E], ["power", "Session", "power_settings_new", 0xF0425],
+                                ["spaces", "Workspaces", "view_carousel", 0xF0379], ["quick", "Quick panel", "tune", 0xF062E]]
                         delegate: Rectangle {
                             id: mt
                             required property var modelData
@@ -666,7 +686,8 @@ Item {
                             readonly property var info: ({ apps: ["Apps", 0xF003B, "apps"], pin: ["Pin", 0xF0403, "keep"], launcher: ["All apps", 0xF003B, "apps"], music: ["Music", 0xF075A, "music_note"],
                                 clock: ["Clock", 0xF0954, "schedule"], battery: ["Battery", 0xF0079, "battery_full"], volume: ["Volume", 0xF057E, "volume_up"], network: ["Wi-Fi", 0xF05A9, "wifi"],
                                 bluetooth: ["Bluetooth", 0xF00AF, "bluetooth"], weather: ["Weather", 0xF0595, "partly_cloudy_day"], sysmon: ["CPU & RAM", 0xF035B, "memory"], search: ["App search", 0xF0349, "search"],
-                                notifications: ["Notifications", 0xF009A, "notifications"], control: ["Control center", 0xF062E, "tune"], power: ["Session", 0xF0425, "power_settings_new"] })[modelData] || [modelData, 0x3F, "help"]
+                                notifications: ["Notifications", 0xF009A, "notifications"], control: ["Control center", 0xF062E, "tune"], power: ["Session", 0xF0425, "power_settings_new"],
+                                spaces: ["Workspaces", 0xF0379, "view_carousel"], quick: ["Quick panel", 0xF062E, "tune"] })[modelData] || [modelData, 0x3F, "help"]
                             height: 34
                             width: appsPart ? apT.implicitWidth + 44 : 34 + 30 + 30
                             radius: Look.sq ? 0 : (17)

@@ -66,6 +66,8 @@ PanelWindow {
         radius: Look.sq ? 0 : (28)
         color: pal.surface
         border.width: 1; border.color: pal.line
+        Fog { under: parent }
+        Skin { r: parent.radius }
         opacity: Math.min(1, sc.t * 1.4)
         scale: 0.92 + 0.08 * sc.t
         HoverHandler { id: hov }
@@ -110,7 +112,7 @@ PanelWindow {
                 Act { icon: "edit"; tip: Tr.t("Edit"); onHit: { sc.run(["shot-edit", sc.file]); sc.open = false } }
                 Act { icon: "content_copy"; tip: Tr.t("Copy"); onHit: { Quickshell.execDetached(["bash", "-c", "wl-copy --type image/png < \"$1\"", "_", sc.file]); away.restart() } }
                 Act { icon: "push_pin"; tip: Tr.t("Pin it on the screen"); onHit: { sc.run(["shot-pin", sc.file]); sc.open = false } }
-                Act { icon: "folder_open"; tip: Tr.t("Open the folder"); onHit: { sc.run(["folder", "screenshots"]); sc.open = false } }
+                Act { icon: "folder_open"; tip: Tr.t("Open the folder"); onHit: { Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/rice-folder", sc.file]); sc.open = false } }
                 Act { icon: sc.askDel ? "delete_forever" : "delete"; danger: sc.askDel; tip: sc.askDel ? Tr.t("Click again to delete") : Tr.t("Delete")
                     onHit: {
                         if (!sc.askDel) { sc.askDel = true; away.restart(); return }
