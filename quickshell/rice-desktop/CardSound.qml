@@ -73,10 +73,10 @@ Item {
         CardList { id: dl; width: parent.width; bp: so.bp; maxH: 330
             Text { text: Tr.t("Sound goes to"); color: so.bp.dim; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.DemiBold; leftPadding: 6 }
             Repeater { model: so.sinks
-                delegate: CardRow { required property var modelData; required property int index; bp: so.bp; nth: index; icon: so.iconOf(modelData); name: so.label(modelData); chosen: !!so.sink && so.sink.id === modelData.id; sub: chosen ? Tr.t("In use") : ""; onHit: Pipewire.preferredDefaultAudioSink = modelData } }
+                delegate: CardRow { required property var modelData; required property int index; bp: so.bp; nth: index; icon: so.iconOf(modelData); name: so.label(modelData); chosen: !!so.sink && so.sink.id === modelData.id; sub: chosen ? Tr.t("In use") : ""; onHit: Vol.use(modelData, false) } }
             Text { visible: so.sources.length > 0; text: Tr.t("Microphones"); color: so.bp.dim; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.DemiBold; leftPadding: 6; topPadding: 6 }
             Repeater { model: so.sources
-                delegate: CardRow { required property var modelData; required property int index; bp: so.bp; nth: index + 2; icon: "mic"; name: so.label(modelData); chosen: !!so.source && so.source.id === modelData.id; sub: chosen ? Tr.t("In use") : ""; onHit: Pipewire.preferredDefaultAudioSource = modelData } }
+                delegate: CardRow { required property var modelData; required property int index; bp: so.bp; nth: index + 2; icon: "mic"; name: so.label(modelData); chosen: !!so.source && so.source.id === modelData.id; sub: chosen ? Tr.t("In use") : ""; onHit: Vol.use(modelData, true) } }
             CardRow { bp: so.bp; nth: 4; icon: "tune"; name: Tr.t("More sound settings"); sub: "pavucontrol"; onHit: { so.bp.close(); Quickshell.execDetached(["bash", "-c", "pavucontrol || pwvucontrol"]) } }
         }
     }

@@ -308,6 +308,33 @@ def kbd_clean(v):
     return v if re.fullmatch(r"[A-Za-z0-9_:()+\-]*(,[A-Za-z0-9_:()+\-]*)*", v) else ""
 
 
+def kbd_fit(layouts, variants):
+    """one variant for every layout, in the same order ("us,ro" and ",std"). Until V10.02 the empty one in front was lost, so Romanian's
+    "standard" landed on English, a layout that does not have it, and Hyprland said "invalid config": such a list is put right here"""
+    lays = [x for x in layouts.split(",")] if layouts else []
+    vs = [x.strip().strip("\"'").strip() for x in str(variants or "").split(",")]
+    vs = [x if re.fullmatch(r"[A-Za-z0-9_-]*", x) else "" for x in vs]
+    if not any(vs):
+        return ""
+    has = {}
+
+    def ok(lay, v):
+        if lay not in has:
+            has[lay] = {a for a, _ in xkb_variants(lay)}
+        return v == "" or v in has[lay]
+    known = bool(xkb_variants_all())
+    if len(vs) != len(lays):
+        out = [""] * len(lays)
+        for v in [x for x in vs if x]:
+            at = [i for i, lay in enumerate(lays) if out[i] == "" and known and ok(lay, v)]
+            if at:
+                out[at[0]] = v
+        vs = out
+    elif known:
+        vs = [v if ok(lay, v) else "" for lay, v in zip(lays, vs)]
+    return ",".join(vs) if any(vs) else ""
+
+
 def load():
     try:
         s = json.load(open(ST))
@@ -318,10 +345,12 @@ def load():
     if not isinstance(s["kbd"], dict):
         s["kbd"] = {}
     # a broken value saved by an older version is mended here; a plain "us" is the default, so nothing is set
-    for k in ("layouts", "variants", "options"):
+    for k in ("layouts", "options"):
         if k in s["kbd"]:
             s["kbd"][k] = kbd_clean(s["kbd"][k])
-    if s["kbd"].get("layouts", "") in ("", "us"):
+    if s["kbd"].get("variants"):
+        s["kbd"]["variants"] = kbd_fit(s["kbd"].get("layouts", ""), s["kbd"]["variants"])
+    if s["kbd"].get("layouts", "") in ("", "us") and not s["kbd"].get("variants"):
         s["kbd"].pop("layouts", None)
     return s
 
@@ -1374,10 +1403,11 @@ def cmd_kbd_variants(layout):
 def cmd_kbd_state():
     s = load()
     lay, active = kbd_current()
+    k = s["kbd"] if s["kbd"].get("layouts") else kbd_found()
     cnt = xkb_variant_counts()
     print(json.dumps({"layouts": [x for x in lay.split(",") if x], "active": active,
-                      "variants": (s["kbd"].get("variants") or "").split(","),
-                      "options": s["kbd"].get("options", ""),
+                      "variants": (k.get("variants") or "").split(","),
+                      "options": k.get("options") or s["kbd"].get("options", ""),
                       "all": [{"id": a, "name": b, "n": cnt.get(a, 0)} for a, b in xkb_layouts()]}))
 
 
@@ -1402,13 +1432,19 @@ def cmd_kbd_set(layouts):
     if not lays:
         die("no layout")
     s = load()
+    was = s["kbd"] if s["kbd"].get("layouts") else kbd_found() or {"layouts": "us"}
+    had = set(zip(was["layouts"].split(","), ((was.get("variants") or "") + "," * 4).split(",")))
     s["kbd"]["layouts"] = ",".join(lays)
-    s["kbd"]["variants"] = ",".join(vars_) if any(vars_) else ""
+    s["kbd"]["variants"] = kbd_fit(",".join(lays), ",".join(vars_))
     if len(lays) > 1 and not s["kbd"].get("options"):
         s["kbd"]["options"] = "grp:alt_shift_toggle"
     save(s)
     ev("hl.config(%s)" % kbd_lua(s["kbd"]))
     kbd_remember(",".join(lays))
+    # the one you just added is the one you type with now (it waited behind English, so nothing seemed to have happened)
+    new = [i for i, x in enumerate(zip(lays, vars_)) if x not in had]
+    if len(lays) > 1 and new:
+        sh([BIN + "/rice-wm", "kbd-to", str(new[-1])])
     print("Keyboard: " + ", ".join(lays))
 
 
@@ -1444,20 +1480,14 @@ def kbd_from_files():
                 for pat in pats[k]:
                     m = re.search(pat, txt, re.M)
                     if m:
-                        found[k] = kbd_clean(m.group(1))
+                        found[k] = kbd_fit(lay, m.group(1)) if k == "variants" else kbd_clean(m.group(1))
                         break
             return found
     return found
 
 
-def cmd_kbd_remember():
-    """Before an update: the keyboard layout in use now (set by hand in hyprland.lua or niri's config, or by another
-    tool) is kept in hypr.json when the Settings app has none, so the update does not put the keyboard back to US.
-    Hyprland is asked first; when it cannot answer (niri, a terminal without Hyprland, a getoption that answers in
-    another shape), the config files are read."""
-    s = load()
-    if s["kbd"].get("layouts"):
-        return
+def kbd_found():
+    """{layouts, variants, options} in use now that are not ours: Hyprland is asked first, else the config files say it ({}: plain us)"""
     k = {}
     if not TOLD and shutil.which("hyprctl"):
         def opt(n):
@@ -1470,11 +1500,27 @@ def cmd_kbd_remember():
                 if isinstance(v, str) and v.strip() and v.strip() != "[[EMPTY]]":
                     return v.strip()
             return ""
-        lay = kbd_clean(opt("kb_layout"))
-        if lay and lay != "us":
-            k = {"layouts": lay, "variants": kbd_clean(opt("kb_variant")), "options": kbd_clean(opt("kb_options"))}
-    if not k:
-        k = kbd_from_files()
+        lay, var = kbd_clean(opt("kb_layout")), opt("kb_variant")
+        if lay and (lay != "us" or kbd_fit(lay, var)):
+            k = {"layouts": lay, "variants": kbd_fit(lay, var), "options": kbd_clean(opt("kb_options"))}
+    return k or kbd_from_files()
+
+
+def cmd_kbd_remember():
+    """Before an update: the keyboard layout in use now (set by hand in hyprland.lua or niri's config, or by another
+    tool) is kept in hypr.json when the Settings app has none, so the update does not put the keyboard back to US.
+    Hyprland is asked first; when it cannot answer (niri, a terminal without Hyprland, a getoption that answers in
+    another shape), the config files are read."""
+    s = load()
+    if s["kbd"].get("layouts"):
+        try:
+            raw = json.load(open(ST)).get("kbd") or {}
+        except Exception:
+            raw = {}
+        if (raw.get("variants") or "") != (s["kbd"].get("variants") or ""):
+            save(s)                 # (a list of variants that had lost its order, V10.02 and before)
+        return
+    k = kbd_found()
     if not k.get("layouts"):
         return
     s["kbd"]["layouts"] = k["layouts"]
@@ -1620,8 +1666,9 @@ def cmd_kbd_options(opts):
     if opts and not re.fullmatch(r"[a-z0-9_:,]+", opts):
         die("bad options")
     s = load()
+    if not s["kbd"].get("layouts"):
+        s["kbd"].update(kbd_found() or {"layouts": kbd_current()[0]})
     s["kbd"]["options"] = opts
-    s["kbd"].setdefault("layouts", kbd_current()[0])
     save(s)
     ev("hl.config(%s)" % kbd_lua(s["kbd"]))
     print("Keyboard switch: " + (opts or "none"))

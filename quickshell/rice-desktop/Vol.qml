@@ -1,6 +1,7 @@
 pragma Singleton
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.Pipewire
 import QtQuick
 
 // The volume curve (Settings > Sound > Volume, rice-sound): every slider and wheel of the shell shows and sets the
@@ -22,6 +23,10 @@ Singleton {
     function of(n) { return n && n.audio ? ui(n.audio.volume) : 0 }
     // an app that plays (a stream). Which way isSink points for streams changed in Quickshell 0.2 (it has `type` since then)
     function isApp(n) { return !!n && !!n.audio && n.isStream && !isEq(n) && (n.type !== undefined ? n.isSink : !n.isSink) }
+    // V10.03: the sound goes to this output (or comes from this microphone): rice-sound says it to PipeWire and brings along what an app
+    // was tied to before. (Quickshell's own way did nothing in the Rust shell, and left such apps where they were)
+    function use(n, mic) { if (!n) return; if (mic) Pipewire.preferredDefaultAudioSource = n; else Pipewire.preferredDefaultAudioSink = n
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/rice-sound", mic ? "input" : "output", String(n.id)]) }
     // the equalizer stands between the apps and the speakers: it is neither (rice-equalizer)
     function isEq(n) { return !!n && (n.name || "").indexOf("rice_eq") === 0 }
     function set(n, d) { if (n && n.audio) { n.audio.muted = false; n.audio.volume = pw(d) } }

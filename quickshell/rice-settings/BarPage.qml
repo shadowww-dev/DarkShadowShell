@@ -51,7 +51,8 @@ Item {
         { k: "dynamic", n: "Dynamic", d: "Tonal pills and an island that grows" },
         { k: "floating", n: "Floating", d: "The same bar as a rounded card below the edge" },
         { k: "notch", n: "Notch", d: "Three notches that open for their cards" },
-        { k: "islands", n: "Islands", d: "A pill for each side" }
+        { k: "islands", n: "Islands", d: "A pill for each side" },
+        { k: "pills", n: "Pills", d: "A pill for every module" }
     ]
     readonly property var wsStyles: [
         { k: "dots", n: "Dots" }, { k: "lines", n: "Lines" }, { k: "squares", n: "Squares" }, { k: "rings", n: "Rings" },
@@ -146,7 +147,7 @@ Item {
                         anchors.centerIn: parent
                                                 opacity: cl.on && wm.slide ? 0 : 1
                         width: wm.stretchy ? parent.width : (wm.st === "lines" ? cl.s * 0.16 : (wm.st === "bubbles" ? cl.s * 0.88 : cl.s * 0.5))
-                        height: wm.st === "dots" ? (cl.on ? cl.s * 0.62 : cl.s * 0.42) : (wm.st === "lines" ? (cl.busy ? cl.s * 0.7 : cl.s * 0.5)
+                        height: wm.st === "dots" ? (cl.on ? cl.s * 0.85 : cl.s * 0.42) : (wm.st === "lines" ? (cl.busy ? cl.s * 0.7 : cl.s * 0.5)
                               : (wm.st === "bubbles" || wm.st === "numpills" ? cl.s * 0.88 : width))
                         radius: M3.sq ? 0 : M3.rk * (wm.st === "squares" ? width * 0.28 : Math.min(width, height) / 2)
                         color: cl.on && wm.stretchy ? wm.acc
@@ -161,7 +162,7 @@ Item {
                     }
                     Text {
                         anchors.centerIn: parent
-                        visible: wm.numbered
+                        visible: wm.numbered || (wm.st === "dots" && cl.on && cl.s > 18 && page.sty !== "islands" && page.sty !== "pills")      // (as on the bar)
                         text: String(index + 1)
                         font.family: Fonts.main; font.pixelSize: Math.max(6, cl.s * 0.5); font.weight: cl.on ? Font.Bold : Font.Medium
                         color: cl.on ? M3.inkPrimary : Qt.rgba(wm.ink.r, wm.ink.g, wm.ink.b, cl.busy ? 0.9 : 0.45)
@@ -225,7 +226,7 @@ Item {
         readonly property bool single: st === "one" || st === "capsule"
         readonly property bool roots: flow || notch || st === "floating"
         readonly property real g: flow || (notch && st !== "capsule") ? 0 : u * 0.28
-        readonly property bool tonal: st !== "islands"
+        readonly property bool tonal: st !== "islands" && st !== "pills"
         readonly property color barC: tonal ? M3.surface : Qt.rgba(0.1, 0.1, 0.11, 0.94)
         radius: M3.sq ? 0 : M3.rk * 4
         color: M3.surfaceLowest
@@ -295,13 +296,18 @@ Item {
             Part { ms: ms; aw: barArea.width; id: pc; px: ms.single ? pl.px + pl.pw + ms.u * 0.4 : ms.st === "wings" ? pl.px + pl.pw : (barArea.width - pw) / 2; pw: barArea.width * 0.2 }
             Part { ms: ms; aw: barArea.width; id: pr; px: ms.single ? pc.px + pc.pw + ms.u * 0.4 : barArea.width - pw - (ms.st === "drops" ? barArea.width * 0.09 : ms.roots ? barArea.p : 0); pw: ms.u * 2.4 }
             Drip { id: drip; ms: ms; l: pc.px; w: pc.pw }
+            // pills: one for every module
+            Repeater {
+                model: ms.st === "pills" ? [[pl.px, ms.u * 0.9], [pl.px + ms.u * 1.0, wsL.width + barArea.p * 2], [pc.px, pc.pw], [pr.px, ms.u * 0.9], [pr.px + ms.u, pr.pw - ms.u]] : []
+                delegate: Rectangle { required property var modelData; x: modelData[0]; width: modelData[1]; height: ms.u; radius: M3.sq ? 0 : M3.rk * height / 2; color: ms.barC }
+            }
             // what sits on the parts: the launcher, the workspaces, the clock, three icons
-            Rectangle { x: pl.px + barArea.p; anchors.verticalCenter: parent.verticalCenter
+            Rectangle { x: pl.px + barArea.p + (ms.st === "pills" ? ms.u * 0.01 : 0); anchors.verticalCenter: parent.verticalCenter
                 width: ms.u * 0.56; height: width; radius: M3.sq ? 0 : M3.rk * width / 2; color: ms.tonal ? M3.primary : M3.ink }
-            WsMini { id: wsL; x: pl.px + barArea.p + ms.u * 0.85; anchors.verticalCenter: parent.verticalCenter
+            WsMini { id: wsL; x: pl.px + barArea.p + ms.u * (ms.st === "pills" ? 1 : 0.85); anchors.verticalCenter: parent.verticalCenter
                 st: ms.ws; u: ms.u * 0.6; ink: M3.ink; acc: ms.tonal ? M3.primary : M3.ink }
             Rectangle { anchors.centerIn: pc; width: pc.width * 0.55; height: ms.u * 0.26; radius: height / 2; color: Qt.rgba(1, 1, 1, 0.7) }
-            Row { x: pr.px + (pr.pw - width) / 2; anchors.verticalCenter: parent.verticalCenter; spacing: ms.u * 0.22
+            Row { x: pr.px + (pr.pw - width) / 2 + (ms.st === "pills" ? ms.u * 0.1 : 0); anchors.verticalCenter: parent.verticalCenter; spacing: ms.u * (ms.st === "pills" ? 0.45 : 0.22)
                 Repeater { model: 3; Rectangle { width: ms.u * 0.3; height: width; radius: M3.sq ? 0 : M3.rk * width / 2; color: Qt.rgba(1, 1, 1, 0.65) } } }
         }
     }

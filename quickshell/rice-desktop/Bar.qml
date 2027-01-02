@@ -12,7 +12,7 @@ import QtQuick.Shapes
 // The DarkShadow bar: the bar of this shell, made in Quickshell (Settings > Bar).
 // Styles: flow (V8.10: one calm bar along the whole edge with round corners under its ends), floating (the same bar, a
 // rounded card a little below the edge), notch (V9.1.7: every part grows out of the edge: one in each corner, one in the middle),
-// dynamic (Material 3: tonal pills in your theme color), islands (a quiet pill for each side). V10: one, capsule, drops, wings.
+// dynamic (Material 3: tonal pills in your theme color), islands (a quiet pill for each side), pills (one for each module). V10: one, capsule, drops, wings.
 // V9.1.7: in every style the cards pour out of the part of the bar you clicked and are one piece with it (Joint.qml); a notch opens
 // as wide as its card. The island in the middle grows into the player, the volume, the workspace, notifications and recording
 // (DynIsland.qml). Auto-hide: it slides away and a thin strip at the edge brings it back.
@@ -42,8 +42,8 @@ PanelWindow {
     Behavior on barK { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
     // the style asked for; the bar fades and settles into it (sty follows want once the old look has gone)
     readonly property string want: bc.style === undefined || bc.style === "" ? "flow"
-        : (bc.style === "google" ? "dynamic" : (bc.style === "flat" ? "flow" : bc.style === "pills" ? "islands" : bc.style === "notch" && bc.notch_all === true ? "one"
-        : ["flow", "islands", "notch", "floating", "one", "capsule", "drops", "wings"].indexOf(bc.style) >= 0 ? bc.style : "dynamic"))
+        : (bc.style === "google" ? "dynamic" : (bc.style === "flat" ? "flow" : bc.style === "notch" && bc.notch_all === true ? "one"
+        : ["flow", "islands", "pills", "notch", "floating", "one", "capsule", "drops", "wings"].indexOf(bc.style) >= 0 ? bc.style : "dynamic"))
     property string sty: "dynamic"
     property real swap: 0                       // 0 shown .. 1 gone (while the style changes)
     property bool styReady: false
@@ -89,7 +89,7 @@ PanelWindow {
     readonly property bool flow: sty === "flow"
     readonly property real flowR: (flow || notch) && !Look.sq ? 20 * Look.rk : 0
     readonly property color flowFill: liftSurface(gp.surface)
-    readonly property bool goo: sty !== "islands"     // the Material 3 look of the Dynamic style
+    readonly property bool goo: sty !== "islands" && sty !== "pills"     // the Material 3 look of the Dynamic style
     // the launcher and the game hub pour out of these too (Pour.qml, Launcher.qml)
     readonly property bool roots: flow || card || notch
     readonly property real pourEdge: barH + gap
@@ -139,7 +139,8 @@ PanelWindow {
     readonly property bool hasIsland: on && laid(lay, "island")
     property Item islSlot: null                 // where the island sits in its zone
     // V10, Dynamic: what belongs together has a pill of its own: the logo and the workspaces, the music, the tray, the bell ...
-    readonly property bool split: sty === "dynamic"
+    readonly property bool split: sty === "dynamic" || each
+    readonly property bool each: sty === "pills"            // V10.03: back again: a pill for every module
     readonly property var kin: ({ launcher: "a", workspaces: "a", title: "t", music: "m", visualizer: "m", tray: "y", weather: "w", sysmon: "w", island: "i", notifications: "n", volume: "q", network: "q", bluetooth: "q", battery: "q", quick: "q", power: "q" })
     property var pills: []
     readonly property bool islAlone: split || ["left", "center", "right"].some(function(z) { const m = lay[z] || []; return m.length === 1 && m[0] === "island" })
@@ -494,7 +495,7 @@ PanelWindow {
         case "visualizer": return mViz
         case "weather": return mWeather
         case "sysmon": return mSysmon
-        case "music": return split ? mSong : mMusic
+        case "music": return split && !each ? mSong : mMusic
         case "quick": return mQuick
         }
         return null
@@ -908,7 +909,7 @@ PanelWindow {
     // ---------- V9.1.7: the part of the bar a card comes out of ----------
     readonly property color skin: flow || card || notch ? flowFill : bg
     readonly property bool cardGrows: notch
-    readonly property real joinSpan: sty === "dynamic" || sty === "islands" ? 0.22 : 0
+    readonly property real joinSpan: split || sty === "islands" ? 0.22 : 0
     // Use the surface that actually draws behind the island: a notch, a shared zone, or the island's own pill.
     readonly property var islHost: notch ? (hostAt(isl.cx) || whole)
         : (roots || isl.ghost ? whole : (isl.flatRest && isl.zone && isl.zone.any ? isl.zone : isl))
@@ -1186,14 +1187,15 @@ PanelWindow {
         readonly property var bits: {
             const l = []
             if (parts) for (let i = 0; i < mods.length; i++) {
-                const g = bar.kin[mods[i]] || "q"
+                const g = bar.each && mods[i] !== "island" ? mods[i] : bar.kin[mods[i]] || "q"
                 if (l.length && l[l.length - 1].g === g) l[l.length - 1].b = i; else l.push({ g: g, a: i, b: i })
             }
             return l.filter(function(b) { return b.g !== "i" })
         }
         readonly property color pillFill: tint ? Qt.alpha(gp.container, bar.alpha) : bar.bg
         // the gap between modules lives inside each module, so a module that comes or goes slides the others
-        readonly property real sp: bar.goo ? 2 : 14
+        readonly property real sp: bar.goo || bar.each ? 2 : 14
+        readonly property real hem: bar.each ? 12 : 6           // the room in a pill, at its ends
         // a card comes out of it (hostAt)
         readonly property real hx: x
         readonly property real hw: width
@@ -1202,7 +1204,7 @@ PanelWindow {
         readonly property real oR: soft ? bar.outOf(zone, true) : radius
         topLeftRadius: bar.atBottom ? oL : radius; topRightRadius: bar.atBottom ? oR : radius
         bottomLeftRadius: bar.atBottom ? radius : oL; bottomRightRadius: bar.atBottom ? radius : oR
-        width: Math.max(0, row.width - sp) + (soft && any && !onlyIsland ? (bar.goo ? 12 : 28) : 0)
+        width: Math.max(0, row.width - sp) + (soft && any && !onlyIsland ? (bar.split ? 2 * hem : bar.goo ? 12 : 28) : 0)
         height: bar.barH
         radius: Look.sq ? 0 : Look.rk * (height / 2)
         readonly property bool blurThrough: bar.hostPainted(zone)
@@ -1218,8 +1220,8 @@ PanelWindow {
                 readonly property var mine: bar.slots.filter(function(s) { return s && s.home === zone && s.nth >= modelData.a && s.nth <= modelData.b && s.k > 0.01 })
                 readonly property bool any: mine.length > 0
                 readonly property bool onlyIsland: false
-                readonly property real x0: { let v = 1e6; for (const s of mine) v = Math.min(v, s.x + s.lead * s.k); return any ? v + row.x - 6 : 0 }
-                readonly property real x1: { let v = 0; for (const s of mine) v = Math.max(v, s.x + s.width); return any ? v + row.x + 6 - zone.sp : 0 }
+                readonly property real x0: { let v = 1e6; for (const s of mine) v = Math.min(v, s.x + s.lead * s.k); return any ? v + row.x - zone.hem : 0 }
+                readonly property real x1: { let v = 0; for (const s of mine) v = Math.max(v, s.x + s.width); return any ? v + row.x + zone.hem - zone.sp : 0 }
                 // (as a host for the cards: see hostAt)
                 readonly property real hx: zone.x + x0
                 readonly property real hw: Math.max(0, x1 - x0)
@@ -1255,7 +1257,7 @@ PanelWindow {
                     readonly property var home: zone
                     readonly property int nth: index
                     // the first one of a pill keeps away from the pill before it
-                    readonly property real lead: zone.parts && index > 0 && bar.kin[zone.mods[index - 1]] !== bar.kin[modelData] ? 20 : 0
+                    readonly property real lead: bar.each && zone.parts && index > 0 ? (isle || zone.mods[index - 1] === "island" ? 18 : 30) : zone.parts && index > 0 && bar.kin[zone.mods[index - 1]] !== bar.kin[modelData] ? 20 : 0
                     // where it is in the bar, for a card that comes out of it
                     readonly property real hw: full
                     readonly property real hx: zone.x + row.x + x + lead * k + (width - lead * k - full) / 2
@@ -1385,7 +1387,7 @@ PanelWindow {
         Ear { id: footL; opacity: bar.barK; r: bar.flowR; fill: bar.flowFill; turn: bar.atBottom ? 3 : 0; visible: (bar.flow || (nl.visible && bar.notchSides && !bar.drops)) && !Look.sq && bar.barK > 0.01 && barPop.nearL < 0.6; x: 0; y: bar.atBottom ? -r : bar.barH }
         Ear { id: footR; opacity: bar.barK; r: bar.flowR; fill: bar.flowFill; turn: bar.atBottom ? 2 : 1; visible: (bar.flow || (nr.visible && bar.notchSides && !bar.drops)) && !Look.sq && bar.barK > 0.01 && barPop.nearR < 0.6; x: body.width - r; y: bar.atBottom ? -r : bar.barH }
 
-        readonly property bool soft: bar.sty === "islands" || bar.sty === "dynamic"
+        readonly property bool soft: bar.sty === "islands" || bar.split
         readonly property real edge: bar.drops ? 72 : bar.roots ? 10 : 0
         // notch: every zone sits inside one notch in the middle of the edge
         readonly property real ngap: 22

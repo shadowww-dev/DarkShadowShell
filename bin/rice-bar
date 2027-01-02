@@ -26,7 +26,7 @@ DEFAULTS = {"style": "flow", "position": "top", "height": 38, "workspaces": 5,
             "island_date": True, "island_weather": True, "island_charge": True, "island_off": False, "island_tab": "today", "island_close": 4,
             "logo_color": "default", "title_icon": "right", "clock_look": "line", "logo_move": False, "logo_live": True,
             "ws_anim": "bouncy", "batt_style": "pixel", "batt_tint": "theme"}
-CHOICES = {"style": ("flow", "one", "capsule", "drops", "wings", "notch", "dynamic", "floating", "islands"), "position": ("top", "bottom", "left", "right"),
+CHOICES = {"style": ("flow", "one", "capsule", "drops", "wings", "notch", "dynamic", "floating", "islands", "pills"), "position": ("top", "bottom", "left", "right"),
            "ws_style": ("dots", "pacman", "letters", "numbers", "lines", "squares", "rings", "bubbles", "numpills"),
            "ws_anim": ("bouncy", "smooth", "snappy"),
            "batt_style": ("pixel", "capsule", "ring", "upright", "outline", "segments", "number"), "batt_tint": ("theme", "white", "signs"), "title_icon": ("left", "right", "off"), "clock_look": ("line", "soft", "bubbles", "stack", "big"),
@@ -35,7 +35,7 @@ CHOICES = {"style": ("flow", "one", "capsule", "drops", "wings", "notch", "dynam
                     "manjaro", "linuxmint", "opensuse", "void", "alpine", "pop", "kali", "centos", "raspbian",
                     "elementary", "zorin", "nobara", "artix", "slackware", "mageia", "rocky")}
 # bar styles that are gone (flat since V9.1.7), and the closest one there is
-GONE_STYLES = {"island": "floating", "edge": "notch", "frame": "flow", "flat": "flow", "pills": "islands"}
+GONE_STYLES = {"island": "floating", "edge": "notch", "frame": "flow", "flat": "flow"}
 BOOLS = ("seconds", "autohide", "shadow", "island_dynamic", "island_hover", "island_audio_wave", "island_volume", "island_ws", "island_notifs",
          "island_date", "island_weather", "island_charge", "island_off", "logo_move", "logo_live")
 RANGES = {"height": (28, 56), "workspaces": (3, 10), "opacity": (0.3, 1.0), "tray_size": (12, 28), "island_close": (2, 10)}

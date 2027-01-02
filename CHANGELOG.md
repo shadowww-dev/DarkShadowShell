@@ -1,5 +1,12 @@
 # Changelog
 
+## V10.03: fixes
+- **The sound goes where you send it.** Picking another output or microphone in the sound card did nothing in the Rust shell. Now it switches, and an app that was tied to another output before (in pavucontrol) comes along.
+- **Your keys can be changed again** (Settings > System > Keybinds). The pencils had been missing since V10. A click anywhere on a line opens it now, and what already uses the keys is named in words.
+- **Keyboard layouts with a variant,** such as Romanian (standard): after the next change in Settings the variant was given to English, and Hyprland said "invalid config". Each layout keeps its own; a list that was already mixed up is put right by the update. And the layout you add is the one you type with at once.
+- **Pills are back,** a style of the bar with a pill for every module, also for a bar at the side.
+- **The workspaces look the same on the bar and in Settings:** round dots, and the number on the open one.
+
 ## V10.02: To-do and Note are back, one slider for every corner, and a power mode that stays
 - **To-do and Note are back on the desktop,** made anew (Edit mode, or Settings > Desktop > Widgets). To-do: a card, only the next one, a ring that closes as you go, or right on the wallpaper. Click and write, Enter adds, `!` in front makes it important, tick it off, click a task to change it, and undo what you threw away. Note: a folded sheet, a pile you can leaf through, a card, or big on the wallpaper; as many notes as you like, and they are the same ones as in the Tools. A list or a note from the widgets before V8.50 is taken over.
 - **Roundness, from 0 to 100** (Settings > Bar): square, round, or anything between. It is for everything in the shell at once: the bar in every style, its cards, notifications, the panels, the dock, the launcher, the widgets, the tools, Settings, the apps and the lock screen. It turns while you drag. The corners of your windows have their own setting, as before.

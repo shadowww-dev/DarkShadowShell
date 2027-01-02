@@ -14,6 +14,7 @@
   rice-wm size TITLE W H          this size for that window, in the middle (sway, DriftWM)
   rice-wm window TITLE             "MONITOR x y w h" of the window with this title (relative to its monitor)
   rice-wm kbd-next                 next keyboard layout
+  rice-wm kbd-to N                 the N-th keyboard layout (0 is the first)
   rice-wm kbd                      JSON: {names: [...], active: "Polish"}
 
 Scripts and the Quickshell apps call this, so each of them works on all of them.
@@ -23,6 +24,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 HOME = os.path.expanduser("~")
 BIN = HOME + "/.local/bin"
@@ -383,6 +385,24 @@ def kbd_next():
     return False
 
 
+def kbd_to(n):
+    """V10.03: straight to one layout"""
+    wm = detect()
+    if wm == "sway":
+        return tool(wm).do("input type:keyboard xkb_switch_layout %d" % n)
+    if wm == "niri":
+        time.sleep(1.2)                    # (it looks at its config twice a second)
+        return quiet(["niri", "msg", "action", "switch-layout", str(n)])
+    if wm == "hyprland":
+        if quiet(["hyprctl", "switchxkblayout", "all", str(n)]):
+            return True
+        ok = [quiet(["hyprctl", "switchxkblayout", k.get("name", ""), str(n)]) for k in (hj("devices") or {}).get("keyboards", []) if k.get("main")]
+        return any(ok)
+    # MangoWM and DriftWM only know "the next one": they begin with the first after a change
+    time.sleep(0.5)
+    return all([kbd_next() for _ in range(n)])
+
+
 def main(a):
     c = a[1] if len(a) > 1 else "name"
     r = a[2:]
@@ -415,6 +435,8 @@ def main(a):
         sys.exit(0 if detect() in OTHERS and tool(detect()).size(r[0], r[1], r[2]) else 1)
     elif c == "kbd":
         print(json.dumps(kbd()))
+    elif c == "kbd-to" and len(r) == 1 and r[0].isdigit():
+        sys.exit(0 if kbd_to(int(r[0])) else 1)
     elif c == "kbd-next":
         sys.exit(0 if kbd_next() else 1)
     else:

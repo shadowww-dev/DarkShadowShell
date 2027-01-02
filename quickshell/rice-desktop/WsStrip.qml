@@ -29,7 +29,7 @@ Item {
     readonly property color wMid: host.goo ? gp.inkContainer : Look.mist(0.62)
     readonly property color wFaint: host.goo ? gp.track : Look.mist(0.24)
     // every workspace has the same width, so nothing in the row moves; what moves is one marker that slides
-    readonly property real cw: dots ? 16 : ((st === "lines" ? 12 : (st === "bubbles" ? 27 : (st === "numpills" ? 26 : (st === "rings" || st === "squares" ? 20 : 22)))))
+    readonly property real cw: dots ? 11 : ((st === "lines" ? 12 : (st === "bubbles" ? 27 : (st === "numpills" ? 26 : (st === "rings" || st === "squares" ? 20 : 22)))))
     readonly property int count: host.maxWs()
     readonly property int fi: wsm.on - 1
     readonly property bool fiOk: fi >= 0 && fi < count
@@ -96,7 +96,7 @@ Item {
                 Rectangle {
                     visible: wsm.dots
                     anchors.centerIn: parent
-                    width: parent.width; height: host.goo && act ? 22 : (host.goo ? 10 : 14); radius: Look.sq ? 0 : Look.rk * (height / 2)
+                    width: parent.width; height: act ? (host.goo ? 22 : 14) : width; radius: Look.sq ? 0 : Look.rk * (height / 2)
                     Behavior on height { NumberAnimation { duration: host.wsDur; easing.type: host.wsEase; easing.overshoot: 1.4 } }
                     color: host.goo ? (act ? host.wsTint(wid) : (occ ? gp.inkContainer : gp.track))
                                    : (act ? host.wsTint(wid) : (occ ? Look.mist(0.62) : Look.mist(0.24)))

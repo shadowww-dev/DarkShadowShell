@@ -472,7 +472,7 @@
  "Frame rate": "Klatki na sekundę",
  "Frame width": "Grubość ramki",
  "Free fonts from Google Fonts. Download one, then use it for the text, for everything, or in the terminal.": "Darmowe czcionki z Google Fonts. Pobierz jedną, potem użyj jej do tekstu, wszędzie albo w terminalu.",
- "Free to use.": "Do darmowego użytku.",
+ "Free to use.": "Wolne.",
  "Freed %1": "Zwolniono %1",
  "Freed %1 here; finish the rest in the terminal": "Zwolniono tu %1; resztę dokończ w terminalu",
  "Fri": "Pt",
@@ -3241,5 +3241,7 @@
  "Keep the mode I picked": "Pilnuj trybu, który wybrałem",
  "Some laptops and programs put it back to Balanced by themselves. The shell then turns yours on again, and tells you when it cannot": "Niektóre laptopy i programy same wracają do trybu zrównoważonego. Powłoka włącza wtedy Twój z powrotem i mówi, gdy się nie da",
  "Your tasks. Click to write, tick them off": "Twoje zadania. Kliknij, pisz i odhaczaj",
- "Write on the desktop. The same notes as in the Tools": "Pisz na pulpicie. Te same notatki co w Narzędziach"
+ "Write on the desktop. The same notes as in the Tools": "Pisz na pulpicie. Te same notatki co w Narzędziach",
+ "A pill for every module": "Osobna pigułka dla każdego modułu",
+ "This one is fixed. Add your own at the end of this page": "Ten jest stały. Własne dodasz na dole strony"
 }

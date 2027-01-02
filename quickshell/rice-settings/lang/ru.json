@@ -460,7 +460,7 @@
  "Frame rate": "Частота кадров",
  "Frame width": "Ширина рамки",
  "Free fonts from Google Fonts. Download one, then use it for the text, for everything, or in the terminal.": "Бесплатные шрифты из Google Fonts. Скачайте один и используйте для текста, для всего или в терминале.",
- "Free to use.": "Можно использовать бесплатно.",
+ "Free to use.": "Свободно.",
  "Freed %1": "Освобождено %1",
  "Freed %1 here; finish the rest in the terminal": "Здесь освобождено %1; остальное завершите в терминале",
  "Fri": "Пт",
@@ -2921,5 +2921,7 @@
  "Keep the mode I picked": "Сохранять выбранный режим",
  "Some laptops and programs put it back to Balanced by themselves. The shell then turns yours on again, and tells you when it cannot": "Некоторые ноутбуки и программы сами возвращают сбалансированный режим. Оболочка снова включит ваш и скажет, если не получается",
  "Your tasks. Click to write, tick them off": "Ваши задачи. Нажмите, пишите и отмечайте",
- "Write on the desktop. The same notes as in the Tools": "Пишите на рабочем столе. Те же заметки, что в Инструментах"
+ "Write on the desktop. The same notes as in the Tools": "Пишите на рабочем столе. Те же заметки, что в Инструментах",
+ "A pill for every module": "Отдельная пилюля для каждого модуля",
+ "This one is fixed. Add your own at the end of this page": "Это постоянное. Свои добавьте внизу страницы"
 }

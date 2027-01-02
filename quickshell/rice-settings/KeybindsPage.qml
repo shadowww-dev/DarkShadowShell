@@ -315,6 +315,8 @@ Item {
                                 height: 52
                                 color: rh.hovered ? M3.surfaceHigh : "transparent"
                                 HoverHandler { id: rh }
+                                // (the whole line, not only the pencil)
+                                MouseArea { anchors.fill: parent; cursorShape: parent.editable ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: { if (parent.editable) page.editing = modelData; else if (page.ctl) page.ctl.status = I18n.t("This one is fixed. Add your own at the end of this page") } }
                                 readonly property bool editable: !!modelData[2] && !!page.km.loaded
                                 T { x: 18; anchors.verticalCenter: parent.verticalCenter; width: parent.width - caps.width - 52 - (pen.visible ? 44 : 0)
                                     text: I18n.t(modelData[1]); font.pixelSize: 14; elide: Text.ElideRight }
@@ -333,7 +335,6 @@ Item {
                                     color: penH.hovered ? M3.secondaryContainer : (rh.hovered ? M3.surfaceHighest : "transparent")
                                     HoverHandler { id: penH; cursorShape: Qt.PointingHandCursor }
                                     Icon { anchors.centerIn: parent; name: "edit"; glyph: "\uf044"; size: 16; color: penH.hovered ? M3.inkSecondaryC : M3.inkDim }
-                                    TapHandler { onTapped: page.editing = modelData }
                                 }
                                 Rectangle { visible: index > 0; width: parent.width - 36; x: 18; height: 1; color: M3.outlineVariant; opacity: 0.6 }
                             }
@@ -389,7 +390,7 @@ Item {
                 if (!key || !page.editing) return null
                 const n = norm(hypr), id = page.editing[2], own = page.km.keys && page.km.keys[id] ? norm(page.km.keys[id].now) : ""
                 if (n === own) return null
-                for (const a in page.km.keys) if (a !== id && norm(page.km.keys[a].now) === n) return a
+                for (const a in page.km.keys) if (a !== id && norm(page.km.keys[a].now) === n) { for (const g of page.groups) for (const k of g.keys) if (k[2] === a) return I18n.t(k[1]); return a }
                 const b = (page.km.binds || []).find(x => x.keys === n)
                 return b ? (b.what || "another key") : null
             }

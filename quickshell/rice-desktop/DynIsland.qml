@@ -308,7 +308,7 @@ Item {
     readonly property var parts: { const t = bar ? bar.now : new Date(), two = function(n) { return (n < 10 ? "0" : "") + n }, l = String(bar ? bar.timeText : "").match(/\d+/g) || ["0", "00"]
         return { h: l[0], m: l[1] || "00", s: cfg.seconds === true ? two(t.getSeconds()) : "", day: Tr.loc.dayName(t.getDay(), Locale.LongFormat), date: t.getDate() + " " + Tr.loc.monthName(t.getMonth(), Locale.ShortFormat) } }
     // (Dynamic with the song on the bar: it shows the cover and the button itself)
-    readonly property bool quiet: !!bar && bar.split === true && bar.slots.some(function(s) { return s && s.mod === "music" && s.shown })
+    readonly property bool quiet: !!bar && bar.split === true && !bar.each && bar.slots.some(function(s) { return s && s.mod === "music" && s.shown })
     // V10: the time strong, the day after it, quiet
     Component { id: ckSoft
         Row { spacing: 7
